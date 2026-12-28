@@ -6,6 +6,7 @@ import { router, usePathname } from 'expo-router';
 import { Icon, IconName } from './brand';
 import { C, T } from './theme';
 import { haptic, timing } from './motion';
+import { useDockSystemBar } from './dock-system-bar';
 
 /** Os cinco separadores fixos do desenho (N1 a N5). */
 export const TABS: { route: string; label: string; icon: IconName }[] = [
@@ -25,6 +26,7 @@ export type TabRoute = 'inicio' | 'treinar' | 'competir' | 'comunidade' | 'perfi
 export function TabBar({ active }: { active?: TabRoute } = {}) {
   const path = usePathname();
   const ins = useSafeAreaInsets();
+  useDockSystemBar();
   const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === active : path === `/${t.route}`)));
   const [w, setW] = useState(0);
   const x = useSharedValue(0);
@@ -36,12 +38,12 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   return (
     <View
       onLayout={(e) => setW(e.nativeEvent.layout.width)}
-      style={{ flexDirection: 'row', height: 62 + ins.bottom, paddingBottom: ins.bottom, borderTopWidth: 1, borderColor: C.line, backgroundColor: C.paper }}
+      style={{ flexDirection: 'row', height: 64 + ins.bottom, paddingBottom: ins.bottom, backgroundColor: C.ink }}
     >
       {cell > 0 ? <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: cell, height: 3, backgroundColor: C.accent }, a]} /> : null}
       {TABS.map((t, i) => {
         const on = i === idx;
-        const col = on ? C.ink : C.muted;
+        const col = on ? C.paper : C.dkMuted;
         return (
           <Pressable
             key={t.route}
@@ -70,8 +72,8 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
 /** Tela de detalhe com a barra por baixo (as rotas geradas usam isto; ver tools/rotas-separador.json). */
 export function WithTab({ tab, children }: { tab: TabRoute; children: React.ReactNode }) {
   return (
-    <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <View style={{ flex: 1 }}>{children}</View>
+    <View style={{ flex: 1, backgroundColor: C.ink }}>
+      <View style={{ flex: 1, backgroundColor: C.paper, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' }}>{children}</View>
       <TabBar active={tab} />
     </View>
   );

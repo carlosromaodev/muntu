@@ -2,7 +2,7 @@ import React from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { C, F, T } from './theme';
-import { Logo } from './brand';
+import { Icon, Logo } from './brand';
 
 // Ilustrações geradas para o MUNTU RUN. O Metro escolhe a densidade local.
 // O cartão 2 usa o mapa da aplicação, sem aceder à posição do dispositivo.
@@ -54,7 +54,7 @@ function RouteTrace({ light = false }: { light?: boolean }) {
 
 // Peça editorial que simula o resultado de uma corrida partilhado numa story.
 // Todos os valores, a hora e a linha do percurso são de demonstração.
-export function RunSharePreview({ height }: { height: number }) {
+export function RunSharePreview({ height, compact = false }: { height: number; compact?: boolean }) {
   return (
     <View style={{ backgroundColor: C.ink, borderRadius: 19, overflow: 'hidden' }} accessible
       accessibilityLabel="Exemplo de corrida concluída na Marginal de Luanda. 5 quilómetros, tempo 27 minutos e 30 segundos, ritmo 5:30 por quilómetro, início 06:15, fim 06:42:30. Percurso ilustrativo, MUNTU RUN.">
@@ -66,22 +66,22 @@ export function RunSharePreview({ height }: { height: number }) {
           <Text style={[T.mini, { color: C.paper, letterSpacing: .8 }]}>Corrida concluída</Text>
         </View>
       </View>
-      <View style={{ paddingHorizontal: 15, paddingVertical: 11, gap: 9 }}>
+      <View style={{ paddingHorizontal: compact ? 12 : 15, paddingVertical: compact ? 7 : 11, gap: compact ? 5 : 9 }}>
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
             <Text style={[T.mini, { color: C.warnDk, letterSpacing: .8 }]}>MARGINAL · LUANDA</Text>
-            <Text style={{ fontFamily: F[500], fontSize: 34, color: C.paper, includeFontPadding: false }}>
+            <Text style={{ fontFamily: F[500], fontSize: compact ? 29 : 34, color: C.paper, includeFontPadding: false }}>
               5,00<Text style={{ fontSize: 16, color: C.dkMuted }}> km</Text>
             </Text>
           </View>
-          <Svg width={116} height={81} viewBox="0 0 116 81" accessible={false}>
+          <Svg width={compact ? 93 : 116} height={compact ? 53 : 81} viewBox="0 0 116 81" accessible={false}>
             <Path d="M15 62L27 55L33 44L48 45L55 34L64 37L78 26L96 18L103 30L87 45L78 56L61 59L47 69L31 61"
               stroke={C.accent} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" />
             <Circle cx={15} cy={62} r={5} fill={C.paper} stroke={C.ink} strokeWidth={1.5} />
             <Circle cx={31} cy={61} r={5} fill={C.ink} stroke={C.paper} strokeWidth={2.3} />
           </Svg>
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderTopWidth: 1, borderTopColor: C.dkLine, paddingTop: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, borderTopWidth: 1, borderTopColor: C.dkLine, paddingTop: compact ? 5 : 10 }}>
           {([['27:30','Tempo'],['5:30','Ritmo /km']] as const).map(([value,label]) => (
             <View key={label} style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ fontFamily: F[600], color: C.paper, fontSize: 16, includeFontPadding: false }}>{value}</Text>
@@ -93,9 +93,18 @@ export function RunSharePreview({ height }: { height: number }) {
           <Text style={[T.small,{color:C.dkMuted}]}>Início <Text style={{color:C.paper,fontFamily:F[500]}}>06:15:00</Text></Text>
           <Text style={[T.small,{color:C.dkMuted}]}>Fim <Text style={{color:C.paper,fontFamily:F[500]}}>06:42:30</Text></Text>
         </View>
-        <View style={[styles.row,{ borderTopWidth: 1, borderTopColor: C.dkLine, paddingTop: 8 }]}>
+        <View style={[styles.row,{ borderTopWidth: 1, borderTopColor: C.dkLine, paddingTop: compact ? 5 : 8 }]}>
           <Logo color={C.paper} size={12} />
           <Text style={[T.mini,{ color: C.dkMuted, letterSpacing: .5 }]}>Exemplo · GPS</Text>
+        </View>
+      </View>
+      <View style={{ backgroundColor: C.dk2, borderTopWidth: 1, borderTopColor: C.dkLine, paddingHorizontal: 13, paddingVertical: compact ? 6 : 10, flexDirection: 'row', gap: 8 }} pointerEvents="none" accessibilityLabel="Prévia dos controlos de partilha após a corrida">
+        <View style={{ width: 43, minHeight: compact ? 35 : 39, alignItems:'center', justifyContent:'center', borderWidth: 1, borderColor: C.dkLine, borderRadius: 21 }}>
+          <Icon name="download" size={17} color={C.paper} />
+        </View>
+        <View style={{ flex: 1, minHeight: compact ? 35 : 39, borderRadius: 21, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center', flexDirection:'row', gap: 8 }}>
+          <Icon name="share" size={17} color={C.ink} />
+          <Text style={[T.bodyStrong,{color:C.ink}]}>Partilhar foto</Text>
         </View>
       </View>
     </View>

@@ -51,7 +51,7 @@ const mocks = {
   '../store':{useTreino:store({setPermsSeen(){}})},
   './definicoes':{useTermos:f=>f({ok:terms,set:x=>{terms=x;}})},
   '../theme':{C:{},T:{},F:{},GUTTER:20},
-  '../lib/fmt':{dur:String},'../motion':{haptic(){}},'../responsive':{useFrame:()=>({width:360,height:740})}
+  '../dock-system-bar':{useDockSystemBar(){}},'../lib/fmt':{dur:String},'../motion':{haptic(){}},'../responsive':{useFrame:()=>({width:360,height:740})}
 };
 function load(name) {
   const file='src/screens/'+name+'.tsx';
@@ -136,8 +136,15 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   assert.equal(currentStep(),'Corrida com GPS');
   assert.ok(get('Pressable','Voltar').disabled);
   end();frame();assert.equal(currentStep(),'Competição');
+  assert.ok(nodes().find(t=>t.props.testID==='welcome-reveal'), 'new page remains masked during retract');
   end();frame();assert.equal(get('Pressable','Voltar').disabled,false);
-  get('Pressable','Voltar').onPress();frame();end();frame();end();frame();
+  const back=nodes().find(t=>t.props.testID==='welcome-back').props;
+  back.ref.current={measureInWindow: cb=>cb(118,627,48,44)};
+  get('Pressable','Voltar').onPress();frame();
+  const reverse=nodes().find(t=>t.props.testID==='welcome-reveal').props.style;
+  assert.equal(reverse.left+reverse.width/2,42);
+  assert.equal(reverse.top+reverse.height/2,624);
+  end();frame();end();frame();
   assert.equal(currentStep(),'Corrida com GPS');
   console.log('OK expansão, bloqueio de toque duplo, retorno e navegação');
   for(const existing of [false,true]){

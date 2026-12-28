@@ -48,8 +48,8 @@ export default function Layout() {
               }}
             >
               <Stack.Screen name="index" options={{ animation: 'none', contentStyle: { backgroundColor: '#fff' } }} />
-              <Stack.Screen name="boas-vindas" options={{ animation: 'fade', gestureEnabled: false }} />
-              <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false }} />
+              <Stack.Screen name="boas-vindas" options={{ animation: 'fade', gestureEnabled: false, navigationBarColor: C.ink }} />
+              <Stack.Screen name="(tabs)" options={{ animation: 'fade', gestureEnabled: false, navigationBarColor: C.ink, contentStyle: { backgroundColor: C.ink } }} />
               <Stack.Screen name="conta/numero" options={{ animation: 'fade' }} />
               <Stack.Screen name="conta/pronto" options={{ animation: 'fade', gestureEnabled: false, contentStyle: { backgroundColor: C.accent } }} />
               {['correr', 'temporizador', 'race/ao-vivo', 'shadow/ao-vivo', 'territorio/fechar', ...LIVE].map((n) => (
