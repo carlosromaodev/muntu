@@ -40,13 +40,13 @@ const previews = [
   ['Estafeta · 4 corredores', 'A equipa completou 32 de 40 quilómetros. Faltam 8 quilómetros.'],
 ] as const;
 
-function RouteTrace() {
+function RouteTrace({ light = false }: { light?: boolean }) {
   return (
     <Svg width={78} height={44} viewBox="0 0 90 50" accessible={false}>
       <Path d="M6 38L17 31L14 24L30 13L47 19L57 10L70 6L84 17L77 30L53 42L42 33L32 36L19 42"
-        stroke={C.warnDk} strokeWidth={2.8} strokeLinejoin="round" strokeLinecap="round" fill="none" />
-      <Circle cx={6} cy={38} r={4} fill={C.paper} />
-      <Circle cx={19} cy={42} r={4} fill={C.ink} stroke={C.warnDk} strokeWidth={2} />
+        stroke={light ? C.earth : C.warnDk} strokeWidth={2.8} strokeLinejoin="round" strokeLinecap="round" fill="none" />
+      <Circle cx={6} cy={38} r={4} fill={light ? C.earth : C.paper} />
+      <Circle cx={19} cy={42} r={4} fill={light ? C.paper : C.ink} stroke={light ? C.earth : C.warnDk} strokeWidth={2} />
     </Svg>
   );
 }
@@ -68,39 +68,47 @@ function RacePreview() {
 
 export function RunPreview({ index }: { index: number }) {
   const [label, summary] = previews[index]!;
+  const light = index !== 1;
+  const fg = light ? C.ink : C.paper;
+  const labelColor = light ? C.grey : C.sand;
+  const secondary = { ...styles.muted, color: light ? C.grey : C.dkMuted };
+  const metric = { ...styles.metric, color: fg };
+  const unit = { ...styles.unit, color: labelColor };
   return (
-    <View style={styles.preview} accessible accessibilityLabel={'Exemplo. ' + label + '. ' + summary}>
+    <View style={[styles.preview, { backgroundColor: light ? C.paper : C.ink, borderRadius: index === 0 ? 13 : 0 }]}
+      accessible accessibilityLabel={'Exemplo. ' + label + '. ' + summary}>
       <View style={styles.row}>
-        <Text style={[T.small, { color: C.sand, flex: 1 }]}>{label}</Text>
-        <Text style={[T.mini, { color: C.warnDk }]}>Exemplo</Text>
+        <Text style={[T.small, { color: labelColor, flex: 1 }]}>{label}</Text>
+        <Text style={[T.mini, { color: light ? C.earth : C.warnDk }]}>Exemplo</Text>
       </View>
       {index === 0 ? (
         <View style={styles.row}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.metric}>5,00 <Text style={styles.unit}>km</Text></Text>
-            <Text style={styles.muted}>27:30  ·  5:30 min/km</Text>
+            <Text style={metric}>5,00 <Text style={unit}>km</Text></Text>
+            <Text style={secondary}>27:30  ·  5:30 min/km</Text>
           </View>
-          <RouteTrace />
+          <RouteTrace light />
         </View>
       ) : index === 1 ? <RacePreview /> : index === 2 ? (
         <View style={styles.row}>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.metric}>0,13 <Text style={styles.unit}>km²</Text></Text>
-            <Text style={styles.muted}>Área delimitada</Text>
+            <Text style={metric}>0,13 <Text style={unit}>km²</Text></Text>
+            <Text style={secondary}>Área delimitada</Text>
           </View>
+          <View style={{ width: 1, height: 34, backgroundColor: C.lineStrong }} />
           <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
-            <Text style={styles.metric}>1,40 <Text style={styles.unit}>km</Text></Text>
-            <Text style={styles.muted}>Volta completa</Text>
+            <Text style={metric}>1,40 <Text style={unit}>km</Text></Text>
+            <Text style={secondary}>Volta completa</Text>
           </View>
         </View>
       ) : (
         <View style={{ gap: 9 }}>
           <View style={styles.row}>
-            <Text style={[styles.metric, { flex: 1 }]}>32 <Text style={styles.unit}>de 40 km</Text></Text>
-            <Text style={[T.value, { color: C.warnDk }]}>80%</Text>
+            <Text style={[metric, { flex: 1 }]}>32 <Text style={unit}>de 40 km</Text></Text>
+            <Text style={[T.value, { color: C.earth }]}>80%</Text>
           </View>
-          <View style={{ height: 5, backgroundColor: C.dkLine }}>
-            <View style={{ width: '80%', height: 5, backgroundColor: C.accent }} />
+          <View style={{ height: 8, borderRadius: 4, overflow: 'hidden', backgroundColor: C.sand }}>
+            <View style={{ width: '80%', height: 8, borderRadius: 4, backgroundColor: C.earth }} />
           </View>
         </View>
       )}

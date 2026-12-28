@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { router, useFocusEffect } from 'expo-router';
@@ -9,8 +9,6 @@ import { C, F, GUTTER, T } from '../theme';
 import { useSession } from '../lib/api';
 import { useFrame } from '../responsive';
 import { haptic } from '../motion';
-import { RealMap } from '../realmap';
-import type { TerritoryFC } from '../realmap.types';
 import { RunPreview, RunScene } from '../RunScene';
 
 function useQuietMotion() {
@@ -110,114 +108,207 @@ const cards = [
   ['Comunidade', 'Uma meta em equipa', 'Cria uma estafeta com amigos. Cada corrida soma quilómetros à meta do grupo.'],
 ] as const;
 
-// Polígono de exemplo em Talatona. O mapa não pede a posição do dispositivo.
-const demo: TerritoryFC = {
-  type: 'FeatureCollection',
-  features: [{
-    type: 'Feature',
-    properties: { atletaId: 'demo', nome: 'Meu território', eu: true, cor: C.accent, km2: .127 },
-    geometry: { type: 'MultiPolygon', coordinates: [[[
-      [13.1806, -8.9166], [13.1821, -8.9156], [13.1852, -8.91595], [13.1854, -8.9175],
-      [13.1833, -8.91855], [13.181, -8.918], [13.1806, -8.9166],
-    ]]] },
-  }],
-};
-const center = { latitude: -8.917, longitude: 13.183 };
-
+// Captura do mapa real da própria app: Talatona, exemplo de território,
+// com a atribuição OpenFreeMap/OpenStreetMap visível. Disponível sem internet,
+// sem iniciar WebView e sem pedir a localização do utilizador.
 function TerritoryCard({ height }: { height: number }) {
-  return (
-    <View style={{ height, justifyContent: 'center', alignItems: 'center', backgroundColor: C.sand }}
-      pointerEvents="none" accessible accessibilityLabel="Meu território, zona de exemplo em Talatona, Luanda">
-      <RealMap style={StyleSheet.absoluteFill} height={height} center={center} zoom={14.7} interactive={false} territory={demo} />
-      <View style={s.mapTag}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: C.warnDk }} />
-        <Text style={[T.small, { fontFamily: F[500], color: C.paper }]}>Meu território</Text>
-      </View>
-    </View>
-  );
+  return <Image source={require('../../assets/run-territory.png')}
+    accessibilityLabel="Mapa de Talatona, Luanda, com zona de exemplo Meu território. OpenFreeMap e OpenStreetMap."
+    accessible style={{ width: '100%', height, backgroundColor: C.sand }}
+    resizeMode="contain" fadeDuration={0} />;
 }
 
+// Cada etapa tem a sua própria direção editorial. A cor da próxima página
+// nasce do botão, cobre a área visível e só então revela o novo conteúdo.
+const themes = [
+  { bg: C.paper, fg: C.ink, sub: C.grey, label: C.earth, next: C.ink, nextText: C.paper },
+  { bg: C.ink, fg: C.paper, sub: C.dkMuted, label: C.warnDk, next: C.sand, nextText: C.ink },
+  { bg: C.sand, fg: C.ink, sub: C.grey, label: C.earth, next: C.earth, nextText: C.paper },
+  { bg: C.earth, fg: C.paper, sub: C.paper, label: C.paper, next: C.paper, nextText: C.ink },
+] as const;
+
+type Reveal = { to: number; x: number; y: number; diameter: number };
 export function WelcomeScreen() {
   const { width, height } = useFrame();
   const quiet = useQuietMotion();
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [index, setIndex] = useState(0);
+  const [reveal, setReveal] = useState<Reveal | null>(null);
+  const root = useRef<React.ComponentRef<typeof View>>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const frame = useRef({ width, height });
+  const locked = useRef(false);
   const opening = useRef(false);
+  const scale = useRef(new Animated.Value(0)).current;
+  const veil = useRef(new Animated.Value(1)).current;
+  const content = useRef(new Animated.Value(1)).current;
+  const animation = useRef<Animated.CompositeAnimation | null>(null);
+  const current = useRef(0);
   useFocusEffect(React.useCallback(() => { opening.current = false; }, []));
+  useEffect(() => () => {
+    animation.current?.stop();
+    locked.current = false;
+  }, []);
   const openAccount = (existing: boolean) => {
-    if (opening.current) return;
+    if (opening.current || locked.current) return;
     opening.current = true;
     haptic();
     if (useSession.getState().accessToken) router.replace('/inicio');
     else router.push(existing ? '/conta/numero?entrar=1' : '/conta/numero');
   };
-  const w = width - GUTTER * 2;
-  const h = Math.round(w * 244 / 416);
-  const compact = height < 700;
-  const go = (i: number) => {
-    setIndex(i);
-    ref.current?.scrollTo({ x: w * i, animated: !quiet });
+  const go = (i: number, event?: GestureResponderEvent) => {
+    if (i === current.current || i < 0 || i >= cards.length || locked.current || opening.current) return;
+    haptic('tap');
+    if (quiet) {
+      current.current = i; setIndex(i);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+      return;
+    }
+    locked.current = true;
+    const { width: w, height: h } = frame.current;
+    const px = event?.nativeEvent.pageX;
+    const py = event?.nativeEvent.pageY;
+    // pageX inclui a margem da coluna na web. O centro horizontal e o
+    // centro da base são também o ponto de partida quando não há toque.
+    let initiated = false;
+    const begin = (x: number, y: number) => {
+      if (initiated) return;
+      initiated = true;
+      x = Math.max(0, Math.min(w, x)); y = Math.max(0, Math.min(h, y));
+      const diameter = 2 * (Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 4);
+      scale.setValue(Math.min(.05, 40 / diameter)); veil.setValue(1);
+      setReveal({ to: i, x, y, diameter });
+    };
+    if (px != null && py != null && root.current?.measureInWindow) {
+      root.current.measureInWindow((x, y) => begin(px - x, py - y));
+      // Fallback if the native view has not been measured yet.
+      setTimeout(() => begin(w / 2, h - 88), 100);
+    } else begin(w / 2, h - 88);
   };
-  useEffect(() => { ref.current?.scrollTo({ x: index * w, animated: false }); }, [w]);
+  useEffect(() => {
+    if (!reveal) return;
+    let active = true;
+    const finish = () => {
+      if (!active) return;
+      locked.current = false;
+      content.setValue(1); setReveal(null);
+    };
+    const switchPage = () => {
+      if (!active) return;
+      current.current = reveal.to; setIndex(reveal.to);
+      scroll.current?.scrollTo({ y: 0, animated: false });
+    };
+    if (quiet) { switchPage(); finish(); return; }
+    const expand = Animated.timing(scale, { toValue: 1, duration: 400, easing: Easing.bezier(.24,.7,.24,1), useNativeDriver: true, isInteraction: false });
+    animation.current = expand;
+    expand.start(({ finished }) => {
+      if (!finished || !active) return;
+      content.setValue(0); switchPage();
+      const disclose = Animated.parallel([
+        Animated.timing(veil, { toValue: 0, duration: 260, easing: Easing.out(Easing.quad), useNativeDriver: true, isInteraction: false }),
+        Animated.timing(content, { toValue: 1, duration: 300, easing: Easing.out(Easing.cubic), useNativeDriver: true, isInteraction: false }),
+      ]);
+      animation.current = disclose; disclose.start(() => finish());
+    });
+    return () => { active = false; animation.current?.stop(); };
+  }, [reveal, quiet, scale, veil, content]);
+  const palette = themes[index]!;
+  const [eyebrow, title, copy] = cards[index]!;
+  const compact = height < 710;
+  const inset = width < 360 ? 18 : 24;
+  const hero = Math.round(Math.max(150, Math.min(285, height * (compact ? .26 : .34))));
+  const contentStyle = quiet ? undefined : { opacity: content, transform: [{ translateY: content.interpolate({ inputRange: [0, 1], outputRange: [9, 0] }) }] };
+  const words = (
+    <View style={{ paddingHorizontal: inset, gap: 9, paddingTop: compact ? 12 : 20, paddingBottom: compact ? 10 : 16 }}>
+      <Text style={[T.lab, { color: palette.label }]}>{eyebrow}</Text>
+      <Text accessibilityRole="header" style={[wz.headline, { color: palette.fg, fontSize: width < 360 ? 31 : compact ? 33 : 39 }]}>{title}</Text>
+      <Text style={[wz.explain, { color: palette.sub }]}>{copy}</Text>
+    </View>
+  );
+  const scene = index === 0 ? (
+    <View style={{ marginHorizontal: inset, borderRadius: 20, overflow: 'hidden', backgroundColor: C.sand }}>
+      <RunScene index={index} height={hero + 64} />
+      <View style={{ position: 'absolute', left: 11, right: 11, bottom: 11 }}>
+        <RunPreview index={index} />
+      </View>
+    </View>
+  ) : (
+    <View style={{ marginHorizontal: index === 1 ? 0 : inset, overflow: 'hidden', borderRadius: index === 1 ? 0 : 17 }}>
+      {index === 2 ? <TerritoryCard height={Math.min(compact ? 200 : 310, Math.round((width - inset * 2) * 574 / 684))} /> : <RunScene index={index} height={hero} />}
+      <RunPreview index={index} />
+    </View>
+  );
   return (
-    <SafeAreaView style={s.page}>
-      <StatusBar style="dark" />
-      <ScrollView bounces={false} showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: GUTTER, paddingVertical: compact ? 10 : 18 }}>
-        <View style={[s.between, { marginBottom: compact ? 12 : 22 }]}>
-          <Logo size={17} />
-          <Text accessibilityLiveRegion="polite" accessibilityLabel={'Cartão ' + (index + 1) + ' de ' + cards.length}
-            style={[T.mini, { color: C.muted }]}>0{index + 1} / 0{cards.length}</Text>
-        </View>
-        <View>
-          <ScrollView ref={ref} horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={false}
-            onMomentumScrollEnd={e => setIndex(Math.max(0, Math.min(cards.length - 1, Math.round(e.nativeEvent.contentOffset.x / w))))}>
-            {cards.map(([eyebrow, title, copy], i) => (
-              <View key={title} style={{ width: w }} accessibilityElementsHidden={index !== i}
-                importantForAccessibility={index === i ? 'auto' : 'no-hide-descendants'}>
-                {i !== 2 ? <RunScene index={i} height={h} /> : index >= 1 ? <TerritoryCard height={h} /> :
-                  <View style={{ height: h, backgroundColor: C.sand }} />}
-                <RunPreview index={i} />
-                <Text style={[T.lab, { color: C.earth, marginTop: compact ? 16 : 24 }]}>{eyebrow}</Text>
-                <Text accessibilityRole="header" style={[s.heading, { fontSize: w < 305 ? 24 : 27, marginTop: 6 }]}>{title}</Text>
-                <Text style={[s.copy, { marginTop: 8 }]}>{copy}</Text>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-        <View style={[s.between, { marginVertical: compact ? 4 : 8, flexWrap: 'wrap' }]}>
-          <View style={{ flexDirection: 'row' }}>
-            {cards.map(([label], i) => (
-              <Pressable key={label} accessibilityLabel={label} accessibilityRole="button"
-                accessibilityState={{ selected: index === i }} onPress={() => go(i)}
-                style={{ width: 44, height: 44, justifyContent: 'center' }}>
-                <View style={{ height: 3, width: 36, backgroundColor: index === i ? C.accent : C.lineStrong }} />
-              </Pressable>
-            ))}
+    <SafeAreaView style={[wz.safe, { backgroundColor: palette.bg }]}>
+      <StatusBar style={index === 1 || index === 3 ? 'light' : 'dark'} />
+      <View ref={root} collapsable={false} style={wz.root}
+        onLayout={e => { frame.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; }}>
+        <Animated.View style={[{ flex: 1 },contentStyle]} pointerEvents={reveal ? 'none' : 'auto'}>
+          <View style={[wz.header, { paddingHorizontal: inset }]}>
+            <Logo size={15} color={palette.fg} />
+            <Text accessibilityLiveRegion="polite" accessibilityLabel={'Etapa ' + (index + 1) + ' de ' + cards.length}
+              style={[T.mini, { color: palette.sub }]}>0{index + 1} / 0{cards.length}</Text>
           </View>
-          {index < cards.length - 1 ? (
-            <Pressable accessibilityRole="button" accessibilityLabel={'Seguinte. ' + cards[index + 1]![0]}
-              onPress={() => go(index + 1)} style={{ minHeight: 44, justifyContent: 'center' }}>
-              {({ pressed }) => <Text style={[T.bodyStrong, { color: pressed ? C.earth : C.ink }]}>Seguinte  →</Text>}
+          <ScrollView key="welcome-content" ref={scroll} style={{ flex: 1 }} bounces={false} showsVerticalScrollIndicator={false}
+            contentContainerStyle={{ flexGrow: 1, paddingBottom: 12, justifyContent: compact ? 'flex-start' : 'center' }}>
+            {index === 1 || index === 3 ? <>{words}{scene}</> : <>{scene}{words}</>}
+          </ScrollView>
+          <View style={[wz.footer, { paddingHorizontal: inset, borderTopColor: index === 1 ? C.dkLine : index === 3 ? '#ffffff44' : C.lineStrong }]}>
+            <View style={wz.navigation}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Voltar" disabled={index === 0 || !!reveal}
+                onPress={event => go(index - 1, event)} style={[wz.navButton, { opacity: index === 0 ? 0 : 1 }]}>
+                <Text style={[wz.arrow, { color: palette.fg }]}>‹</Text>
+              </Pressable>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                {cards.map(([label], i) => (
+                  <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={!!reveal}
+                    accessibilityState={{ selected: index === i }} onPress={event => go(i, event)} style={wz.stepHit}>
+                    <View style={{ height: 4, width: index === i ? 24 : 12, borderRadius: 4,
+                      backgroundColor: palette.fg, opacity: index === i ? 1 : .28 }} />
+                  </Pressable>
+                ))}
+              </View>
+              <Pressable accessibilityRole="button" accessibilityLabel="Saltar apresentação e criar conta" disabled={!!reveal}
+                onPress={() => openAccount(false)} style={wz.navButton}>
+                <Text style={[T.small, { color: palette.sub }]}>Saltar</Text>
+              </Pressable>
+            </View>
+            <Pressable accessibilityRole="button" disabled={!!reveal}
+              accessibilityLabel={index < cards.length - 1 ? 'Seguinte. ' + cards[index + 1]![0] : 'Criar conta'}
+              onPress={event => index < cards.length - 1 ? go(index + 1, event) : openAccount(false)}
+              style={({ pressed }) => [wz.primary, { backgroundColor: palette.next, opacity: pressed ? .88 : 1 }]}>
+              <Text style={[wz.primaryText, { color: palette.nextText }]}>{index < cards.length - 1 ? 'Continuar' : 'Começar a correr'}</Text>
+              <Text style={[wz.arrow, { color: palette.nextText }]}>→</Text>
             </Pressable>
-          ) : null}
-        </View>
-        <View style={{ flex: 1, minHeight: 6 }} />
-        <Pressable accessibilityRole="button" style={({ pressed }) => [s.cta, { backgroundColor: pressed ? C.grey : C.ink }]}
-          onPress={() => openAccount(false)}>
-          <Text style={[T.btn, s.buttonText]}>Criar conta</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button" style={({ pressed }) => [s.cta, { marginTop: 4, backgroundColor: pressed ? C.sand : '#fff' }]}
-          onPress={() => openAccount(true)}>
-          <Text style={[T.btn, { color: C.ink, textAlign: 'center' }]}>Já tenho conta</Text>
-        </Pressable>
-      </ScrollView>
+            <Pressable accessibilityRole="button" disabled={!!reveal} onPress={() => openAccount(true)} style={wz.login}>
+              <Text style={[T.bodyStrong, { color: palette.fg }]}>Já tenho conta</Text>
+            </Pressable>
+          </View>
+        </Animated.View>
+        {reveal && <Animated.View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
+          style={{ position: 'absolute', left: reveal.x - reveal.diameter / 2, top: reveal.y - reveal.diameter / 2,
+            width: reveal.diameter, height: reveal.diameter, borderRadius: reveal.diameter / 2,
+            backgroundColor: themes[reveal.to]!.bg, opacity: veil, transform: [{ scale }] }} />}
+      </View>
     </SafeAreaView>
   );
 }
+const wz = StyleSheet.create({
+  safe: { flex: 1 },
+  root: { flex: 1, overflow: 'hidden' },
+  header: { minHeight: 54, paddingTop: 6, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headline: { fontFamily: F[600], letterSpacing: -1.4, lineHeight: undefined, includeFontPadding: false },
+  explain: { fontFamily: F[400], fontSize: 15, lineHeight: 22 },
+  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 3, paddingBottom: 3 },
+  navigation: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  navButton: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
+  stepHit: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
+  primary: { minHeight: 56, borderRadius: 30, paddingHorizontal: 23, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  primaryText: { fontFamily: F[600], fontSize: 16, flex: 1 },
+  arrow: { fontFamily: F[400], fontSize: 24, includeFontPadding: false },
+  login: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+});
 const s = StyleSheet.create({
   between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  mapTag: { flexDirection: 'row', gap: 7, alignItems: 'center', backgroundColor: C.ink, paddingHorizontal: 11, paddingVertical: 7 },
   page:{flex:1,backgroundColor:'#fff'},
   intro:{flexGrow:1,alignItems:'center',justifyContent:'center',padding:GUTTER},
   cta:{minHeight:54,alignItems:'center',justifyContent:'center',paddingHorizontal:16,paddingVertical:14},

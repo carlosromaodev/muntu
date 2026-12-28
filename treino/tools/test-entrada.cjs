@@ -28,8 +28,9 @@ const sub = () => ({remove(){}});
 const mocks = {
   react:hooks,
   'react-native':{Animated:{View:'AnimatedView',Value:class { setValue(){} interpolate(){return 1;} },
-    timing:()=>({start:cb=>{end=()=>cb({finished:true});},stop(){}})},
-    StyleSheet:{create:x=>x},Platform:{OS:'android'},Easing:{linear:x=>x},
+    timing:()=>({start:cb=>{end=()=>cb({finished:true});},stop(){}}),
+    parallel:()=>({start:cb=>{end=()=>cb({finished:true});},stop(){}})},
+    StyleSheet:{create:x=>x},Platform:{OS:'android'},Easing:{linear:x=>x,bezier:()=>x=>x,out:x=>x,quad:x=>x,cubic:x=>x},
     AccessibilityInfo:{addEventListener:sub,isReduceMotionEnabled:async()=>reduced},
     AppState:{addEventListener:(_,f)=>{resume=f;return sub();}}},
   'react-native-reanimated':{useReducedMotion:()=>reduced,FadeIn:{duration:()=>null},FadeInDown:{duration:()=>null},View:'Animated'},
@@ -78,7 +79,7 @@ function nodes(n=data) {
   return [n,...(n.props.children==null?[]:nodes(n.props.children))];
 }
 function get(type,label) {
-  const n=nodes().find(t=>t.type===type&&(!label||t.props.label===label||t.props.children?.props?.children===label));
+  const n=nodes().find(t=>t.type===type&&(!label||t.props.label===label||t.props.accessibilityLabel===label||t.props.children?.props?.children===label));
   assert.ok(n,type+' '+(label||''));
   return n.props;
 }
@@ -112,15 +113,26 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     assert.equal(nodes().filter(t=>t.props.accessibilityState?.selected).length,1);
     if(i===2){
       const map=nodes().find(t=>t.type.name==='TerritoryCard');
-      const model=nodes(map.type(map.props)).find(t=>t.type==='RealMap').props;
-      assert.equal(model.territory.features[0].properties.nome,'Meu território');
-      assert.equal(model.interactive,false);assert.equal(model.me,undefined);
+      const model=nodes(map.type(map.props)).find(t=>t.type==='Image').props;
+      assert.match(model.accessibilityLabel,/Mapa de Talatona.*Meu território/);
+      assert.ok(model.accessible);assert.equal(model.resizeMode,'contain');
     }
   }
   get('Pressable','Criar conta').onPress();get('Pressable','Já tenho conta').onPress();
   assert.deepEqual(routes,['/conta/numero']);focus();get('Pressable','Já tenho conta').onPress();
   assert.equal(routes.at(-1),'/conta/numero?entrar=1');
-  console.log('OK quatro cartões, mapa de exemplo, criar conta e entrar');
+  console.log('OK quatro etapas, mapa de exemplo, criar conta e entrar');
+  reset();mount(WelcomeScreen);
+  const currentStep=()=>nodes().find(t=>t.props.accessibilityState?.selected)?.props.accessibilityLabel;
+  const next=get('Pressable','Seguinte. Competição');
+  next.onPress();next.onPress();frame();
+  assert.equal(currentStep(),'Corrida com GPS');
+  assert.ok(get('Pressable','Voltar').disabled);
+  end();frame();assert.equal(currentStep(),'Competição');
+  end();frame();assert.equal(get('Pressable','Voltar').disabled,false);
+  get('Pressable','Voltar').onPress();frame();end();frame();end();frame();
+  assert.equal(currentStep(),'Corrida com GPS');
+  console.log('OK expansão, bloqueio de toque duplo, retorno e navegação');
   for(const existing of [false,true]){
     reset();mount(NumeroScreen,existing?{entrar:'1'}:{});
     get('TextInput').onChangeText('814');frame();get('TextInput').onSubmitEditing();
