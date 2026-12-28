@@ -101,87 +101,7 @@ export function TreinarScreen() {
 }
 
 /* ═════════════ N3 · Competir ═════════════ */
-export function CompetirScreen() {
-  const hub = useApi<any>('/competir');
-  const here = useHere();
-  const open = useApi<any[]>(`/desafios/abertos?km=10${here ? `&lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}` : ''}`);
-  const me = useApi<any>('/eu', { refocus: false });
-  const home = useApi<any>('/eu/inicio', { refocus: false });
-  const pos = useApi<any>('/rankings?tipo=evolucao', { refocus: false });
-  const h = hub.data;
-  const nx = h?.proximo;
-  const despiques = (open.data ?? []).filter((x) => ['corrida', 'percurso'].includes(x.jogo)).length;
-  const best10 = me.data?.marcas?.['10k'];
-  const km2 = home.data?.territorio?.km2;
-  const rank = pos.data?.eu?.posicao;
-  const lugar = useApi<any>(here ? `/lugar?lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}` : null, { refocus: false }).data;
-  return (
-    <Screen
-      eyebrow="Escolhe como queres ganhar"
-      title="Competir"
-      right={
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <Mini label="Assistir" dot={C.badDk} href={h?.aoVivoId ? `/desafio/espectador?id=${h.aoVivoId}` : '/desafios/abertos'} />
-          <Mini label={`A organizar${h?.organizar ? ` · ${h.organizar}` : ''}`} href="/organizar" />
-        </View>
-      }
-    >
-      {hub.error ? <Problem error={hub.error} onRetry={hub.reload} what="o Competir" /> : null}
-      {nx ? (
-        <Up>
-          <Card href={`/desafio/convites?id=${nx.id}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <Faces people={nx.pessoas} />
-            <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-              <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 14 }} numberOfLines={1}>{nx.linha}</Txt>
-              <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.grey }} numberOfLines={1}>{nx.sub}</Text>
-            </View>
-            {nx.dia ? <St t={nx.dia} tone="o" /> : null}
-          </Card>
-        </Up>
-      ) : null}
-      <Up delay={40}>
-        <View style={{ flexDirection: 'row', gap: 6 }}>
-          <ModeButton icon="pin" t="Presencial" s="Todos no mesmo sítio" href="/desafio?onde=presencial" />
-          <ModeButton icon="globe" t="À distância" s="Cada um onde está" href="/desafio?onde=distancia" tone="ink" />
-        </View>
-      </Up>
-      <Up delay={80}>
-        <Lab>Desafios de corrida</Lab>
-        <View style={{ height: 12 }} />
-        <TileGrid>
-          <GameTile icon="run" t="Foge!" s="Perseguição · 1 contra 3" href="/desafio?jogo=foge" tone="ink" badge="Novo" />
-          <GameTile icon="flag" t="Despique" s={despiques ? `${despiques} aberto${despiques === 1 ? '' : 's'} perto de ti` : 'Contra amigos'} href="/desafios/abertos" />
-          <GameTile icon="relay" t="Revezamento" s="Equipas · presencial" href="/desafio?jogo=revezamento" />
-          <GameTile icon="clock" t="Race" s="Corre dentro do prazo" href="/race" />
-        </TileGrid>
-      </Up>
-      <Up delay={120}>
-        <Lab>Contra ti</Lab>
-        <View style={{ height: 12 }} />
-        <TileGrid>
-          <GameTile icon="ghost" t="Sombra" s={best10 ? `Contra o teu ${dur(best10)}` : 'Contra o teu melhor'} href="/shadow" />
-          <GameTile icon="route" t="Correr" s="Individual ou em grupo" href="/nova-corrida" />
-        </TileGrid>
-      </Up>
-      <Up delay={160}>
-        <Lab>Equipas e território</Lab>
-        <View style={{ height: 12 }} />
-        <TileGrid>
-          <GameTile icon="territory" t="Território" s={km2 ? `${dec(km2, 2)} km² teus` : 'Fecha o círculo'} href="/territorio" />
-          <GameTile icon="community" t="Grupo vs Grupo" s="Liga entre grupos" href="/gvg" />
-        </TileGrid>
-      </Up>
-      <Up delay={200}>
-        <Lab>Prémios e rankings</Lab>
-        <View style={{ height: 12 }} />
-        <TileGrid>
-          <GameTile icon="gift" t="Marcas" s={h?.marcas ? `${h.marcas} desafio${h.marcas === 1 ? '' : 's'} com prémio` : 'Desafios com prémio'} href="/patrocinado" tone="orange" />
-          <GameTile icon="trophy" t="Rankings" s={rank ? `${rank}.º em ${lugar?.zona ?? lugar?.cidade ?? me.data?.cidade ?? 'Luanda'}` : 'Velocidade e evolução'} href="/rankings" />
-        </TileGrid>
-      </Up>
-    </Screen>
-  );
-}
+export { CompetirScreen } from "./compete-map";
 
 /* ═════════════ N4 · Comunidade ═════════════ */
 export function ComunidadeScreen() {
@@ -323,6 +243,9 @@ export function PerfilScreen() {
           <Up delay={120}>
             <Lab>Comunidade e marcas</Lab>
             <IconRow first icon="calendar" t="Calendário" s="A tua agenda de corridas e eventos" href="/calendario" />
+            <IconRow icon="clock" t="Intervalos" s="Planeia corrida e recuperação" href="/temporizadores" />
+            <IconRow icon="flame" t="Recuperação" s="A tua condição entre corridas" href="/recuperacao" />
+            <IconRow icon="community" t="Corridas em grupo agendadas" s="Salas e provas organizadas" href="/corrida-grupo" />
             <IconRow icon="route" t="Percursos guardados" s="Os teus percursos e histórico" href="/percursos" />
             <IconRow icon="image" t="Histórico" s="Corridas recentes e recordes" href="/publicacoes" />
             <IconRow icon="message" t="Mensagens" s="Conversas, grupos e salas" href="/mensagens" />

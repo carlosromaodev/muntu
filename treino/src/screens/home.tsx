@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, router } from 'expo-router';
-import * as Location from 'expo-location';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate } from 'react-native-reanimated';
 import { Icon, Mark, type IconName } from '../brand';
 import { C, T } from '../theme';
@@ -11,8 +10,9 @@ import { Screen } from '../ui';
 import { haptic } from '../motion';
 import { useSession } from '../lib/api';
 import { useApi } from '../lib/query';
-import { askLocation, locationStatus, currentPosition, localNotify } from '../lib/permissions';
-import { LUANDA, dist, type LL } from '../lib/geo';
+import {useMapLocation} from '../lib/map-location';
+import { localNotify } from '../lib/permissions';
+import { LUANDA, type LL } from '../lib/geo';
 import { flush, pendingCount } from '../lib/pending';
 import { dec } from '../lib/fmt';
 import { homeCommand, type HomeActivity, type HomeCommand } from '../lib/home-command';
@@ -27,72 +27,9 @@ import { useSugestoes, sugestaoLinhas, toCoords } from '../sugestoes';
 
 type Home = { nome: string; semana: { feitos: number; objectivo: number }; territorio: { km2: number; celulas: number }; avisosPorLer: number };
 type Place = { cidade?: string; zona?: string };
-type LocateStatus = 'loading' | 'ready' | 'permission' | 'unavailable';
 const notified = new Map<string, Set<string>>();
 const spring = { stiffness: 280, damping: 29, mass: 0.85, overshootClamping: true };
 const openRoute = (route: string) => router.push(route as never);
-
-/** O mapa recebe a posição só enquanto o Início está em foco. Não grava uma corrida,
- * nem envia a posição em directo aos outros atletas. */
-function useHomeLocation(enabled: boolean) {
-  const [here, setHere] = useState<LL | null>(null);
-  const [center, setCenter] = useState<LL>(LUANDA);
-  const [camera, setCamera] = useState<LL | null>(null);
-  const [recenterKey, setRecenterKey] = useState(0);
-  const [status, setStatus] = useState<LocateStatus>('loading');
-  const [revision, setRevision] = useState(0);
-  const centered = useRef(false);
-  const latest = useRef<LL | null>(null);
-  const region = useCallback((p: LL) => setCenter(c => dist(c, p) > 500 ? p : c), []);
-  useFocusEffect(useCallback(() => {
-    if (!enabled) return;
-    let alive = true;
-    let watcher: Location.LocationSubscription | undefined;
-    const accept = (coords: { latitude: number; longitude: number }) => {
-      if (!alive) return;
-      const p = { latitude: coords.latitude, longitude: coords.longitude };
-      latest.current = p;
-      setHere(p);
-      setStatus('ready');
-      if (!centered.current) {
-        centered.current = true;
-        setCamera(p);
-        setCenter(p);
-        setRecenterKey(k => k + 1);
-      }
-    };
-    void (async () => {
-      if (await locationStatus() !== 'granted') {
-        if (alive) { setStatus('permission'); setHere(null); latest.current = null; centered.current = false; }
-        return;
-      }
-      if (!alive) return;
-      setStatus(latest.current ? 'ready' : 'loading');
-      void currentPosition().then(accept).catch(() => { if (alive && !latest.current) setStatus('unavailable'); });
-      try {
-        const sub = await Location.watchPositionAsync({ accuracy: Location.Accuracy.Balanced, distanceInterval: 25, timeInterval: 5000 }, p => accept(p.coords));
-        if (alive) watcher = sub; else sub.remove();
-      } catch { if (alive && !latest.current) setStatus('unavailable'); }
-    })();
-    return () => { alive = false; watcher?.remove(); };
-  }, [enabled, revision]));
-  const locate = async () => {
-    haptic('select');
-    if (await locationStatus() !== 'granted') {
-      if (await askLocation() !== 'granted') { setStatus('permission'); return; }
-      centered.current = false;
-      setRevision(k => k + 1);
-    } else if (latest.current) {
-      setCamera(latest.current);
-      setCenter(latest.current);
-      setRecenterKey(k => k + 1);
-    } else {
-      centered.current = false;
-      setRevision(k => k + 1);
-    }
-  };
-  return { here, center, camera, recenterKey, status, locate, region };
-}
 
 function RoundControl({ icon, label, onPress, badge }: { icon: IconName; label: string; onPress: () => void; badge?: number }) {
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.roundControl, pressed && { backgroundColor: C.sand }]}>
@@ -161,19 +98,20 @@ export function InicioScreen() {
   const surfaceMode = useSharedValue(0);
   useEffect(() => { surfaceMode.value = reduce ? Number(runningSurface) : withSpring(Number(runningSurface), spring); }, [runningSurface, reduce, surfaceMode]);
   const utilityStyle = useAnimatedStyle(() => ({ opacity: 1 - surfaceMode.value, height: 54 * (1 - surfaceMode.value), transform: [{translateY: 8 * surfaceMode.value}] }));
-  const loc = useHomeLocation(!runningSurface);
+  const loc = useMapLocation(!runningSurface);
   const coords = `lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
   const territory = useApi<TerritoryFC>(`/territorio?${coords}`);
   const place = useApi<Place>(`/lugar?${coords}`, { refocus: false });
   const [pending, setPending] = useState<number | null>(null);
   const request=useHomeRunUI(x=>x.request);
+  const requestMode=useHomeRunUI(x=>x.requestMode);
   const seenRequest=useRef(0);
   const params=useLocalSearchParams<{grupo?:string;codigo?:string}>();
   const seenCode=useRef<string|null>(null);
   const seenInvite=useRef<string|null>(null);
   const startPrepare=(territorial=false)=>{endDemo();setInviteCode(null);setDraftPeople([]);setMode('solo');setGroupRoutes(false);setDefend(territorial);setPick(-1);setAnchor(loc.here);setPrepare(true);};
   const openGroup=(id:string)=>{if(runningSurface)return;endDemo();setInviteCode(null);setMode('group');setGroupRoutes(false);setDefend(false);setPick(-1);setAnchor(loc.here);setPrepare(true);group.open(id);};
-  useFocusEffect(useCallback(()=>{if(request>seenRequest.current){seenRequest.current=request;if(!runningSurface&&!prepare)startPrepare();}},[request,runningSurface,prepare]));
+  useFocusEffect(useCallback(()=>{if(request>seenRequest.current){seenRequest.current=request;if(!runningSurface&&!prepare)startPrepare(requestMode==="territorio");}},[request,requestMode,runningSurface,prepare]));
   useEffect(()=>{const id=params.grupo;if(typeof id==='string'&&id!==seenInvite.current&&!runningSurface){seenInvite.current=id;openGroup(id);}},[params.grupo,runningSurface]);
   useFocusEffect(useCallback(()=>{
     const v=params.codigo??pendingCode;

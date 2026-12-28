@@ -16,7 +16,7 @@ const WebView = RNWebView as unknown as React.ComponentType<Record<string, unkno
 type WebLike = { injectJavaScript: (js: string) => void };
 
 export function RealMap(props: RealMapProps) {
-  const { height = 220, style, dark, onRegion } = props;
+  const { height = 220, style, dark, onRegion, onPlace } = props;
   const { html, state, followP, fitPts, fitKey } = useMapModel(props);
   const source = useMemo(() => ({ html, baseUrl: 'https://treinos.muntu.ao/' }), [html]);
   const web = useRef<WebLike>(null);
@@ -58,6 +58,7 @@ export function RealMap(props: RealMapProps) {
           }
           if (m.t === 'ready') (setReady(true), setErro(null));
           else if (m.t === 'region') onRegion?.({ latitude: m.lat, longitude: m.lng });
+          else if(m.t==='place'&&typeof m.id==='string')onPlace?.(m.id);
           else if (m.t === 'erro' && !ready) setErro(m.m);
         }}
       />

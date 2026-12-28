@@ -23,6 +23,8 @@ export type RealMapProps = {
   route?: LL[];
   /** Outros percursos (cinza ou cor do atleta). */
   routes?: { coords: LL[]; color: string }[];
+  places?: {id:string;label:string;tag:string;color:string;pos:LL;selected?:boolean}[];
+  onPlace?:(id:string)=>void;
   peers?: {id:string;nome:string;pos:LL;demo?:boolean}[];
   start?: LL | null;
   me?: LL | null;

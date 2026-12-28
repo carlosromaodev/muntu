@@ -73,8 +73,9 @@ function relativeTime(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
   return minutes < 1 ? 'Agora' : minutes < 60 ? minutes+' min' : minutes < 1440 ? Math.floor(minutes/60)+' h' : Math.floor(minutes/1440)+' d';
 }
-export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual }: {
-  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;
+export type IslandContext={eyebrow:string;label:string;detail?:string;bg?:string;line?:string;icon?:IconName;actions:{label:string;icon:IconName;onPress:()=>void;disabled?:boolean}[]};
+export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal }: {
+  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;
 }) {
   const [expanded,setExpanded] = useState(false);
   const [selected,setSelected] = useState<string|null>(null);
@@ -94,8 +95,10 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const showGroup=!!visual&&(visual.demo||(latest?.tipo!=="territorio_perdido"&&latest?.tipo!=="alerta"));
   const green=visual?.stage==="aceite"||visual?.stage==="ligado";
   const groupTone=green?tones.success:tones.action;
+  const showContext=!!context&&!showGroup&&!latest;
+  const contextTone:Tone={...tones.idle,bg:context?.bg??C.ink,line:context?.line??C.dkLine};
   const max = Math.min(408,width-32);
-  const tone = showGroup&&(!expanded||!detail)?groupTone:toneFor(expanded ? detail : latest, error && !latest);
+  const tone = showGroup&&(!expanded||!detail)?groupTone:showContext&&(!expanded||!detail)?contextTone:toneFor(expanded ? detail : latest, error && !latest);
   const previewTone = toneFor(latest, error && !latest);
   const restingText = error ? 'Sem ligação' : loading && !notices ? 'A atualizar' : 'Avisos';
   const countWidth = unreadCount > 99 ? 32 : unreadCount > 9 ? 25 : 20;
@@ -105,17 +108,17 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const measureKey = latest ? [latest.id,latest.titulo,latest.texto,previewTone.label,max,unreadCount].join('|') : '';
   const estimated = latest ? Math.max(previewTone.label.length*5.4, latest.titulo.length*6.5, (latest.texto?.length??0)*5.5) : 0;
   const copyWidth = measured?.key===measureKey ? measured.width : estimated;
-  const compact = showGroup ? Math.min(max,Math.max(186,134+Math.min(2,visual?.people.length??0)*26+(visual?.label.length??0)*5.1+(unreadCount>0?countWidth:0))) : latest
+  const compact = showContext ? Math.min(max,Math.max(168,103+Math.max((context?.label.length??0)*6.4,(context?.eyebrow.length??0)*5.2))) : showGroup ? Math.min(max,Math.max(186,134+Math.min(2,visual?.people.length??0)*26+(visual?.label.length??0)*5.1+(unreadCount>0?countWidth:0))) : latest
     ? Math.min(max,Math.max(154,Math.ceil(chrome+copyWidth)))
     : Math.min(max,(restingText==='Avisos'?124:158)+(unreadCount>0?countWidth+5:0));
-  const baseHeight = showGroup?54:latest ? (latest.texto ? 62 : 54) : 44;
+  const baseHeight = showGroup||showContext?54:latest ? (latest.texto ? 62 : 54) : 44;
   // Leave the complete lower recorder accessible, even on compact screens.
   const runHeight = Math.min(352,Math.max(296,width*.78+42));
   const maxHeight = Math.max(baseHeight, Math.min(322, frameHeight - (reservedHeight ? reservedHeight+58 : running ? runHeight + 48 : 190)));
   const targetHeight = expanded ? Math.min(maxHeight, Math.max(146, contentHeight === null ? (detail ? 264 : 304) : contentHeight + 79)) : baseHeight;
   const w = useSharedValue(compact), h = useSharedValue(baseHeight), p = useSharedValue(0), pulse = useSharedValue(1);
   const bg = useSharedValue(tone.bg), outline = useSharedValue(tone.line);
-  const identity=(showGroup?visual?.stage+":"+visual?.people.map(p=>p.id).join(","):latest?.id)??"";
+  const identity=(showGroup?visual?.stage+":"+visual?.people.map(p=>p.id).join(","):showContext?context?.label:latest?.id)??"";
   const last = useRef(identity);
   useEffect(() => {
     w.value = reduce ? (expanded ? max:compact) : withSpring(expanded ? max:compact,spring);
@@ -135,8 +138,9 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const mini = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.42,1],[1,0,0]),transform:[{translateY:-8*p.value}]}));
   const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1]),transform:[{translateY:9*(1-p.value)}]}));
   const appear = useAnimatedStyle(()=>({opacity:pulse.value}));
-  const close=()=>{haptic('tap');setExpanded(false);setFailure('');};
-  const open=()=>{haptic('select');setContentHeight(null);setSelected(showGroup?null:latest?.id??null);setFailure('');setExpanded(true);};
+  const close=()=>{haptic('tap');setExpanded(false);onExpandedChange?.(false);setFailure('');};
+  useEffect(()=>{if(collapseSignal!==undefined){setExpanded(false);onExpandedChange?.(false);}},[collapseSignal]);
+  const open=()=>{haptic('select');setContentHeight(null);setSelected(showGroup?null:latest?.id??null);setFailure('');setExpanded(true);onExpandedChange?.(true);};
   const mark = async (id?: string) => {
     if (lock.current) return false;
     lock.current=true;setBusy(true);setFailure('');
@@ -163,10 +167,10 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
       </View>
     </View>:null}
     <Animated.View pointerEvents={expanded?'none':'auto'} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
-      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
-        {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:<Avatar n={latest} size={latest?36:26}/>}
+      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?'Expandir Competir e notificações':showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
+        {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:C.accent}]}><Mark size={23} color={C.ink}/></View>:<Avatar n={latest} size={latest?36:26}/>}
         <Animated.View style={[s.flex,appear]}>
-          {showGroup?<><Text style={[s.label,{color:groupTone.muted}]} numberOfLines={1}>{visual?.demo?"MUNTU · PRÉVIA":"MUNTU · GRUPO"}</Text><Text style={s.title} numberOfLines={1}>{visual?.label}</Text></>:latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
+          {showContext?<><Text style={[s.label,{color:contextTone.muted}]} numberOfLines={1}>{context?.eyebrow}</Text><Text style={s.title} numberOfLines={1}>{context?.label}</Text></>:showGroup?<><Text style={[s.label,{color:groupTone.muted}]} numberOfLines={1}>{visual?.demo?"MUNTU · PRÉVIA":"MUNTU · GRUPO"}</Text><Text style={s.title} numberOfLines={1}>{visual?.label}</Text></>:latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
           <Text style={s.title} numberOfLines={1}>{latest.titulo}</Text>
           {!!latest.texto&&<Text style={[s.sub,{color:previewTone.muted}]} numberOfLines={1}>{latest.texto}</Text>}</>:<Text style={s.title} numberOfLines={1}>{restingText}</Text>}
         </Animated.View>
@@ -193,6 +197,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
             {!detail.lido ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark(detail.id)} style={[s.secondary,{borderColor:tone.line},busy&&s.dim]}><Text style={s.secondaryText}>{busy?'A marcar…':'Marcar como lido'}</Text></Pressable>:<Text style={s.sub}>Lido</Text>}
           </View>
         </View>:<>
+          {context?<View style={[s.detail,{marginBottom:8,backgroundColor:'#ffffff11'}]}><View style={s.row}><Icon name={context.icon??'compete'} color={C.accent} size={23}/><View style={s.flex}><Text style={s.title}>{context.label}</Text>{context.detail?<Text style={s.sub}>{context.detail}</Text>:null}</View></View><View style={{gap:6}}>{context.actions.map(a=><Pressable key={a.label} accessibilityRole="button" disabled={a.disabled} onPress={()=>{close();a.onPress();}} style={[s.history,{backgroundColor:C.dk2,borderRadius:16},a.disabled&&s.dim]}><Icon name={a.icon} color={C.accent} size={18}/><Text style={[s.secondaryText,{flex:1,marginLeft:8}]}>{a.label}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>)}</View></View>:null}
           {visual&&!joined?<View style={[s.detail,{marginBottom:8,backgroundColor:"#00000022"}]}><Text style={s.title}>{visual.label}</Text><Text style={s.sub}>{visual.demo?"Prévia de design. Nenhum convite foi enviado.":"Gerencia os convites na ilha inferior."}</Text></View>:null}
           {joined&&group?<View style={[s.detail,{marginBottom:8,backgroundColor:"#173c29"}]}><View style={s.row}><Icon name="community" color={C.okDk} size={23}/><View style={s.flex}><Text style={s.title}>{connected?live.length+" ligados":"Corrida em grupo"}</Text><Text style={s.sub}>{group.partilha?"A tua localização está partilhada":"A tua localização está privada"}</Text></View></View><Pressable accessibilityRole="button" disabled={groupBusy} style={[s.secondary,groupBusy&&s.dim]} onPress={()=>onShareGroup?.(!group.partilha)}><Text style={s.secondaryText}>{group.partilha?"Desligar partilha de GPS":"Autorizar partilha de GPS"}</Text></Pressable>{!running&&onOpenGroup?<Pressable accessibilityRole="button" style={s.secondary} onPress={()=>{close();onOpenGroup(group.id);}}><Text style={s.secondaryText}>Ver grupo no mapa</Text></Pressable>:null}</View>:null}
           {groupError?<Text style={[s.sub,{color:C.warnDk,paddingVertical:5}]}>{groupError}</Text>:null}

@@ -9,10 +9,9 @@ import { C, T } from './theme';
 import { haptic } from './motion';
 import { useDockSystemBar } from './dock-system-bar';
 
-/** Os cinco separadores fixos do desenho (N1 a N5). */
+/** Os quatro separadores fixos do desenho (N1 a N5). */
 export const TABS: { route: string; label: string; icon: IconName }[] = [
   { route: 'inicio', label: 'Início', icon: 'home' },
-  { route: 'treinar', label: 'Correr', icon: 'run' },
   { route: 'competir', label: 'Competir', icon: 'compete' },
   { route: 'comunidade', label: 'Comunidade', icon: 'community' },
   { route: 'perfil', label: 'Perfil', icon: 'profile' },
@@ -32,12 +31,12 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const reduce = useReducedMotion();
   const visible = useSharedValue(hidden ? 0 : 1);
   useEffect(() => { visible.value = reduce ? Number(!hidden) : withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible]);
-  const barStyle = useAnimatedStyle(() => ({ height: ins.bottom + 64 * visible.value }));
+  const barStyle = useAnimatedStyle(() => ({ height: ins.bottom + 60 * visible.value }));
   const itemsStyle = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateY: (1 - visible.value) * 32 }] }));
-  const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === active : path === `/${t.route}`)));
+  const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === (active==='treinar'?'inicio':active) : path === `/${t.route}`)));
   return (
     <Animated.View testID="run-tab-dock" style={[{ overflow: 'hidden', backgroundColor: C.ink }, barStyle]} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
-      <Animated.View style={[{ flexDirection: 'row', height: 64 }, itemsStyle]}>
+      <Animated.View style={[{ flexDirection: 'row', height: 60 }, itemsStyle]}>
       {TABS.map((t, i) => {
         const on = i === idx;
         const iconColor = on ? C.accent : C.dkMuted;
@@ -52,7 +51,6 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
               if (on && !active) return;
               haptic('select');
               if (active && router.canDismiss()) router.dismissAll();
-              if(t.route==='treinar'){useHomeRunUI.getState().requestPrepare();router.navigate('/inicio');return;}
               router.navigate(`/${t.route}` as never);
             }}
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5 }}

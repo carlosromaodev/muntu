@@ -19,6 +19,12 @@ type RoomRow = { id: string; kind: string; owner_id: string; group_id: string | 
 type ResultRow = { user_id: string; name: string; color: string; photo: string | null; time_s: number | null; distance_m: number; team: string | null; penalty_s: number; status: string; data: Record<string, any> };
 
 /** Jogo escolhido no passo Jogo → tipo de sala (os jogos com ecrã próprio mantêm o seu). */
+/** Um ponto de encontro definido no desafio, não a posição de um atleta. */
+function meetingPoint(data:Record<string,unknown>){
+  if(data.onde==='distancia')return null;
+  const p=data.local as {lat?:unknown;lng?:unknown}|undefined;
+  return p&&typeof p.lat==='number'&&typeof p.lng==='number'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180?{latitude:p.lat,longitude:p.lng}:null;
+}
 export const GAME_KIND: Record<string, string> = { corrida: 'desafio', percurso: 'desafio', sombra: 'desafio', foge: 'foge', revezamento: 'despique-vivo', gvg: 'gvg' };
 const PAYABLE = ['convidado', 'aceite', 'inscrito'];
 const IN_GAME = ['aceite', 'inscrito', 'pago', 'pronto'];
@@ -405,6 +411,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
       proximo = {
         id: next.id,
         titulo: next.title,
+        jogo, tipo:next.kind, onde:next.data.onde??'presencial', ponto:meetingPoint(next.data), distanciaM:next.data.distanciaM??null, comeca:iso(next.starts_at),
         linha,
         sub: [modo, (next.data.local as { nome?: string } | null)?.nome, at && `${day} ${hour}`].filter(Boolean).join(' · '),
         dia: day ? day.charAt(0).toUpperCase() + day.slice(1) : null,
@@ -414,14 +421,15 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
     }
     const live = sql`r.status = 'a_decorrer' AND r.kind IN ('desafio', 'foge', 'despique-vivo', 'gvg', 'corrida-grupo')
           AND (r.visibility = 'publica' OR r.owner_id = ${userId} OR EXISTS (SELECT 1 FROM ${run.participants} m WHERE m.room_id = r.id AND m.user_id = ${userId}))`;
-    const c = await one<{ ao_vivo: number; ao_vivo_id: string | null; organizar: number; marcas: number }>(this.db, sql`
+    const c = await one<{ ao_vivo: number; ao_vivo_id: string | null; ao_vivo_tipo:string|null; organizar: number; marcas: number }>(this.db, sql`
       SELECT
         (SELECT count(*)::int FROM ${run.rooms} r WHERE ${live}) AS ao_vivo,
-        (SELECT r.id FROM ${run.rooms} r WHERE ${live} ORDER BY r.starts_at DESC NULLS LAST LIMIT 1) AS ao_vivo_id,
+        (SELECT r.id FROM ${run.rooms} r WHERE ${live} ORDER BY r.starts_at DESC NULLS LAST, r.id LIMIT 1) AS ao_vivo_id,
+        (SELECT r.kind FROM ${run.rooms} r WHERE ${live} ORDER BY r.starts_at DESC NULLS LAST, r.id LIMIT 1) AS ao_vivo_tipo,
         (SELECT count(*)::int FROM ${run.rooms} r WHERE r.kind IN ('desafio', 'foge', 'despique-vivo', 'gvg', 'corrida-grupo', 'evento') AND r.status IN ('rascunho', 'aberta', 'a_decorrer', 'pausada')
           AND (r.owner_id = ${userId} OR EXISTS (SELECT 1 FROM ${run.participants} m WHERE m.room_id = r.id AND m.user_id = ${userId} AND m.role IN ('organizador', 'admin', 'fiscal')))) AS organizar,
         (SELECT count(*)::int FROM ${run.rooms} r WHERE r.kind = 'desafio-marca' AND r.status IN ('aberta', 'a_decorrer')) AS marcas`);
-    return { proximo, aoVivo: c?.ao_vivo ?? 0, aoVivoId: c?.ao_vivo_id ?? null, organizar: c?.organizar ?? 0, marcas: c?.marcas ?? 0 };
+    return { proximo, aoVivo: c?.ao_vivo ?? 0, aoVivoId: c?.ao_vivo_id ?? null, aoVivoTipo:c?.ao_vivo_tipo??null, organizar: c?.organizar ?? 0, marcas: c?.marcas ?? 0 };
   }
 
   /* ─────────────────────── organizar (OR0–OR10) ─────────────────────── */
@@ -931,6 +939,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
         formato: r.data.formato ?? null,
         onde: r.data.onde ?? 'presencial',
         local: loc?.nome ?? null,
+        ponto:meetingPoint(r.data),
         distanciaM: r.data.distanciaM ?? null,
         comeca: iso(r.starts_at),
         entradaKz: n(r.data.entradaKz),
