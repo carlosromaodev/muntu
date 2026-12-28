@@ -57,13 +57,14 @@ function RouteTrace({ light = false }: { light?: boolean }) {
 export function RunSharePreview({ height, compact = false }: { height: number; compact?: boolean }) {
   return (
     <View style={{ backgroundColor: C.ink, borderRadius: 19, overflow: 'hidden' }} accessible
-      accessibilityLabel="Exemplo de corrida concluída na Marginal de Luanda. 5 quilómetros, tempo 27 minutos e 30 segundos, ritmo 5:30 por quilómetro, início 06:15, fim 06:42:30. Percurso ilustrativo, MUNTU RUN.">
+      accessibilityLabel="Selfie de uma corredora com roupa desportiva após uma corrida, na Marginal de Luanda. Resultados ilustrativos. 5 quilómetros, tempo 27 minutos e 30 segundos, ritmo 5:30 por quilómetro, início 06:15, fim 06:42:30. Percurso ilustrativo, MUNTU RUN.">
       <View style={{ position: 'relative' }}>
-        <RunScene index={0} height={height} />
+        <Image source={require('../assets/run-selfie.jpg')} resizeMode="cover" fadeDuration={0}
+          style={{ width: '100%', height, backgroundColor: C.sand }} accessible={false} />
         <View style={{ position: 'absolute', left: 12, top: 12, flexDirection: 'row', alignItems: 'center', gap: 5,
           paddingHorizontal: 10, paddingVertical: 6, backgroundColor: C.ink, borderRadius: 20 }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: C.okDk }} />
-          <Text style={[T.mini, { color: C.paper, letterSpacing: .8 }]}>Corrida concluída</Text>
+          <Text style={[T.mini, { color: C.paper, letterSpacing: .8 }]}>{compact ? 'Concluída' : 'Corrida concluída'}</Text>
         </View>
       </View>
       <View style={{ paddingHorizontal: compact ? 12 : 15, paddingVertical: compact ? 7 : 11, gap: compact ? 5 : 9 }}>
