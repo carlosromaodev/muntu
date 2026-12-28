@@ -8,25 +8,16 @@ import { cell, fitCaps, useCellW, Av, Bar, Big, Btn, Btn2, Card, Empty, Face, In
 import { haptic } from '../motion';
 import { Faces, GameTile, ModeButton, TileGrid } from '../kit';
 import { pickPhoto } from '../lib/access';
-import { RealMap } from '../realmap';
-import type { TerritoryFC } from '../realmap.types';
 import { useTreino } from '../store';
 import { forgetVoice, say } from '../voice';
 import { api, useSession } from '../lib/api';
 import { useApi } from '../lib/query';
-import { closesIn, dec, dur, first, greeting, initials, km, nowLabel, num, pace, SPORT, when } from '../lib/fmt';
-import { currentPosition, localNotify } from '../lib/permissions';
+import { closesIn, dec, dur, first, initials, km, nowLabel, num, pace, SPORT, when } from '../lib/fmt';
+import { currentPosition } from '../lib/permissions';
 import { LUANDA, type LL } from '../lib/geo';
-import { flush, pendingCount } from '../lib/pending';
 
 /* ═════════════ N1 · Início ═════════════ */
-const haversineM = (a: number, b: number, c: number, d: number) => {
-  const r = Math.PI / 180;
-  const x = Math.sin(((c - a) * r) / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin(((d - b) * r) / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(x));
-};
-/** Dia em que fecha (SÁB), para o quadrado da linha. */
-const weekday = (secs: number) => ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SÁB'][new Date(Date.now() + secs * 1000).getDay()]!;
+export { InicioScreen } from "./home";
 /** Posição para o mapa: a actual (se houver permissão) ou Talatona. */
 export function useHere() {
   const [here, setHere] = useState<LL | null>(null);
@@ -36,146 +27,6 @@ export function useHere() {
       .catch(() => setHere(LUANDA));
   }, []);
   return here;
-}
-
-let notifiedUpTo = 0;
-export function InicioScreen() {
-  const home = useApi<any>('/eu/inicio');
-  const races = useApi<any[]>('/corridas');
-  const feed = useApi<any>('/feed?ambito=amigos');
-  const here = useHere();
-  const terr = useApi<TerritoryFC>(here ? `/territorio?lat=${here.latitude.toFixed(5)}&lng=${here.longitude.toFixed(5)}` : null);
-  const [pending, setPending] = useState(0);
-  // Actividades gravadas sem rede: tenta enviar ao abrir o Início.
-  useEffect(() => {
-    pendingCount().then(async (n) => {
-      setPending(n);
-      if (n) {
-        const sent = await flush().catch(() => 0);
-        if (sent) {
-          setPending(await pendingCount());
-          home.reload();
-        }
-      }
-    }).catch(() => {});
-  }, []);
-  // Avisos novos do servidor viram notificação no telefone (uma vez).
-  useEffect(() => {
-    const n = home.data?.avisosPorLer ?? 0;
-    if (n > notifiedUpTo) {
-      notifiedUpTo = n;
-      api<any[]>('/avisos').then((l) => {
-        const novo = l.find((a) => !a.lido);
-        if (novo) localNotify(novo.titulo, novo.texto || 'Abre o MUNTU RUN');
-      }).catch(() => {});
-    }
-  }, [home.data?.avisosPorLer]);
-  const h = home.data;
-  const goal = h?.semana.objectivo ?? 3;
-  const done = h?.semana.feitos ?? 0;
-  const open = (races.data ?? []).filter((r) => r.estado !== 'terminada').slice(0, 2);
-  const myTerr = terr.data?.features.find((f) => f.properties.eu);
-  // O vizinho mais perto (pelo primeiro vértice do território dele): "Nelson a 200 m".
-  const near = (() => {
-    if (!here || !terr.data) return null;
-    let best: { nome: string; m: number } | null = null;
-    for (const f of terr.data.features) {
-      if (f.properties.eu) continue;
-      const p0 = f.geometry.coordinates[0]?.[0]?.[0];
-      if (!p0) continue;
-      const m = haversineM(here.latitude, here.longitude, p0[1]!, p0[0]!);
-      if (!best || m < best.m) best = { nome: f.properties.nome, m };
-    }
-    return best;
-  })();
-  const me = useApi<any>('/eu', { refocus: false });
-  const rank = useApi<any>('/rankings?tipo=evolucao', { refocus: false });
-  const best5 = me.data?.marcas?.['5k'];
-  return (
-    <Screen flush>
-      <View style={{ paddingHorizontal: 24, paddingTop: 4, paddingBottom: 14, gap: 10, borderBottomWidth: 1, borderColor: C.line }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Logo size={16} />
-          </View>
-          <Mini label={`Avisos${h?.avisosPorLer ? ` · ${h.avisosPorLer}` : ''}`} href="/notificacoes" />
-          <Mini label="Agenda" href="/calendario" />
-        </View>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 12 }}>
-          <Txt style={[T.title, { flex: 1 }]}>{h ? `${greeting()}, ${first(h.nome)}` : greeting()}</Txt>
-          <Lab style={{ textAlign: 'right', maxWidth: 90 }}>{nowLabel()}</Lab>
-        </View>
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-        {home.error?.code === 'SEM_LIGACAO' ? (
-          // EV3 · Sem rede: o que funciona e o que espera pela rede
-          <View style={{ backgroundColor: C.ink, padding: 14, gap: 8 }}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Text style={[T.lab, { color: C.accent }]}>Sem rede</Text>
-              <Mini label="Tentar" onPress={home.reload} />
-            </View>
-            {pending ? <Text style={[T.small, { color: C.paper }]}>{`${pending} corrida${pending > 1 ? 's' : ''} por sincronizar. Enviam-se sozinhas quando a rede voltar.`}</Text> : null}
-            <Text style={[T.small, { color: C.dkMuted }]}>Pagamentos, carteira, desafios ao vivo e salas: indisponíveis sem rede. Mensagens enviam-se depois.</Text>
-            <Text style={[T.small, { color: C.paper }]}>A gravação por GPS funciona sem rede. A corrida conta depois de validada.</Text>
-          </View>
-        ) : home.error ? (
-          <Problem error={home.error} onRetry={home.reload} what="o início" />
-        ) : null}
-        {pending ? <Press href="/sincronizar"><Note tone="a">{`${pending} corrida${pending > 1 ? 's' : ''} por enviar · Sincronizar`}</Note></Press> : null}
-        <Up>
-          <Card tone="orange" href="/nova-corrida" style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
-            <View style={{ flex: 1, gap: 6 }}>
-              <Lab color={C.ink}>{`Semana · objectivo ${goal} dias`}</Lab>
-              <Big n={String(Math.min(done, 99))} unit={`de ${goal} feitos`} size={44} />
-              <Bar pct={Math.min(100, (done / goal) * 100)} />
-              <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, lineHeight: 16, color: C.ink }}>{!h ? ' ' : done >= goal ? `Semana cumprida · ${h.semanasSeguidas} seguidas` : goal - done === 1 && h.semanasSeguidas ? `Uma corrida hoje mantém as ${h.semanasSeguidas} semanas seguidas` : h.semanasSeguidas ? `Faltam ${goal - done} para manter as ${h.semanasSeguidas} semanas seguidas` : `Faltam ${goal - done} para a primeira semana cumprida`}</Text>
-            </View>
-            <View style={{ backgroundColor: C.ink, paddingHorizontal: 11, height: 44, justifyContent: 'center' }}>
-              <Text style={[T.mini, { color: C.paper }]}>Correr</Text>
-            </View>
-          </Card>
-        </Up>
-        <Up delay={80}>
-          <Press href={near && near.m < 1000 ? '/territorio/disputa' : '/territorio'} scaleTo={0.985} feedback={false}>
-            <RealMap height={176} center={here ?? LUANDA} zoom={14} me={here === LUANDA ? null : here} territory={terr.data} interactive={false} />
-            {/* Painel por cima do mapa (canto superior esquerdo), como no desenho. */}
-            <View pointerEvents="none" style={{ position: 'absolute', left: 10, top: 10, backgroundColor: C.paper, paddingVertical: 8, paddingHorizontal: 10, gap: 3 }}>
-              <Lab color={C.ink}>O teu território</Lab>
-              <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 16 }}>{h ? `${dec(h.territorio.km2, 2)} km² · ${near && near.m < 1000 ? 'em disputa' : 'este mês'}` : '…'}</Txt>
-              {near ? <St t={`${first(near.nome)} a ${near.m < 1000 ? `${Math.round(near.m / 50) * 50} m` : `${dec(near.m / 1000, 1)} km`}`} tone={near.m < 1000 ? 'r' : 'm'} /> : null}
-            </View>
-          </Press>
-        </Up>
-        <Up delay={160}>
-          {open.map((r, i) => (
-            <Row key={r.id} first={i === 0} left={<Av t={weekday(r.segundosParaFechar)} />} title={/\d\s*km/.test(r.nome) ? r.nome : `${r.nome} · ${Math.round(r.distanciaM / 1000)} km`} sub={`${r.inscritos} inscritos · já correram ${r.jaCorreram}`} right={<Mini label={r.jaCorri ? 'Ver' : r.inscrito ? 'Correr' : 'Abrir'} filled={r.inscrito && !r.jaCorri} href={`/race?id=${r.id}`} />} />
-          ))}
-          {(feed.data?.lista ?? []).filter((f: any) => f.desporto === 'corrida').slice(0, 2).map((f: any) => (
-            <Row key={f.actividadeId} left={<Av t={initials(f.nome)} color={f.cor} />} title={`${first(f.nome)} · ${SPORT[f.desporto]} ${km(f.distanciaM, 1)} km`} sub={`${when(f.inicio)} · ${pace(f.ritmoSKm)} /km`} href={`/actividade?id=${f.actividadeId}`} />
-          ))}
-        </Up>
-        <Up delay={240}>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {[
-              ['Percursos', 'Desenhar', 'Traça a volta', '/desenhar-corrida'],
-              ['Desafio', best5 ? `Bate ${dur(best5)}` : 'Sombra', 'Sombra 5 km', '/shadow'],
-              ['Ranking', rank.data?.eu?.posicao ? `${rank.data.eu.posicao}.º lugar` : '–', 'Maior evolução', '/rankings'],
-            ].map(([l, t, s, hh]) => (
-              <Press key={l} href={hh} style={({ hovered }) => ({ flex: 1, backgroundColor: hovered ? C.sandHover : C.sand, padding: 12, gap: 4 })}>
-                <Lab color={C.ink}>{l}</Lab>
-                <Txt style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 14 }} numberOfLines={1}>
-                  {t}
-                </Txt>
-                <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: C.grey }} numberOfLines={1}>
-                  {s}
-                </Text>
-              </Press>
-            ))}
-          </View>
-        </Up>
-      </View>
-    </Screen>
-  );
 }
 
 /* ═════════════ N2 · Correr ═════════════ */

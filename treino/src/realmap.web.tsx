@@ -32,7 +32,7 @@ export function RealMap(props: RealMapProps) {
   }, [ready, state]);
   useEffect(() => {
     if (ready && followP) send({ t: 'follow', p: followP });
-  }, [ready, followP?.[0], followP?.[1]]);
+  }, [ready, followP?.[0], followP?.[1], props.recenterKey]);
   useEffect(() => {
     if (ready && fitPts) send({ t: 'fit', pts: fitPts });
   }, [ready, fitKey]);

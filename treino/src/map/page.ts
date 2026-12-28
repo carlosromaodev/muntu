@@ -13,7 +13,7 @@ export type MapState = {
   start: LngLat | null;
   me: LngLat | null;
 };
-export type MapInit = { center: LngLat; zoom: number; interactive: boolean; dark: boolean; territoryLabels?: boolean; fit: LngLat[] | null };
+export type MapInit = { center: LngLat; zoom: number; interactive: boolean; dark: boolean; territoryLabels?: boolean; positionDot?: boolean; fit: LngLat[] | null };
 export type MapMsg = { t: 'state'; s: MapState } | { t: 'follow'; p: LngLat } | { t: 'fit'; pts: LngLat[] };
 export type MapOut = { t: 'ready' } | { t: 'region'; lat: number; lng: number } | { t: 'erro'; m: string };
 
@@ -44,7 +44,7 @@ function fc(f){return{type:'FeatureCollection',features:f}}
 function line(c,p){return{type:'Feature',properties:p||{},geometry:{type:'LineString',coordinates:c}}}
 function sq(k,p,fill,border,size){if(!p){if(marks[k]){marks[k].remove();delete marks[k]}return}
  if(!marks[k]){var e=document.createElement('div');e.className='q';marks[k]=new maplibregl.Marker({element:e}).setLngLat(p).addTo(map)}
- var el=marks[k].getElement();el.style.cssText='width:'+size+'px;height:'+size+'px;background:'+fill+';border:3px solid '+border+';box-sizing:border-box';marks[k].setLngLat(p)}
+ var el=marks[k].getElement();el.style.cssText='width:'+size+'px;height:'+size+'px;background:'+fill+';border:3px solid '+border+';box-sizing:border-box';if(k==='eu'&&CFG.init.positionDot){el.style.borderRadius='50%';el.style.boxShadow='0 0 0 8px rgba(200,100,12,.22),0 2px 5px rgba(29,28,26,.20)';}marks[k].setLngLat(p)}
 function apply(){if(!ready||!state)return;var s=state;
  if(s.dark!==dark){dark=s.dark;document.body.className=dark?'dark':'';map.setStyle(CFG.styles[dark?'escuro':'claro']);map.once('style.load',apply);return}
  map.getSource('territorio').setData(s.territory||fc([]));

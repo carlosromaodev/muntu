@@ -6,11 +6,11 @@ import { mapPage, type LngLat, type MapState } from './page';
 const lngLat = (p: LL): LngLat => [p.longitude, p.latitude];
 
 /** Página (criada uma vez) e estado actual do mapa a partir das props do RealMap. */
-export function useMapModel({ dark = false, center, zoom = 15, follow, route, routes, start, me, territory, territoryLabels = false, fit, interactive = true }: RealMapProps) {
+export function useMapModel({ dark = false, center, zoom = 15, follow, route, routes, start, me, territory, territoryLabels = false, positionDot = false, fit, interactive = true }: RealMapProps) {
   const first = useRef<string | null>(null);
   if (first.current === null) {
     const c = follow ?? me ?? center ?? fit?.[0] ?? LUANDA;
-    first.current = mapPage({ center: lngLat(c), zoom, interactive, dark, territoryLabels, fit: fit && fit.length > 1 ? fit.map(lngLat) : null });
+    first.current = mapPage({ center: lngLat(c), zoom, interactive, dark, territoryLabels, positionDot, fit: fit && fit.length > 1 ? fit.map(lngLat) : null });
   }
   const state: MapState = useMemo(
     () => ({

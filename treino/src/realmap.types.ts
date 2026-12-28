@@ -15,12 +15,16 @@ export type RealMapProps = {
   zoom?: number;
   /** A câmara segue este ponto (actividade). */
   follow?: LL | null;
+  /** Permite centrar de novo no mesmo ponto sem reconstruir o mapa. */
+  recenterKey?: number;
   /** O teu percurso, em laranja. */
   route?: LL[];
   /** Outros percursos (cinza ou cor do atleta). */
   routes?: { coords: LL[]; color: string }[];
   start?: LL | null;
   me?: LL | null;
+  /** Marcador circular com halo, próprio do mapa de início. */
+  positionDot?: boolean;
   territory?: TerritoryFC | null;
   /** Mostra os nomes no centro das zonas (apenas nas demonstrações que pedem rótulos). */
   territoryLabels?: boolean;
