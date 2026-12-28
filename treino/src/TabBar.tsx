@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, useReducedMotion, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, useReducedMotion, withSpring, withTiming } from 'react-native-reanimated';
 import { useHomeRunUI } from './lib/home-run-ui';
 import {useCommunityUI} from './lib/community-ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +32,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const hidden = !active&&((path==='/inicio'&&homeBusy)||(path==='/comunidade'&&chatOpen));
   const reduce = useReducedMotion();
   const visible = useSharedValue(hidden ? 0 : 1);
-  useEffect(() => { visible.value = reduce ? Number(!hidden) : withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible]);
+  useEffect(() => { visible.value = reduce ? Number(!hidden) : path==='/comunidade'?withTiming(Number(!hidden),{duration:175}):withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible,path]);
   const barStyle = useAnimatedStyle(() => ({ height: ins.bottom + 60 * visible.value }));
   const itemsStyle = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateY: (1 - visible.value) * 32 }] }));
   const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === (active==='treinar'?'inicio':active) : path === `/${t.route}`)));

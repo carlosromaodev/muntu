@@ -3,7 +3,7 @@ import { BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Tex
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Icon, IconName } from '../brand';
+import { Icon, IconName, Mark } from '../brand';
 import { C, type } from '../theme';
 import { useFrame } from '../responsive';
 import { haptic } from '../motion';
@@ -115,21 +115,20 @@ function MessageTimeline({ items, onAction, loading, error, retry }: { items: Ms
   </ScrollView>;
 }
 
-function ActionList({ actions, onChoose, height }: { actions: QuickAction[]; onChoose: (action: QuickAction) => void; height: number }) {
-  return <ScrollView style={{ maxHeight: height }} contentContainerStyle={{ paddingVertical: 5, paddingHorizontal: 7, gap: 4 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
-    {actions.map(a => <Pressable accessibilityRole="button" key={a.label} onPress={press(() => onChoose(a))} style={({ pressed }) => [s.actionRow, pressed && { backgroundColor: C.dk3 }]}>
-      <View style={s.actionIcon}><Icon name={a.icon} color={C.accent} size={21} /></View>
-      <View style={s.flex}><Text style={txt(14, 500, C.paper)}>{a.label}</Text><Text style={txt(11, 400, C.dkMuted)} numberOfLines={1}>{a.desc}</Text></View><Icon name="chevron" size={16} color={C.dkMuted} />
-    </Pressable>)}
-  </ScrollView>;
+type SectionChoice = {id:Section;icon:IconName;label:string;desc:string};
+const sections:SectionChoice[]=[
+  {id:'all',icon:'grid',label:'Tudo',desc:'Conversas e grupos'},
+  {id:'messages',icon:'message',label:'Conversas',desc:'Mensagens privadas e salas'},
+  {id:'groups',icon:'community',label:'Grupos',desc:'A tua equipa e comunidade'}
+];
+function SectionButton({item,selected,onPress}:{item:SectionChoice;selected:boolean;onPress:()=>void}){
+ return <Pressable testID={'community-section-'+item.id} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected}} onPress={press(onPress)}
+    style={({pressed})=>[s.sectionButton,selected&&{backgroundColor:C.dk3,borderColor:C.accent},pressed&&{opacity:.75}]}>
+  <View style={[s.actionIcon,selected&&{backgroundColor:C.accent}]}><Icon name={item.icon} size={20} color={selected?C.ink:C.accent}/></View>
+  <View style={s.flex}><Text style={txt(14,500,C.paper)}>{item.label}</Text><Text style={txt(11,400,C.dkMuted)} numberOfLines={1}>{item.desc}</Text></View>
+  <Icon name={selected?'check':'chevron'} size={17} color={selected?C.accent:C.dkMuted}/>
+ </Pressable>;
 }
-function NavButton({ icon, label, selected, onPress }: { icon: IconName; label: string; selected?: boolean; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected }} onPress={press(onPress)} style={({ pressed }) => [s.navButton, { backgroundColor: selected ? C.dk3 : 'transparent', opacity: pressed ? .65 : 1 }]}>
-    <Icon name={icon} color={selected ? C.accent : C.dkMuted} size={20} />
-    <Text style={txt(10, 500, selected ? C.paper : C.dkMuted)} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
-  </Pressable>;
-}
-
 /** Uma única superfície para a comunidade. A mesma ilha é o comando da lista
  * e o compositor: nenhuma navegação de pilha entre as conversas da comunidade. */
 export function CommunityWorkspace() {
@@ -140,6 +139,7 @@ export function CommunityWorkspace() {
   const [expanded, setExpanded] = useState(false), [search, setSearch] = useState(''), [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false), [sendError, setSendError] = useState<string | null>(null), [keyboard, setKeyboard] = useState(false);
   const listScroll = useRef<React.ComponentRef<typeof ScrollView>>(null), listY = useRef(0);
+  const inputRef=useRef<React.ComponentRef<typeof TextInput>>(null);
   const drafts = useRef<Record<string, string>>({}), lock = useRef(false), chatRef = useRef<Chat | null>(null), initialParam = useRef<string>('');
   const resetChatUI = useCommunityUI(x => x.setChatOpen);
   const conv = useApi<Conversation[]>('/conversas');
@@ -192,16 +192,17 @@ export function CommunityWorkspace() {
   useEffect(() => { if (chat) return; const id = setTimeout(() => listScroll.current?.scrollTo({ y: listY.current, animated: false }), 35); return () => clearTimeout(id); }, [!chat]);
   const closeChat = useCallback(() => {
     if (lock.current) return;
-    Keyboard.dismiss(); setExpanded(false); setChat(null); chatRef.current = null; setSendError(null); conv.reload();
+    inputRef.current?.blur(); Keyboard.dismiss(); setExpanded(false); setChat(null); chatRef.current = null; setSendError(null); conv.reload();
   }, [conv.reload]);
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (keyboard) { inputRef.current?.blur(); Keyboard.dismiss(); return true; }
       if (expanded) { setExpanded(false); return true; }
       if (chat) { closeChat(); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [chat, closeChat, expanded]));
+  }, [chat, closeChat, expanded, keyboard]));
   const changeDraft = (next: string) => { setDraft(next); if (chat) drafts.current[chat.key] = next; };
   const send = async () => {
     const target = chatRef.current, text = draft.trim();
@@ -257,19 +258,29 @@ export function CommunityWorkspace() {
   const toggleMore = () => { Keyboard.dismiss(); setExpanded(v => !v); };
   const onChoose = (action: QuickAction) => { setExpanded(false); if (action.run) action.run(); else if (action.href) nav(action.href); };
 
-  const targetW = Math.max(244, frame.width - (chat ? 24 : 32));
-  const actionSpace = Math.max(65, Math.min(chat ? 226 : 290, win.height * .34));
-  const targetH = (chat ? 66 : 72) + (expanded && actions.length ? actionSpace + 8 : 0);
-  const dw = useSharedValue(targetW), dh = useSharedValue(targetH), dr = useSharedValue(chat ? 29 : 34);
-  const reveal = useSharedValue(chat ? 1 : 0);
-  useEffect(() => {
-    const move = (value: number) => reduce ? value : withSpring(value, spring);
-    dw.value = move(targetW); dh.value = move(targetH); dr.value = move(expanded ? 27 : chat ? 29 : 34);
-    reveal.value = reduce ? (chat ? 1 : 0) : withTiming(chat ? 1 : 0, { duration: 180 });
-  }, [targetW, targetH, !!chat, expanded, reduce, dw, dh, dr, reveal]);
-  const dockStyle = useAnimatedStyle(() => ({ width: dw.value, height: dh.value, borderRadius: dr.value }));
-  const navFace = useAnimatedStyle(() => ({ opacity: 1 - reveal.value, transform: [{ translateY: reveal.value * 8 }] }));
-  const chatFace = useAnimatedStyle(() => ({ opacity: reveal.value, transform: [{ translateY: (1 - reveal.value) * 8 }] }));
+  // Same anchored surface and almost the same compact dimensions throughout.
+  // Only an explicit press on the menu / group actions opens a taller panel.
+  const maxW=Math.max(244,Math.min(440,frame.width-32));
+  const compactW=Math.min(maxW,section==='all'?300:section==='messages'?306:294);
+  const baseH=72, targetW=expanded||chat?maxW:compactW;
+  const actionSpace=Math.max(108,Math.min(chat?220:328,win.height*.46));
+  const showMenu=expanded&&(!chat||actions.length>0);
+  const targetH=baseH+(showMenu?actionSpace:0);
+  const dw=useSharedValue(targetW),dh=useSharedValue(targetH),dr=useSharedValue(36);
+  const reveal=useSharedValue(chat?1:0),menuProgress=useSharedValue(showMenu?1:0);
+  useEffect(()=>{
+    const move=(value:number)=>reduce?value:withSpring(value,spring);
+    dw.value=move(targetW);dh.value=move(targetH);
+    dr.value=move(showMenu?27:36);
+    reveal.value=reduce?Number(!!chat):withTiming(Number(!!chat),{duration:175});
+    menuProgress.value=reduce?Number(showMenu):withTiming(Number(showMenu),{duration:165});
+  },[targetW,targetH,!!chat,showMenu,reduce,dw,dh,dr,reveal,menuProgress]);
+  const dockStyle=useAnimatedStyle(()=>({width:dw.value,height:dh.value,borderRadius:dr.value}));
+  const navFace=useAnimatedStyle(()=>({opacity:1-reveal.value,transform:[{translateX:-6*reveal.value}]}));
+  const chatFace=useAnimatedStyle(()=>({opacity:reveal.value,transform:[{translateX:6*(1-reveal.value)}]}));
+  const menuFace=useAnimatedStyle(()=>({opacity:menuProgress.value,transform:[{translateY:5*(1-menuProgress.value)}]}));
+  const current=sections.find(x=>x.id===section)!;
+  const summary=section==='all'?(unread?unread+' por ler · '+(groups.data?.length??0)+' grupos':'Conversas, grupos e novidades'):section==='messages'?(unread?unread+' mensagens por ler':allConversations.length+' conversas'):(groups.data?.length??0)+' grupos';
   const chatTitle = chat?.type === 'dm' ? athlete.data?.nome ?? chat.title : chat?.type === 'grupo' ? groupDetail.data?.nome ?? chat.title : room.data?.titulo ?? chat?.title;
   const chatSubtitle = chat?.type === 'dm' ? athlete.data?.utilizador ? '@' + athlete.data.utilizador : 'Mensagem privada' : chat?.type === 'grupo' ? groupDetail.data ? groupDetail.data.membros + ' membros' : 'Chat do grupo' : room.data ? room.data.membros.length + ' na sala' : 'Conversa da sala';
   const details = chat?.type === 'dm' ? '/atleta?id=' + chat.id : chat?.type === 'grupo' ? '/grupo?id=' + chat.id : chat ? '/sala?id=' + chat.id : '';
@@ -317,24 +328,28 @@ export function CommunityWorkspace() {
         )}
       </View>
       {!!sendError && chat && <View accessibilityRole="alert" style={[s.error, { marginHorizontal: 14, marginBottom: 6 }]}><Icon name="warn" color={C.bad} size={17}/><Text style={[txt(13, 500, C.bad), s.flex]}>{sendError}</Text><Pressable accessibilityLabel="Fechar aviso" accessibilityRole="button" onPress={() => setSendError(null)}><Icon name="close" size={18}/></Pressable></View>}
-      <Animated.View testID="community-island" style={[s.dock, dockStyle, { marginBottom: chat ? (keyboard ? 8 : 12) : 12 }]}>
-        {expanded && actions.length > 0 && <View style={{ marginHorizontal: 6, paddingTop: 4, flex: 1, minHeight: 0 }}>
-          <ActionList actions={actions} onChoose={onChoose} height={actionSpace}/>
-        </View>}
-        <View style={{ height: chat ? 66 : 72, justifyContent: 'center' }}>
-          <Animated.View pointerEvents={chat ? 'none' : 'auto'} importantForAccessibility={chat ? 'no-hide-descendants' : 'yes'} accessibilityElementsHidden={!!chat} style={[s.navRow, navFace]}>
-            <NavButton icon="grid" label="Tudo" selected={section === 'all' && !expanded} onPress={() => chooseSection('all')} />
-            <NavButton icon="message" label="Conversas" selected={section === 'messages' && !expanded} onPress={() => chooseSection('messages')} />
-            <NavButton icon="community" label="Grupos" selected={section === 'groups' && !expanded} onPress={() => chooseSection('groups')} />
-            <NavButton icon={expanded ? 'close' : 'more'} label={expanded ? 'Fechar' : 'Mais'} selected={expanded} onPress={toggleMore} />
-          </Animated.View>
-          {chat && <Animated.View testID="community-composer" style={[s.composer, chatFace]}>
-            {actions.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={expanded ? 'Fechar ações do grupo' : 'Ações do grupo'} onPress={press(toggleMore)} style={s.composerButton}><Icon name={expanded ? 'close' : 'plus'} color={C.paper} size={21}/></Pressable> : null}
-            <TextInput testID="community-message-input" accessibilityLabel="Escrever mensagem" value={draft} onChangeText={changeDraft} placeholder="Escreve uma mensagem" placeholderTextColor={C.dkMuted} maxLength={2000} editable={!sending && !messages.error} multiline returnKeyType="default" style={[s.messageInput, Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null]}/>
-            <Pressable testID="community-send" accessibilityRole="button" accessibilityLabel="Enviar mensagem" accessibilityState={{ disabled: !canSend, busy: sending }} disabled={!canSend} onPress={() => void send()} style={[s.send, { opacity: canSend ? 1 : .48 }]}>
-              <Icon name={sending ? 'clock' : 'send'} color={C.ink} size={22}/>
+      <Animated.View testID="community-island" style={[s.dock,dockStyle,{marginBottom:chat?(keyboard?8:12):23}]}>
+        <Animated.View testID="community-menu" pointerEvents={showMenu?'auto':'none'} accessibilityElementsHidden={!showMenu} importantForAccessibility={showMenu?'auto':'no-hide-descendants'} style={[s.menu,menuFace]}>
+          <ScrollView style={{flex:1}} contentContainerStyle={{gap:8,paddingBottom:5}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {!chat?<><Text style={s.menuLabel}>NAVEGAR NA COMUNIDADE</Text>{sections.map(item=><SectionButton key={item.id} item={item} selected={section===item.id} onPress={()=>chooseSection(item.id)}/>)}<Text style={[s.menuLabel,{marginTop:6}]}>MAIS OPÇÕES</Text></>:<Text style={s.menuLabel}>AÇÕES DO GRUPO</Text>}
+            {actions.map(a=><Pressable accessibilityRole="button" key={a.label} onPress={press(()=>onChoose(a))} style={({pressed})=>[s.actionRow,pressed&&{backgroundColor:C.dk3}]}>
+              <View style={s.actionIcon}><Icon name={a.icon} color={C.accent} size={21}/></View><View style={s.flex}><Text style={txt(14,500,C.paper)}>{a.label}</Text><Text style={txt(11,400,C.dkMuted)} numberOfLines={1}>{a.desc}</Text></View><Icon name="chevron" size={16} color={C.dkMuted}/>
+            </Pressable>)}
+          </ScrollView>
+        </Animated.View>
+        <View style={s.dockBase}>
+          <Animated.View pointerEvents={chat?'none':'auto'} importantForAccessibility={chat?'no-hide-descendants':'yes'} accessibilityElementsHidden={!!chat} style={[StyleSheet.absoluteFill,navFace]}>
+            <Pressable testID="community-menu-toggle" accessibilityRole="button" accessibilityLabel={expanded?'Recolher opções da Comunidade':'Expandir opções da Comunidade'} accessibilityState={{expanded}} onPress={press(toggleMore)} style={s.commandRow}>
+              <View style={s.brandGlyph}>{section==='all'?<Mark size={29} color={C.ink}/>:<Icon name={current.icon} color={C.ink} size={24}/>}</View>
+              <View style={s.commandCopy}><Text style={s.commandTitle} numberOfLines={1}>{section==='all'?'Comunidade':current.label}</Text><Text style={s.commandSub} numberOfLines={1}>{summary}</Text></View>
+              <View style={s.chevron}><Icon name={expanded?'down':'up'} size={20} color={C.paper}/></View>
             </Pressable>
-          </Animated.View>}
+          </Animated.View>
+          <Animated.View testID="community-composer" pointerEvents={chat?'auto':'none'} accessibilityElementsHidden={!chat} importantForAccessibility={chat?'auto':'no-hide-descendants'} style={[s.composer,chatFace]}>
+            {chat?.type==='grupo'?<Pressable accessibilityRole="button" accessibilityLabel={expanded?'Fechar ações do grupo':'Ações do grupo'} onPress={press(toggleMore)} style={s.composerButton}><Icon name={expanded?'close':'plus'} color={C.paper} size={21}/></Pressable>:null}
+            <TextInput ref={inputRef} testID="community-message-input" accessibilityLabel="Escrever mensagem" value={draft} onChangeText={changeDraft} placeholder="Escreve uma mensagem" placeholderTextColor={C.dkMuted} maxLength={2000} editable={!!chat&&!sending&&!messages.error} multiline returnKeyType="default" style={[s.messageInput,Platform.OS==='web'?{outlineStyle:'none'} as any:null]}/>
+            <Pressable testID="community-send" accessibilityRole="button" accessibilityLabel="Enviar mensagem" accessibilityState={{disabled:!canSend,busy:sending}} disabled={!canSend} onPress={()=>void send()} style={[s.send,{opacity:canSend?1:.48}]}><Icon name={sending?'clock':'send'} color={C.ink} size={22}/></Pressable>
+          </Animated.View>
         </View>
       </Animated.View>
     </View>
@@ -376,12 +391,21 @@ const s = StyleSheet.create({
   bubble: { maxWidth: '85%', borderRadius: 19, paddingHorizontal: 13, paddingVertical: 9, gap: 4 },
   bubbleMe: { alignSelf: 'flex-end', backgroundColor: C.ink, borderBottomRightRadius: 5 },
   bubbleOther: { alignSelf: 'flex-start', backgroundColor: C.sand, borderBottomLeftRadius: 5 },
-  dock: { alignSelf: 'center', backgroundColor: C.ink, justifyContent: 'flex-end', overflow: 'hidden', marginTop: 7 },
-  navRow: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 3 },
-  navButton: { flex: 1, minWidth: 0, height: 53, borderRadius: 21, alignItems: 'center', justifyContent: 'center', gap: 4 },
+  dock: {alignSelf:'center',backgroundColor:C.ink,justifyContent:'flex-end',overflow:'hidden',marginTop:7,elevation:8,shadowColor:C.ink,shadowOpacity:.24,shadowRadius:16,shadowOffset:{width:0,height:6}},
+  dockBase:{height:72,justifyContent:'center'},
+  commandRow:{flex:1,flexDirection:'row',alignItems:'center',paddingLeft:12,paddingRight:8,gap:10},
+  brandGlyph:{width:46,height:46,borderRadius:23,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'},
+  commandCopy:{flex:1,minWidth:0,gap:2},
+  commandTitle:{...type(16,500),color:C.paper},
+  commandSub:{...type(11),color:C.dkMuted},
+  chevron:{width:44,height:44,borderRadius:22,backgroundColor:C.dk2,alignItems:'center',justifyContent:'center'},
+  menu:{flex:1,minHeight:0,paddingHorizontal:13,paddingTop:13,paddingBottom:3},
+  menuLabel:{...type(10,600,.2,true),color:C.dkMuted,paddingHorizontal:2,paddingBottom:2},
+  sectionButton:{minHeight:60,flexDirection:'row',alignItems:'center',gap:10,borderRadius:17,borderWidth:1,borderColor:C.dkLine,backgroundColor:C.dk2,padding:9},
+
   actionRow: { minHeight: 53, borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 10, backgroundColor: C.dk2 },
   actionIcon: { width: 37, height: 37, borderRadius: 19, backgroundColor: C.dk3, alignItems: 'center', justifyContent: 'center' },
-  composer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 9 },
+  composer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10 },
   composerButton: { width: 39, height: 39, borderRadius: 20, backgroundColor: C.dk3, alignItems: 'center', justifyContent: 'center' },
   messageInput: { flex: 1, minWidth: 0, maxHeight: 48, minHeight: 44, borderRadius: 20, backgroundColor: C.dk2, paddingHorizontal: 13, paddingTop: 11, paddingBottom: 9, ...type(14), lineHeight: 20, color: C.paper },
   send: { width: 45, height: 45, borderRadius: 24, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
