@@ -13,6 +13,7 @@ export type TrackState = 'idle' | 'running' | 'paused';
 export type Track = { inicio: string; fim: string; pontos: [number, number, number][]; tempoMovimentoS: number; distanciaM: number };
 
 const MAX_ACC_M = 25;
+let trackerNumber = 0;
 const MAX_SPEED_MS = 12; // 43 km/h: acima disto é um salto do GPS, não uma pessoa
 
 export function useTracker(opts: { maxSpeed?: number } = {}) {
@@ -29,6 +30,14 @@ export function useTracker(opts: { maxSpeed?: number } = {}) {
   const sub = useRef<Location.LocationSubscription | null>(null);
   const opening = useRef<Promise<boolean> | null>(null);
   const generation = useRef(0);
+  const instance = useRef<number | null>(null);
+  if (instance.current === null) instance.current = ++trackerNumber;
+  const awake = useRef<{ tag: string; promise: Promise<void> } | null>(null);
+  const releaseAwake = useCallback(() => {
+    const held = awake.current;
+    awake.current = null;
+    if (held) void held.promise.then(() => deactivateKeepAwake(held.tag)).catch(() => {});
+  }, []);
 
   const moving = () => {
     const s = st.current;
@@ -131,7 +140,9 @@ export function useTracker(opts: { maxSpeed?: number } = {}) {
     setRoute([]);
     setSplits([]);
     setState('running');
-    activateKeepAwakeAsync('treino').catch(() => {});
+    const tag = `treino-${instance.current}-${generation.current}`;
+    awake.current = { tag, promise: activateKeepAwakeAsync(tag) };
+    void awake.current.promise.catch(() => {});
     return true;
   }, [warmUp]);
 
@@ -161,9 +172,22 @@ export function useTracker(opts: { maxSpeed?: number } = {}) {
     generation.current++;
     sub.current?.remove();
     sub.current = null;
-    deactivateKeepAwake('treino');
+    releaseAwake();
     return { inicio: new Date(s.startedAt).toISOString(), fim: new Date().toISOString(), pontos: s.pts, tempoMovimentoS: Math.round(s.movingMs / 1000), distanciaM: s.dist };
-  }, []);
+  }, [releaseAwake]);
+
+  /** Cancela preparação em repouso sem produzir actividade. A chamada também
+   * invalida o pedido de GPS que ainda não terminou. */
+  const reset = useCallback(() => {
+    if (st.current.state !== 'idle') return;
+    generation.current++;
+    opening.current = null;
+    sub.current?.remove();
+    sub.current = null;
+    releaseAwake();
+    setDistM(0); setMovingS(0); setRoute([]); setSplits([]); setError(null); setAcc(null); setPos(null);
+    Object.assign(st.current, { dist: 0, pts: [], recent: [], kmMarks: [], last: null });
+  }, [releaseAwake]);
 
   useEffect(
     () => () => {
@@ -171,14 +195,14 @@ export function useTracker(opts: { maxSpeed?: number } = {}) {
       opening.current = null;
       sub.current?.remove();
       sub.current = null;
-      deactivateKeepAwake('treino');
+      releaseAwake();
     },
-    [],
+    [releaseAwake],
   );
 
   // ritmo dos últimos ~30 s
   const r = st.current.recent;
   const curPace = r.length >= 2 && r[r.length - 1]!.d - r[0]!.d > 15 ? (r[r.length - 1]!.t - r[0]!.t) / ((r[r.length - 1]!.d - r[0]!.d) / 1000) : null;
   const avgPace = distM > 50 ? movingS / (distM / 1000) : null;
-  return { state, distM, movingS, pos, acc, route, splits, error, curPace, avgPace, warmUp, start, pause, resume, stop, startPoint: route[0] ?? null };
+  return { state, distM, movingS, pos, acc, route, splits, error, curPace, avgPace, warmUp, start, pause, resume, stop, reset, startPoint: route[0] ?? null };
 }

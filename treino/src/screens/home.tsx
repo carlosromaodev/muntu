@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import * as Location from 'expo-location';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate, interpolateColor } from 'react-native-reanimated';
 import { Icon, Logo, Mark, type IconName } from '../brand';
 import { C, T } from '../theme';
 import { RealMap } from '../realmap';
@@ -16,6 +16,8 @@ import { LUANDA, dist, type LL } from '../lib/geo';
 import { flush, pendingCount } from '../lib/pending';
 import { dec } from '../lib/fmt';
 import { homeCommand, type HomeActivity, type HomeNotice, type HomeCommand } from '../lib/home-command';
+import { useHomeRun, type HomeRun } from '../lib/home-run';
+import { RunPanel } from './home-run-panel';
 
 type Home = { nome: string; semana: { feitos: number; objectivo: number }; territorio: { km2: number; celulas: number }; avisosPorLer: number };
 type Place = { cidade?: string; zona?: string };
@@ -26,7 +28,7 @@ const openRoute = (route: string) => router.push(route as never);
 
 /** O mapa recebe a posição só enquanto o Início está em foco. Não grava uma corrida,
  * nem envia a posição em directo aos outros atletas. */
-function useHomeLocation() {
+function useHomeLocation(enabled: boolean) {
   const [here, setHere] = useState<LL | null>(null);
   const [center, setCenter] = useState<LL>(LUANDA);
   const [camera, setCamera] = useState<LL | null>(null);
@@ -37,6 +39,7 @@ function useHomeLocation() {
   const latest = useRef<LL | null>(null);
   const region = useCallback((p: LL) => setCenter(c => dist(c, p) > 500 ? p : c), []);
   useFocusEffect(useCallback(() => {
+    if (!enabled) return;
     let alive = true;
     let watcher: Location.LocationSubscription | undefined;
     const accept = (coords: { latitude: number; longitude: number }) => {
@@ -66,7 +69,7 @@ function useHomeLocation() {
       } catch { if (alive && !latest.current) setStatus('unavailable'); }
     })();
     return () => { alive = false; watcher?.remove(); };
-  }, [revision]));
+  }, [enabled, revision]));
   const locate = async () => {
     haptic('select');
     if (await locationStatus() !== 'granted') {
@@ -100,31 +103,37 @@ function Shortcut({ icon, label, route }: { icon: IconName; label: string; route
 
 /** Um único contêiner persistente: o ícone e a ação permanecem no mesmo lugar.
  * A largura, altura e raio seguem a mola e podem inverter sem saltar. */
-function CommandIsland({ command, expanded, setExpanded, width, brief }: { command: HomeCommand; expanded: boolean; setExpanded: (x: boolean) => void; width: number; brief: Home | null }) {
+function CommandIsland({ command, expanded, setExpanded, width, brief, run }: { command: HomeCommand; expanded: boolean; setExpanded: (x: boolean) => void; width: number; brief: Home | null; run: HomeRun }) {
   const reduce = useReducedMotion();
   const max = Math.max(200, Math.min(width - 32, 440));
   const compact = Math.min(max, command.kind === 'run' ? 288 : command.kind === 'first' ? 318 : 350);
   const compactHeight = command.kind === 'defend' ? 82 : 76;
+  const active = run.mode !== null;
+  const runHeight = Math.min(352, Math.max(296, width * .78 + 42));
+  const modeProgress = useSharedValue(0);
   const w = useSharedValue(compact);
   const h = useSharedValue(compactHeight);
   const copyAlpha = useSharedValue(1);
   const lastKind = useRef(command.kind);
   const progress = useSharedValue(0);
   useEffect(() => {
-    w.value = reduce ? (expanded ? max : compact) : withSpring(expanded ? max : compact, spring);
-    h.value = reduce ? compactHeight : withSpring(compactHeight, spring);
-    progress.value = reduce ? Number(expanded) : withSpring(Number(expanded), spring);
+    w.value = reduce ? (active || expanded ? max : compact) : withSpring(active || expanded ? max : compact, spring);
+    h.value = reduce ? (active ? runHeight : compactHeight) : withSpring(active ? runHeight : compactHeight, spring);
+    modeProgress.value = reduce ? Number(active) : withSpring(Number(active), spring);
+    progress.value = reduce ? Number(expanded && !active) : withSpring(Number(expanded && !active), spring);
     if (lastKind.current !== command.kind) {
       lastKind.current = command.kind;
       if (!reduce) { copyAlpha.value = .55; copyAlpha.value = withSpring(1, spring); }
     }
-  }, [expanded, compact, compactHeight, command.kind, max, reduce, w, h, copyAlpha, progress]);
+  }, [expanded, compact, compactHeight, command.kind, max, reduce, w, h, copyAlpha, progress, active, modeProgress, runHeight]);
   const surface = useAnimatedStyle(() => ({
     width: w.value,
     height: h.value + 115 * progress.value,
-    borderRadius: h.value / 2 - 12 * progress.value,
+    borderRadius: (compactHeight / 2 - 12 * progress.value) * (1 - modeProgress.value) + 28 * modeProgress.value,
   }));
-  const commandRow = useAnimatedStyle(() => ({ height: h.value }));
+  const commandRow = useAnimatedStyle(() => ({ height: h.value * (1 - modeProgress.value) + compactHeight * modeProgress.value }));
+  const homeFace = useAnimatedStyle(() => ({ opacity: interpolate(modeProgress.value, [0, .45, 1], [1, 0, 0]), transform: [{ translateY: -8 * modeProgress.value }] }));
+  const runFace = useAnimatedStyle(() => ({ opacity: interpolate(modeProgress.value, [0, .35, 1], [0, 0, 1]), transform: [{ translateY: 10 * (1 - modeProgress.value) }] }));
   const commandCopy = useAnimatedStyle(() => ({ opacity: copyAlpha.value }));
   const content = useAnimatedStyle(() => ({
     top: h.value + 1,
@@ -133,8 +142,9 @@ function CommandIsland({ command, expanded, setExpanded, width, brief }: { comma
   }));
   const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${-90 + 180 * progress.value}deg` }] }));
   return <Animated.View testID="home-command-island" style={[s.island, surface]}>
+    <Animated.View style={[StyleSheet.absoluteFill, homeFace]} pointerEvents={active ? "none" : "auto"} accessibilityElementsHidden={active} importantForAccessibility={active ? "no-hide-descendants" : "auto"}>
     <Animated.View style={[s.commandRow, commandRow]}>
-      <Pressable testID="home-primary-action" accessibilityRole="button" accessibilityLabel={command.label} onPress={() => { haptic('select'); openRoute(command.route); }} style={({ pressed }) => [s.mainAction, { opacity: pressed ? .77 : 1 }]}>
+      <Pressable testID="home-primary-action" accessibilityRole="button" accessibilityLabel={command.label} onPress={() => { haptic('select'); setExpanded(false); run.open(command.kind === 'defend' ? 'territorio' : 'livre'); }} style={({ pressed }) => [s.mainAction, { opacity: pressed ? .77 : 1 }]}>
         <View style={s.commandIcon}>{command.kind === 'defend' ? <Icon name="shield" size={25} color={C.ink} /> : <Mark size={29} color={C.ink} />}</View>
         <Animated.View style={[s.commandCopy, commandCopy]}>
           <Text style={s.commandTitle} numberOfLines={2}>{command.label}</Text>
@@ -162,6 +172,10 @@ function CommandIsland({ command, expanded, setExpanded, width, brief }: { comma
         <Shortcut icon="chart" label="Evolução" route="/evolucao" />
       </View>
     </Animated.View>
+    </Animated.View>
+    <Animated.View style={[StyleSheet.absoluteFill, runFace]} pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
+      {active && <RunPanel run={run} width={max} />}
+    </Animated.View>
   </Animated.View>;
 }
 
@@ -172,7 +186,14 @@ export function InicioScreen() {
   const home = useApi<Home>('/eu/inicio');
   const acts = useApi<HomeActivity[]>('/actividades');
   const notices = useApi<HomeNotice[]>('/avisos');
-  const loc = useHomeLocation();
+  const run = useHomeRun();
+  const runningSurface = run.mode !== null;
+  const reduce = useReducedMotion();
+  const surfaceMode = useSharedValue(0);
+  useEffect(() => { surfaceMode.value = reduce ? Number(runningSurface) : withSpring(Number(runningSurface), spring); }, [runningSurface, reduce, surfaceMode]);
+  const headerStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(surfaceMode.value, [0,1], [C.paper,C.ink]), borderColor: interpolateColor(surfaceMode.value,[0,1],[C.line,C.dkLine]) }));
+  const utilityStyle = useAnimatedStyle(() => ({ opacity: 1 - surfaceMode.value, height: 54 * (1 - surfaceMode.value), transform: [{translateY: 8 * surfaceMode.value}] }));
+  const loc = useHomeLocation(!runningSurface);
   const coords = `lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
   const territory = useApi<TerritoryFC>(`/territorio?${coords}`);
   const place = useApi<Place>(`/lugar?${coords}`, { refocus: false });
@@ -180,6 +201,7 @@ export function InicioScreen() {
   const [expanded, setExpanded] = useState(false);
   // Atualiza a ameaça e os polígonos apenas quando a tela está visível.
   useFocusEffect(useCallback(() => {
+    if (runningSurface) return;
     let alive = true;
     void pendingCount().then(async n => {
       if (!alive) return;
@@ -189,13 +211,14 @@ export function InicioScreen() {
       }
     }).catch(() => { if (alive) setPending(null); });
     return () => { alive = false; };
-  }, [userId, home.reload, acts.reload]));
+  }, [userId, home.reload, acts.reload, runningSurface]));
   useFocusEffect(useCallback(() => {
+    if (runningSurface) return;
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') { home.reload(); notices.reload(); territory.reload(); }
     }, 25_000);
     return () => clearInterval(timer);
-  }, [home.reload, notices.reload, territory.reload]));
+  }, [home.reload, notices.reload, territory.reload, runningSurface]));
   useEffect(() => {
     if (!userId || notices.error) return;
     const newest = notices.data?.find(n => !n.lido);
@@ -208,31 +231,31 @@ export function InicioScreen() {
   const command = homeCommand(acts.error ? null : acts.data, notices.error ? null : notices.data, pending ?? -1, !offline);
   const locationText = loc.status === 'ready' ? (place.data?.zona ? `${place.data.cidade ?? 'Luanda'} · ${place.data.zona}` : 'Localização ativa') : loc.status === 'permission' ? 'Ativa a localização' : loc.status === 'unavailable' ? 'GPS indisponível · reencontrar' : 'A localizar-te…';
   const area = home.data ? `${dec(home.data.territorio.km2, 2)} km²` : '—';
-  return <Screen bare scroll={false} flush>
+  return <Screen dark={runningSurface} bare scroll={false} flush>
     <View style={s.frame} testID="home-map-frame" onLayout={e => setFrameHeight(e.nativeEvent.layout.height)}>
-      <RealMap height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={loc.here} positionDot follow={loc.camera} recenterKey={loc.recenterKey} territory={territory.data} territoryLabels interactive onRegion={loc.region} />
+      <RealMap dark={runningSurface} bottomPadding={runningSurface ? Math.min(352, Math.max(296, Math.min(width,640) * .78 + 42)) * .85 : 0} height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={runningSurface ? run.tr.pos ?? loc.here : loc.here} positionDot follow={runningSurface ? run.tr.pos ?? loc.camera : loc.camera} recenterKey={loc.recenterKey} territory={territory.data} start={runningSurface ? run.tr.startPoint : null} route={runningSurface ? run.tr.route : undefined} territoryLabels interactive onRegion={loc.region} />
       <View pointerEvents="box-none" style={s.overlayTop}>
-        <View style={s.header}>
+        <Animated.View style={[s.header, headerStyle]}>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Logo size={15} />
-            <Text style={s.location} numberOfLines={1}>{locationText}</Text>
+            <Logo size={15} color={runningSurface ? C.paper : C.ink} />
+            <Text style={[s.location, runningSurface && {color:C.dkMuted}]} numberOfLines={1}>{runningSurface ? (run.mode === "territorio" ? "Corrida territorial" : "Corrida individual") : locationText}</Text>
           </View>
-          <RoundControl icon="bell" label={`Notificações${home.data?.avisosPorLer ? ', ' + home.data.avisosPorLer + ' por ler' : ''}`} badge={home.data?.avisosPorLer} onPress={() => openRoute('/notificacoes')} />
-        </View>
-        {offline || home.error || territory.error ? <Pressable accessibilityRole="button" onPress={() => { home.reload(); acts.reload(); notices.reload(); territory.reload(); }} style={s.info}>
+          {runningSurface ? <View style={s.gps}><View style={[s.gpsDot,{backgroundColor: run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk}]} /><Text style={[T.tab,{color: run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk,letterSpacing:.4}]}>{run.tr.acc === null ? 'GPS A PROCURAR' : `GPS ±${Math.round(run.tr.acc)} M`}</Text></View> : <RoundControl icon="bell" label={`Notificações${home.data?.avisosPorLer ? ', ' + home.data.avisosPorLer + ' por ler' : ''}`} badge={home.data?.avisosPorLer} onPress={() => openRoute('/notificacoes')} />}
+        </Animated.View>
+        {!runningSurface && (offline || home.error || territory.error) ? <Pressable accessibilityRole="button" onPress={() => { home.reload(); acts.reload(); notices.reload(); territory.reload(); }} style={s.info}>
           <Icon name="warn" size={16} color={C.ink} /><Text style={s.infoText}>{offline ? 'Sem rede · GPS disponível' : 'Dados indisponíveis · tentar de novo'}</Text>
         </Pressable> : null}
-        {!!pending && <Pressable accessibilityRole="button" onPress={() => openRoute('/sincronizar')} style={s.info}><Icon name="clock" size={16} /><Text style={s.infoText}>{pending} corrida{pending > 1 ? 's' : ''} por sincronizar</Text></Pressable>}
+        {!runningSurface && !!pending && <Pressable accessibilityRole="button" onPress={() => openRoute('/sincronizar')} style={s.info}><Icon name="clock" size={16} /><Text style={s.infoText}>{pending} corrida{pending > 1 ? 's' : ''} por sincronizar</Text></Pressable>}
       </View>
       <View pointerEvents="box-none" style={s.overlayBottom}>
-        <View pointerEvents="box-none" style={s.utilityRow}>
+        <Animated.View pointerEvents={runningSurface ? "none" : "box-none"} accessibilityElementsHidden={runningSurface} importantForAccessibility={runningSurface ? "no-hide-descendants" : "auto"} style={[s.utilityRow, utilityStyle]}>
           <Pressable onPress={() => openRoute('/territorio/meu')} accessibilityRole="button" accessibilityLabel="O teu território" style={s.territoryChip}>
             <View style={s.territoryGlyph}><Icon name="territory" size={22} color={C.ink} /></View>
             <View><Text style={s.territoryLabel}>O teu território</Text><Text style={s.territoryValue}>{area}</Text></View>
           </Pressable>
           <RoundControl icon="target" label="Localizar-me" onPress={loc.locate} />
-        </View>
-        <CommandIsland command={command} expanded={expanded} setExpanded={setExpanded} width={Math.min(width, 640)} brief={home.data} />
+        </Animated.View>
+        <CommandIsland command={command} expanded={expanded} setExpanded={setExpanded} width={Math.min(width, 640)} brief={home.data} run={run} />
       </View>
     </View>
   </Screen>;
@@ -242,6 +265,8 @@ const s = StyleSheet.create({
   frame: { flex: 1, backgroundColor: C.sand },
   overlayTop: { position: 'absolute', top: 12, left: 16, right: 16, gap: 8 },
   header: { backgroundColor: C.paper, borderRadius: 24, minHeight: 64, paddingLeft: 16, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.line, shadowColor: C.ink, shadowOpacity: .1, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  gps: { flexDirection:'row', alignItems:'center', gap:5, paddingHorizontal:8, minHeight:44 },
+  gpsDot: {width:7,height:7,borderRadius:4},
   location: { ...T.small, color: C.muted, marginTop: 5, fontSize: 11 },
   roundControl: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: C.paper, borderRadius: 24, borderWidth: 1, borderColor: C.line, elevation: 2 },
   badge: { position: 'absolute', top: 1, right: 0, backgroundColor: C.accent, borderRadius: 12, paddingHorizontal: 4, minWidth: 16, height: 17, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: C.paper },

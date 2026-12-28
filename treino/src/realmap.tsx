@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { WebView as RNWebView } from 'react-native-webview';
 import { C, T } from './theme';
@@ -18,6 +18,7 @@ type WebLike = { injectJavaScript: (js: string) => void };
 export function RealMap(props: RealMapProps) {
   const { height = 220, style, dark, onRegion } = props;
   const { html, state, followP, fitPts, fitKey } = useMapModel(props);
+  const source = useMemo(() => ({ html, baseUrl: 'https://treinos.muntu.ao/' }), [html]);
   const web = useRef<WebLike>(null);
   const [ready, setReady] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export function RealMap(props: RealMapProps) {
     <View style={[{ height, backgroundColor: dark ? C.dk2 : C.sand, overflow: 'hidden' }, style]}>
       <WebView
         ref={web}
-        source={{ html, baseUrl: 'https://treinos.muntu.ao/' }}
+        source={source}
         originWhitelist={['*']}
         style={{ flex: 1, backgroundColor: 'transparent' }}
         containerStyle={{ backgroundColor: 'transparent' }}

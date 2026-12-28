@@ -6,7 +6,7 @@ import { mapPage, type LngLat, type MapState } from './page';
 const lngLat = (p: LL): LngLat => [p.longitude, p.latitude];
 
 /** Página (criada uma vez) e estado actual do mapa a partir das props do RealMap. */
-export function useMapModel({ dark = false, center, zoom = 15, follow, route, routes, start, me, territory, territoryLabels = false, positionDot = false, fit, interactive = true }: RealMapProps) {
+export function useMapModel({ dark = false, center, zoom = 15, follow, route, routes, start, me, territory, territoryLabels = false, positionDot = false, bottomPadding = 0, fit, interactive = true }: RealMapProps) {
   const first = useRef<string | null>(null);
   if (first.current === null) {
     const c = follow ?? me ?? center ?? fit?.[0] ?? LUANDA;
@@ -15,13 +15,14 @@ export function useMapModel({ dark = false, center, zoom = 15, follow, route, ro
   const state: MapState = useMemo(
     () => ({
       dark,
+      bottomPadding,
       territory: territory ?? null,
       routes: (routes ?? []).map((r) => ({ coords: r.coords.map(lngLat), cor: r.color })),
       route: (route ?? []).map(lngLat),
       start: start ? lngLat(start) : null,
       me: me ? lngLat(me) : null,
     }),
-    [dark, territory, routes, route, start?.latitude, start?.longitude, me?.latitude, me?.longitude],
+    [dark, bottomPadding, territory, routes, route, start?.latitude, start?.longitude, me?.latitude, me?.longitude],
   );
   const followP = follow ? lngLat(follow) : null;
   const fitPts = fit && fit.length > 1 ? fit.map(lngLat) : null;

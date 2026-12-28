@@ -17,6 +17,8 @@ export type RealMapProps = {
   follow?: LL | null;
   /** Permite centrar de novo no mesmo ponto sem reconstruir o mapa. */
   recenterKey?: number;
+  /** Espaço ocupado por uma superfície flutuante inferior; mantém o ponto geográfico. */
+  bottomPadding?: number;
   /** O teu percurso, em laranja. */
   route?: LL[];
   /** Outros percursos (cinza ou cor do atleta). */

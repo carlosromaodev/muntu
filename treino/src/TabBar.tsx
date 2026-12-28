@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, useReducedMotion, withSpring } from 'react-native-reanimated';
+import { useHomeRunUI } from './lib/home-run-ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { Icon, IconName } from './brand';
@@ -26,11 +28,16 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const path = usePathname();
   const ins = useSafeAreaInsets();
   useDockSystemBar();
+  const hidden = useHomeRunUI(x => x.active) && !active && path === '/inicio';
+  const reduce = useReducedMotion();
+  const visible = useSharedValue(hidden ? 0 : 1);
+  useEffect(() => { visible.value = reduce ? Number(!hidden) : withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible]);
+  const barStyle = useAnimatedStyle(() => ({ height: ins.bottom + 64 * visible.value }));
+  const itemsStyle = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateY: (1 - visible.value) * 32 }] }));
   const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === active : path === `/${t.route}`)));
   return (
-    <View
-      style={{ flexDirection: 'row', height: 64 + ins.bottom, paddingBottom: ins.bottom, backgroundColor: C.ink }}
-    >
+    <Animated.View testID="run-tab-dock" style={[{ overflow: 'hidden', backgroundColor: C.ink }, barStyle]} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
+      <Animated.View style={[{ flexDirection: 'row', height: 64 }, itemsStyle]}>
       {TABS.map((t, i) => {
         const on = i === idx;
         const iconColor = on ? C.accent : C.dkMuted;
@@ -56,7 +63,8 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
           </Pressable>
         );
       })}
-    </View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
