@@ -23,7 +23,7 @@ const vazio = { type: 'geojson', data: { type: 'FeatureCollection', features: []
 const FONTE = ['Noto Sans Regular'];
 const FONTE_FORTE = ['Noto Sans Bold'];
 
-export function mapStyle(dark?: boolean) {
+export function mapStyle(dark?: boolean, territoryLabels = false) {
   const c = dark ? PALETAS.escuro : PALETAS.claro;
   return {
     version: 8,
@@ -52,6 +52,7 @@ export function mapStyle(dark?: boolean) {
       // Território: o teu mais forte, os outros mais leves.
       { id: 'territorio-area', type: 'fill', source: 'territorio', paint: { 'fill-color': ['get', 'cor'], 'fill-opacity': ['case', ['boolean', ['get', 'eu'], false], 0.38, 0.26] } },
       { id: 'territorio-borda', type: 'line', source: 'territorio', layout: { 'line-join': 'miter' }, paint: { 'line-color': ['get', 'cor'], 'line-width': ['case', ['boolean', ['get', 'eu'], false], 2.5, 1.2] } },
+      ...(territoryLabels ? [{ id: 'territorio-nomes', type: 'symbol', source: 'territorio', layout: { 'text-field': ['get', 'nome'], 'text-font': FONTE_FORTE, 'text-size': 12, 'text-padding': 3, 'text-max-width': 9 }, paint: { 'text-color': c.forte, 'text-halo-color': c.halo, 'text-halo-width': 2 } }] : []),
       { id: 'rotas', type: 'line', source: 'rotas', layout: { 'line-join': 'miter' }, paint: { 'line-color': ['get', 'cor'], 'line-width': 3 } },
       // O teu percurso: laranja, pontas quadradas.
       { id: 'percurso', type: 'line', source: 'percurso', layout: { 'line-cap': 'square', 'line-join': 'miter' }, paint: { 'line-color': LARANJA, 'line-width': z([[12, 3.5], [18, 6]]) } },

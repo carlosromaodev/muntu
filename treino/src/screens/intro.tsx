@@ -9,7 +9,9 @@ import { C, F, GUTTER, T } from '../theme';
 import { useSession } from '../lib/api';
 import { useFrame } from '../responsive';
 import { haptic } from '../motion';
-import { RunPreview, RunScene } from '../RunScene';
+import { RunPreview, RunScene, RunSharePreview } from '../RunScene';
+import { RealMap } from '../realmap';
+import type { TerritoryFC } from '../realmap.types';
 
 function useQuietMotion() {
   const [quiet, setQuiet] = useState(useReducedMotion());
@@ -108,14 +110,29 @@ const cards = [
   ['Comunidade', 'Uma meta em equipa', 'Cria uma estafeta com amigos. Cada corrida soma quilómetros à meta do grupo.'],
 ] as const;
 
-// Captura do mapa real da própria app: Talatona, exemplo de território,
-// com a atribuição OpenFreeMap/OpenStreetMap visível. Disponível sem internet,
-// sem iniciar WebView e sem pedir a localização do utilizador.
-function TerritoryCard({ height }: { height: number }) {
-  return <Image source={require('../../assets/run-territory.png')}
-    accessibilityLabel="Mapa de Talatona, Luanda, com zona de exemplo Meu território. OpenFreeMap e OpenStreetMap."
-    accessible style={{ width: '100%', height, backgroundColor: C.sand }}
-    resizeMode="contain" fadeDuration={0} />;
+// Dados fictícios, desenhados sobre a cartografia real de Talatona. Não
+// carregamos localização, utilizadores reais ou territórios da API.
+const exampleTerritories: TerritoryFC = {
+  type: 'FeatureCollection',
+  features: [
+    { type: 'Feature', properties: { atletaId: 'demo-eu', nome: 'Meu território', cor: C.accent, eu: true, km2: .13 },
+      geometry: { type: 'MultiPolygon', coordinates: [[[[13.1806,-8.9166],[13.1821,-8.9156],[13.1852,-8.91595],[13.1854,-8.9175],[13.1833,-8.91855],[13.181,-8.918],[13.1806,-8.9166]]]] } },
+    { type: 'Feature', properties: { atletaId: 'demo-andre', nome: 'Território do André', cor: '#2f6f8f', eu: false, km2: .21 },
+      geometry: { type: 'MultiPolygon', coordinates: [[[[13.1748,-8.9147],[13.1778,-8.9136],[13.1796,-8.9153],[13.1785,-8.9172],[13.175,-8.9165],[13.1748,-8.9147]]]] } },
+    { type: 'Feature', properties: { atletaId: 'demo-lina', nome: 'Território da Lina', cor: '#4d8a5a', eu: false, km2: .18 },
+      geometry: { type: 'MultiPolygon', coordinates: [[[[13.1861,-8.9136],[13.1891,-8.9139],[13.1907,-8.9161],[13.1885,-8.9175],[13.1864,-8.9162],[13.1861,-8.9136]]]] } },
+  ],
+};
+const demoCenter = { latitude: -8.921, longitude: 13.183 };
+
+function TerritoryCanvas({ height }: { height: number }) {
+  const { width } = useFrame();
+  return (
+    <View style={StyleSheet.absoluteFill} accessibilityLabel="Mapa demonstrativo de Talatona, com territórios fictícios de vários corredores">
+      <RealMap height={height} style={StyleSheet.absoluteFill} center={demoCenter} zoom={width < 360 ? 13.8 : 14.0}
+        interactive territory={exampleTerritories} territoryLabels />
+    </View>
+  );
 }
 
 // Cada etapa tem a sua própria direção editorial. A cor da próxima página
@@ -136,6 +153,7 @@ export function WelcomeScreen() {
   const root = useRef<React.ComponentRef<typeof View>>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const frame = useRef({ width, height });
+  const [mapHeight, setMapHeight] = useState(height);
   const locked = useRef(false);
   const opening = useRef(false);
   const scale = useRef(new Animated.Value(0)).current;
@@ -225,64 +243,100 @@ export function WelcomeScreen() {
     </View>
   );
   const scene = index === 0 ? (
-    <View style={{ marginHorizontal: inset, borderRadius: 20, overflow: 'hidden', backgroundColor: C.sand }}>
-      <RunScene index={index} height={hero + 64} />
-      <View style={{ position: 'absolute', left: 11, right: 11, bottom: 11 }}>
-        <RunPreview index={index} />
-      </View>
+    <View style={{ marginHorizontal: inset }}>
+      <RunSharePreview height={Math.round(Math.max(115, Math.min(245, height * (compact ? .20 : .26))))} />
     </View>
   ) : (
     <View style={{ marginHorizontal: index === 1 ? 0 : inset, overflow: 'hidden', borderRadius: index === 1 ? 0 : 17 }}>
-      {index === 2 ? <TerritoryCard height={Math.min(compact ? 200 : 310, Math.round((width - inset * 2) * 574 / 684))} /> : <RunScene index={index} height={hero} />}
+      <RunScene index={index} height={hero} />
       <RunPreview index={index} />
+    </View>
+  );
+  const footer = (
+    <View style={[wz.footer, { paddingHorizontal: inset, borderTopColor: index === 1 ? C.dkLine : index === 3 ? '#ffffff44' : C.lineStrong },
+      index === 2 && { backgroundColor: C.paper, borderTopWidth: 0 }]}>
+      <View style={wz.navigation}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Voltar" disabled={index === 0 || !!reveal}
+          onPress={event => go(index - 1, event)} style={[wz.navButton, { opacity: index === 0 ? 0 : 1 }]}>
+          <Text style={[wz.arrow, { color: palette.fg }]}>‹</Text>
+        </Pressable>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          {cards.map(([label], i) => (
+            <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={!!reveal}
+              accessibilityState={{ selected: index === i }} onPress={event => go(i, event)} style={wz.stepHit}>
+              <View style={{ height: 4, width: index === i ? 24 : 12, borderRadius: 4,
+                backgroundColor: palette.fg, opacity: index === i ? 1 : .28 }} />
+            </Pressable>
+          ))}
+        </View>
+        <Pressable accessibilityRole="button" accessibilityLabel="Saltar apresentação e criar conta" disabled={!!reveal}
+          onPress={() => openAccount(false)} style={wz.navButton}>
+          <Text style={[T.small, { color: palette.sub }]}>Saltar</Text>
+        </Pressable>
+      </View>
+      <Pressable accessibilityRole="button" disabled={!!reveal}
+        accessibilityLabel={index < cards.length - 1 ? 'Avançar. ' + cards[index + 1]![0] : 'Criar conta'}
+        onPress={event => index < cards.length - 1 ? go(index + 1, event) : openAccount(false)}
+        style={({ pressed }) => [wz.primary, { backgroundColor: palette.next, opacity: pressed ? .88 : 1 }]}>
+        <Mark size={22} color={palette.nextText} />
+        <Text style={[wz.primaryText, { color: palette.nextText }]}>{index < cards.length - 1 ? 'Avançar' : 'Começar a correr'}</Text>
+        <Text style={[wz.arrow, { color: palette.nextText }]}>→</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" disabled={!!reveal} onPress={() => openAccount(true)} style={wz.login}>
+        <Text style={[T.bodyStrong, { color: palette.fg }]}>Já tenho conta</Text>
+      </Pressable>
+    </View>
+  );
+  const mapIntro = (
+    <View style={{ flex: 1 }}>
+      <TerritoryCanvas height={mapHeight} />
+      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: inset, paddingTop: 10 }} pointerEvents="box-none">
+          <View style={wz.mapPill}><Logo size={15} /></View>
+          <View style={wz.mapPill}><Text style={[T.mini,{color:C.ink}]}>03 / 04</Text></View>
+        </View>
+        <View style={{ alignSelf:'center', marginTop: 14, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, backgroundColor: C.paper }} pointerEvents="none">
+          <Text style={[T.small,{color:C.grey}]}>Arrasta e amplia o mapa</Text>
+        </View>
+        <View style={{ flex: 1 }} pointerEvents="none" />
+        <View style={{ marginHorizontal: inset, marginBottom: 8, borderRadius: 18, backgroundColor:C.paper, paddingHorizontal: 15, paddingVertical: 11, gap: 7 }}>
+          <Text style={[T.mini,{color:C.earth}]}>Territórios · Demonstração</Text>
+          <Text accessibilityRole="header" style={[wz.headline,{fontSize:compact ? 28 : 33,color:C.ink}]}>Fecha o círculo</Text>
+          <Text style={[wz.explain,{fontSize:13,lineHeight:18,color:C.grey}]}>Completa uma volta e conquista uma zona. Explora os territórios dos teus amigos.</Text>
+          <Text style={[T.bodyStrong,{color:C.earth}]}>0,13 km² conquistados · volta de 1,40 km</Text>
+          <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
+            {exampleTerritories.features.map(f => <View key={f.properties.atletaId} style={{flexDirection:'row',alignItems:'center',gap:5}}>
+              <View style={{width:8,height:8,borderRadius:4,backgroundColor:f.properties.cor}} />
+              <Text style={[T.small,{color:C.grey}]}>{f.properties.eu ? 'Tu' : f.properties.nome.replace(/^Território d[oa] /, '')}</Text>
+            </View>)}
+          </View>
+          <Text style={{fontSize:9,color:C.muted}}>© OpenFreeMap · © OpenStreetMap</Text>
+        </View>
+        {footer}
+      </View>
     </View>
   );
   return (
     <SafeAreaView style={[wz.safe, { backgroundColor: palette.bg }]}>
       <StatusBar style={index === 1 || index === 3 ? 'light' : 'dark'} />
       <View ref={root} collapsable={false} style={wz.root}
-        onLayout={e => { frame.current = { width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height }; }}>
+        onLayout={e => {
+          const { width: w, height: h } = e.nativeEvent.layout;
+          frame.current = { width: w, height: h }; setMapHeight(h);
+        }}>
         <Animated.View style={[{ flex: 1 },contentStyle]} pointerEvents={reveal ? 'none' : 'auto'}>
-          <View style={[wz.header, { paddingHorizontal: inset }]}>
-            <Logo size={15} color={palette.fg} />
-            <Text accessibilityLiveRegion="polite" accessibilityLabel={'Etapa ' + (index + 1) + ' de ' + cards.length}
-              style={[T.mini, { color: palette.sub }]}>0{index + 1} / 0{cards.length}</Text>
-          </View>
-          <ScrollView key="welcome-content" ref={scroll} style={{ flex: 1 }} bounces={false} showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ flexGrow: 1, paddingBottom: 12, justifyContent: compact ? 'flex-start' : 'center' }}>
-            {index === 1 || index === 3 ? <>{words}{scene}</> : <>{scene}{words}</>}
-          </ScrollView>
-          <View style={[wz.footer, { paddingHorizontal: inset, borderTopColor: index === 1 ? C.dkLine : index === 3 ? '#ffffff44' : C.lineStrong }]}>
-            <View style={wz.navigation}>
-              <Pressable accessibilityRole="button" accessibilityLabel="Voltar" disabled={index === 0 || !!reveal}
-                onPress={event => go(index - 1, event)} style={[wz.navButton, { opacity: index === 0 ? 0 : 1 }]}>
-                <Text style={[wz.arrow, { color: palette.fg }]}>‹</Text>
-              </Pressable>
-              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                {cards.map(([label], i) => (
-                  <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={!!reveal}
-                    accessibilityState={{ selected: index === i }} onPress={event => go(i, event)} style={wz.stepHit}>
-                    <View style={{ height: 4, width: index === i ? 24 : 12, borderRadius: 4,
-                      backgroundColor: palette.fg, opacity: index === i ? 1 : .28 }} />
-                  </Pressable>
-                ))}
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Saltar apresentação e criar conta" disabled={!!reveal}
-                onPress={() => openAccount(false)} style={wz.navButton}>
-                <Text style={[T.small, { color: palette.sub }]}>Saltar</Text>
-              </Pressable>
+          {index === 2 ? mapIntro : <>
+            <View style={[wz.header, { paddingHorizontal: inset }]}>
+              <Logo size={15} color={palette.fg} />
+              <Text accessibilityLiveRegion="polite" accessibilityLabel={'Etapa ' + (index + 1) + ' de ' + cards.length}
+                style={[T.mini, { color: palette.sub }]}>0{index + 1} / 0{cards.length}</Text>
             </View>
-            <Pressable accessibilityRole="button" disabled={!!reveal}
-              accessibilityLabel={index < cards.length - 1 ? 'Seguinte. ' + cards[index + 1]![0] : 'Criar conta'}
-              onPress={event => index < cards.length - 1 ? go(index + 1, event) : openAccount(false)}
-              style={({ pressed }) => [wz.primary, { backgroundColor: palette.next, opacity: pressed ? .88 : 1 }]}>
-              <Text style={[wz.primaryText, { color: palette.nextText }]}>{index < cards.length - 1 ? 'Continuar' : 'Começar a correr'}</Text>
-              <Text style={[wz.arrow, { color: palette.nextText }]}>→</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={!!reveal} onPress={() => openAccount(true)} style={wz.login}>
-              <Text style={[T.bodyStrong, { color: palette.fg }]}>Já tenho conta</Text>
-            </Pressable>
-          </View>
+            <ScrollView key="welcome-content" ref={scroll} style={{ flex: 1 }} bounces={false} showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ flexGrow: 1, paddingBottom: 12, justifyContent: compact ? 'flex-start' : 'center' }}>
+              {index === 1 || index === 3 ? <>{words}{scene}</> : <>{scene}{words}</>}
+            </ScrollView>
+            {footer}
+          </>}
         </Animated.View>
         {reveal && <Animated.View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
           style={{ position: 'absolute', left: reveal.x - reveal.diameter / 2, top: reveal.y - reveal.diameter / 2,
@@ -302,7 +356,8 @@ const wz = StyleSheet.create({
   navigation: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   navButton: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   stepHit: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  primary: { minHeight: 56, borderRadius: 30, paddingHorizontal: 23, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  primary: { minHeight: 50, width: '76%', maxWidth: 244, alignSelf:'center', borderRadius: 26, paddingHorizontal: 17, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  mapPill: { backgroundColor: C.paper, paddingHorizontal: 12, minHeight: 42, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   primaryText: { fontFamily: F[600], fontSize: 16, flex: 1 },
   arrow: { fontFamily: F[400], fontSize: 24, includeFontPadding: false },
   login: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },

@@ -22,6 +22,8 @@ export type RealMapProps = {
   start?: LL | null;
   me?: LL | null;
   territory?: TerritoryFC | null;
+  /** Mostra os nomes no centro das zonas (apenas nas demonstrações que pedem rótulos). */
+  territoryLabels?: boolean;
   /** Enquadra estes pontos. */
   fit?: LL[];
   interactive?: boolean;

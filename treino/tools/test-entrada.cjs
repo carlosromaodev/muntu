@@ -112,10 +112,10 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
     jumps[i].props.onPress();frame();
     assert.equal(nodes().filter(t=>t.props.accessibilityState?.selected).length,1);
     if(i===2){
-      const map=nodes().find(t=>t.type.name==='TerritoryCard');
-      const model=nodes(map.type(map.props)).find(t=>t.type==='Image').props;
-      assert.match(model.accessibilityLabel,/Mapa de Talatona.*Meu território/);
-      assert.ok(model.accessible);assert.equal(model.resizeMode,'contain');
+      const map=nodes().find(t=>t.type.name==='TerritoryCanvas');
+      const model=nodes(map.type(map.props)).find(t=>t.type==='RealMap').props;
+      assert.ok(model.interactive);assert.ok(model.territoryLabels);assert.equal(model.territory.features.length,3);
+      assert.ok(model.territory.features.some(f=>f.properties.nome==='Território do André'));assert.equal(model.me,undefined);
     }
   }
   get('Pressable','Criar conta').onPress();get('Pressable','Já tenho conta').onPress();
@@ -124,7 +124,7 @@ const tick=()=>new Promise(resolve=>setImmediate(resolve));
   console.log('OK quatro etapas, mapa de exemplo, criar conta e entrar');
   reset();mount(WelcomeScreen);
   const currentStep=()=>nodes().find(t=>t.props.accessibilityState?.selected)?.props.accessibilityLabel;
-  const next=get('Pressable','Seguinte. Competição');
+  const next=get('Pressable','Avançar. Competição');
   next.onPress();next.onPress();frame();
   assert.equal(currentStep(),'Corrida com GPS');
   assert.ok(get('Pressable','Voltar').disabled);

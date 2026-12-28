@@ -13,7 +13,7 @@ export type MapState = {
   start: LngLat | null;
   me: LngLat | null;
 };
-export type MapInit = { center: LngLat; zoom: number; interactive: boolean; dark: boolean; fit: LngLat[] | null };
+export type MapInit = { center: LngLat; zoom: number; interactive: boolean; dark: boolean; territoryLabels?: boolean; fit: LngLat[] | null };
 export type MapMsg = { t: 'state'; s: MapState } | { t: 'follow'; p: LngLat } | { t: 'fit'; pts: LngLat[] };
 export type MapOut = { t: 'ready' } | { t: 'region'; lat: number; lng: number } | { t: 'erro'; m: string };
 
@@ -22,7 +22,7 @@ export type MapOut = { t: 'ready' } | { t: 'region'; lat: number; lng: number } 
  * e o navegador num iframe; a app fala com ela por mensagens (window.muntu(msg)).
  */
 export function mapPage(init: MapInit): string {
-  const styles = { claro: mapStyle(false), escuro: mapStyle(true) };
+  const styles = { claro: mapStyle(false, init.territoryLabels), escuro: mapStyle(true, init.territoryLabels) };
   const cfg = JSON.stringify({ init, styles, cores: { laranja: LARANJA, papel: PAPEL, grafite: GRAFITE } });
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
