@@ -173,23 +173,24 @@ export class ProfileService {
   /** NT1 · Avisos por separador: tudo, desafios, grupo e dinheiro. */
   async notices(userId: string, categoria?: 'desafios' | 'grupo' | 'dinheiro') {
     const kinds = categoria ? NOTICE_GROUPS[categoria] : null;
-    const list = await rows<{ id: string; tipo: string; titulo: string; texto: string; link: string | null; entrega: string; quando: string; lido: boolean }>(this.database.db, sql`
-      SELECT id, kind AS tipo, title AS titulo, body AS texto, link, delivery AS entrega, deliver_at AS "quando", read_at IS NOT NULL AS lido
+    const list = await rows<{ id: string; tipo: string; titulo: string; texto: string; link: string | null; entrega: string; quando: string; lido: boolean; actor_id: string | null }>(this.database.db, sql`
+      SELECT id, actor_id, kind AS tipo, title AS titulo, body AS texto, link, delivery AS entrega, deliver_at AS "quando", read_at IS NOT NULL AS lido
       FROM notices n WHERE ${runNotice} AND user_id = ${userId} AND deliver_at <= ${this.clock.now().toISOString()}
         AND (${kinds ? `{${kinds.join(',')}}` : null}::text[] IS NULL OR kind = ANY(${kinds ? `{${kinds.join(',')}}` : null}::text[]))
       ORDER BY deliver_at DESC LIMIT 80`);
     const cat = (k: string) => (Object.entries(NOTICE_GROUPS).find(([, ks]) => ks.includes(k))?.[0] ?? 'outros');
     // Quem fez a acção (NT1 mostra as iniciais na cor do atleta e "Seguir" a quem te segue).
     const actorOf = (link: string | null) => link?.match(/^\/atleta\?id=([0-9a-f-]{36})/)?.[1] ?? null;
-    const ids = [...new Set(list.map((n) => actorOf(n.link)).filter((x): x is string => !!x))];
+    const ids = [...new Set(list.map((n) => n.actor_id ?? actorOf(n.link)).filter((x): x is string => !!x))];
     const people = ids.length
       ? await rows<{ id: string; name: string; color: string; photo: string | null; sigo: boolean }>(this.database.db, sql`
           SELECT u.id, u.name, u.color, u.photo, EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = ${userId} AND f.followee_id = u.id) AS sigo
-          FROM users u WHERE u.id = ANY(${`{${ids.join(',')}}`}::uuid[])`)
+          FROM users u WHERE u.deleted_at IS NULL AND u.id = ANY(${`{${ids.join(',')}}`}::uuid[])`)
       : [];
     return list.map((n) => {
-      const p = people.find((x) => x.id === actorOf(n.link));
-      return { ...n, categoria: cat(n.tipo), quem: p ? { atletaId: p.id, nome: p.name, cor: p.color, foto: p.photo, segues: p.sigo } : null };
+      const { actor_id, ...notice } = n;
+      const p = people.find((x) => x.id === (actor_id ?? actorOf(n.link)));
+      return { ...notice, categoria: cat(n.tipo), quem: p ? { atletaId: p.id, nome: p.name, cor: p.color, foto: p.photo, segues: p.sigo } : null };
     });
   }
   async readAll(userId: string) {

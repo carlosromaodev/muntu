@@ -139,7 +139,7 @@ export class PostsService {
       const r = await this.db.execute(sql`INSERT INTO post_claps (post_id, user_id) VALUES (${id}, ${userId}) ON CONFLICT DO NOTHING RETURNING post_id`);
       if ((Array.isArray(r) ? r.length : (r as { rows: unknown[] }).rows.length) && p.atletaId !== userId) {
         const me = await one<{ name: string }>(this.db, sql`SELECT name FROM users WHERE id = ${userId}`);
-        await this.notify.send(this.db, p.atletaId, { kind: 'aplauso', title: `${me?.name} aplaudiu a tua publicação`, link: `/publicacao?id=${id}` });
+        await this.notify.send(this.db, p.atletaId, { kind: 'aplauso', actorId: userId, title: `${me?.name} aplaudiu a tua publicação`, link: `/publicacao?id=${id}` });
       }
     } else await this.db.execute(sql`DELETE FROM post_claps WHERE post_id = ${id} AND user_id = ${userId}`);
     return (await this.get(userId, id)).aplausos;

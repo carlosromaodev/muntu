@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, router } from 'expo-router';
 import * as Location from 'expo-location';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate, interpolateColor } from 'react-native-reanimated';
-import { Icon, Logo, Mark, type IconName } from '../brand';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate } from 'react-native-reanimated';
+import { Icon, Mark, type IconName } from '../brand';
 import { C, T } from '../theme';
 import { RealMap } from '../realmap';
 import type { TerritoryFC } from '../realmap.types';
@@ -15,14 +15,15 @@ import { askLocation, locationStatus, currentPosition, localNotify } from '../li
 import { LUANDA, dist, type LL } from '../lib/geo';
 import { flush, pendingCount } from '../lib/pending';
 import { dec } from '../lib/fmt';
-import { homeCommand, type HomeActivity, type HomeNotice, type HomeCommand } from '../lib/home-command';
+import { homeCommand, type HomeActivity, type HomeCommand } from '../lib/home-command';
 import { useHomeRun, type HomeRun } from '../lib/home-run';
 import { RunPanel } from './home-run-panel';
+import { NoticeIsland, type Notice } from './home-notice-island';
 
 type Home = { nome: string; semana: { feitos: number; objectivo: number }; territorio: { km2: number; celulas: number }; avisosPorLer: number };
 type Place = { cidade?: string; zona?: string };
 type LocateStatus = 'loading' | 'ready' | 'permission' | 'unavailable';
-const notified = new Map<string, string>();
+const notified = new Map<string, Set<string>>();
 const spring = { stiffness: 280, damping: 29, mass: 0.85, overshootClamping: true };
 const openRoute = (route: string) => router.push(route as never);
 
@@ -185,13 +186,12 @@ export function InicioScreen() {
   const userId = useSession(x => x.userId);
   const home = useApi<Home>('/eu/inicio');
   const acts = useApi<HomeActivity[]>('/actividades');
-  const notices = useApi<HomeNotice[]>('/avisos');
+  const notices = useApi<Notice[]>('/avisos');
   const run = useHomeRun();
   const runningSurface = run.mode !== null;
   const reduce = useReducedMotion();
   const surfaceMode = useSharedValue(0);
   useEffect(() => { surfaceMode.value = reduce ? Number(runningSurface) : withSpring(Number(runningSurface), spring); }, [runningSurface, reduce, surfaceMode]);
-  const headerStyle = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(surfaceMode.value, [0,1], [C.paper,C.ink]), borderColor: interpolateColor(surfaceMode.value,[0,1],[C.line,C.dkLine]) }));
   const utilityStyle = useAnimatedStyle(() => ({ opacity: 1 - surfaceMode.value, height: 54 * (1 - surfaceMode.value), transform: [{translateY: 8 * surfaceMode.value}] }));
   const loc = useHomeLocation(!runningSurface);
   const coords = `lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
@@ -215,18 +215,30 @@ export function InicioScreen() {
   useFocusEffect(useCallback(() => {
     if (runningSurface) return;
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active') { home.reload(); notices.reload(); territory.reload(); }
+      if (AppState.currentState === 'active') { home.reload(); territory.reload(); }
     }, 25_000);
     return () => clearInterval(timer);
-  }, [home.reload, notices.reload, territory.reload, runningSurface]));
+  }, [home.reload, territory.reload, runningSurface]));
+  useFocusEffect(useCallback(() => {
+    const timer = setInterval(() => {
+      if (AppState.currentState === 'active') notices.reload();
+    }, 15_000);
+    return () => clearInterval(timer);
+  }, [notices.reload]));
   useEffect(() => {
     if (!userId || notices.error) return;
-    const newest = notices.data?.find(n => !n.lido);
-    if (newest && notified.get(userId) !== newest.id) {
-      notified.set(userId, newest.id);
-      void localNotify(newest.titulo, newest.texto || 'Abre o MUNTU RUN').catch(() => {});
-    }
-  }, [userId, notices.data, notices.error]);
+    if (!notices.data) return;
+    const seen = notified.get(userId) ?? new Set<string>();
+    const newest = notices.data.find(n => !n.lido && !seen.has(n.id));
+    for (const n of notices.data) seen.add(n.id);
+    notified.set(userId, seen);
+    if (newest && !runningSurface && newest.entrega === 'push') void localNotify(newest.titulo, newest.texto || 'Abre o MUNTU RUN').catch(() => {});
+  }, [userId, notices.data, notices.error, runningSurface]);
+  const onNoticeRead = (id?: string) => {
+    notices.setData(prev => prev?.map(n => (!id || n.id === id) ? {...n,lido:true} : n) ?? null);
+    notices.reload();
+    home.reload();
+  };
   const offline = home.error?.code === 'SEM_LIGACAO' || acts.error?.code === 'SEM_LIGACAO';
   const command = homeCommand(acts.error ? null : acts.data, notices.error ? null : notices.data, pending ?? -1, !offline);
   const locationText = loc.status === 'ready' ? (place.data?.zona ? `${place.data.cidade ?? 'Luanda'} · ${place.data.zona}` : 'Localização ativa') : loc.status === 'permission' ? 'Ativa a localização' : loc.status === 'unavailable' ? 'GPS indisponível · reencontrar' : 'A localizar-te…';
@@ -235,13 +247,10 @@ export function InicioScreen() {
     <View style={s.frame} testID="home-map-frame" onLayout={e => setFrameHeight(e.nativeEvent.layout.height)}>
       <RealMap dark={runningSurface} bottomPadding={runningSurface ? Math.min(352, Math.max(296, Math.min(width,640) * .78 + 42)) * .85 : 0} height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={runningSurface ? run.tr.pos ?? loc.here : loc.here} positionDot follow={runningSurface ? run.tr.pos ?? loc.camera : loc.camera} recenterKey={loc.recenterKey} territory={territory.data} start={runningSurface ? run.tr.startPoint : null} route={runningSurface ? run.tr.route : undefined} territoryLabels interactive onRegion={loc.region} />
       <View pointerEvents="box-none" style={s.overlayTop}>
-        <Animated.View style={[s.header, headerStyle]}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Logo size={15} color={runningSurface ? C.paper : C.ink} />
-            <Text style={[s.location, runningSurface && {color:C.dkMuted}]} numberOfLines={1}>{runningSurface ? (run.mode === "territorio" ? "Corrida territorial" : "Corrida individual") : locationText}</Text>
-          </View>
-          {runningSurface ? <View style={s.gps}><View style={[s.gpsDot,{backgroundColor: run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk}]} /><Text style={[T.tab,{color: run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk,letterSpacing:.4}]}>{run.tr.acc === null ? 'GPS A PROCURAR' : `GPS ±${Math.round(run.tr.acc)} M`}</Text></View> : <RoundControl icon="bell" label={`Notificações${home.data?.avisosPorLer ? ', ' + home.data.avisosPorLer + ' por ler' : ''}`} badge={home.data?.avisosPorLer} onPress={() => openRoute('/notificacoes')} />}
-        </Animated.View>
+        <NoticeIsland notices={notices.data} unreadCount={notices.data ? notices.data.filter(n=>!n.lido).length : home.data?.avisosPorLer ?? 0} loading={notices.loading} error={!!notices.error} width={Math.min(width,640)} frameHeight={frameHeight || height} running={runningSurface} onReload={notices.reload} onRead={onNoticeRead} />
+        <View pointerEvents="none" style={[s.locationChip,runningSurface&&{backgroundColor:C.ink,borderColor:C.dkLine}]}>
+          {runningSurface ? <View style={s.gps}><View style={[s.gpsDot,{backgroundColor:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk}]} /><Text style={[T.tab,{color:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk,letterSpacing:.4}]}>{run.tr.acc === null ? 'GPS A PROCURAR' : 'GPS ±'+Math.round(run.tr.acc)+' M'}</Text></View> : <><Icon name="pin" size={13} color={C.ink}/><Text style={s.location} numberOfLines={1}>{locationText}</Text></>}
+        </View>
         {!runningSurface && (offline || home.error || territory.error) ? <Pressable accessibilityRole="button" onPress={() => { home.reload(); acts.reload(); notices.reload(); territory.reload(); }} style={s.info}>
           <Icon name="warn" size={16} color={C.ink} /><Text style={s.infoText}>{offline ? 'Sem rede · GPS disponível' : 'Dados indisponíveis · tentar de novo'}</Text>
         </Pressable> : null}
@@ -264,10 +273,10 @@ export function InicioScreen() {
 const s = StyleSheet.create({
   frame: { flex: 1, backgroundColor: C.sand },
   overlayTop: { position: 'absolute', top: 12, left: 16, right: 16, gap: 8 },
-  header: { backgroundColor: C.paper, borderRadius: 24, minHeight: 64, paddingLeft: 16, paddingRight: 6, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: C.line, shadowColor: C.ink, shadowOpacity: .1, shadowRadius: 12, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
-  gps: { flexDirection:'row', alignItems:'center', gap:5, paddingHorizontal:8, minHeight:44 },
+  locationChip: { backgroundColor:C.paper, borderColor:C.line, borderWidth:1, borderRadius:16, alignSelf:'center', flexDirection:'row',alignItems:'center',gap:4,minHeight:27,paddingHorizontal:10,maxWidth:'100%' },
+  gps: { flexDirection:'row', alignItems:'center', gap:5, paddingHorizontal:2, minHeight:25 },
   gpsDot: {width:7,height:7,borderRadius:4},
-  location: { ...T.small, color: C.muted, marginTop: 5, fontSize: 11 },
+  location: { ...T.small, color: C.muted, fontSize: 11, flexShrink:1 },
   roundControl: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: C.paper, borderRadius: 24, borderWidth: 1, borderColor: C.line, elevation: 2 },
   badge: { position: 'absolute', top: 1, right: 0, backgroundColor: C.accent, borderRadius: 12, paddingHorizontal: 4, minWidth: 16, height: 17, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: C.paper },
   badgeText: { ...T.tab, fontSize: 9, letterSpacing: 0, color: C.ink },

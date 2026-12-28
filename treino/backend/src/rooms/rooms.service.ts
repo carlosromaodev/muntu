@@ -132,7 +132,7 @@ export class RoomsService {
       if (!(await one(ex, sql`SELECT 1 FROM users WHERE id = ${other}`))) continue;
       const r = await ex.execute(sql`INSERT INTO room_members (room_id, user_id, status) VALUES (${roomId}, ${other}, 'convidado') ON CONFLICT DO NOTHING RETURNING user_id`);
       const added = Array.isArray(r) ? r.length : (r as { rows: unknown[] }).rows.length;
-      if (added) await this.notify.send(ex, other, { kind: 'convite', title: `${me?.name ?? 'Alguém'} convidou-te`, body: title, link: `/sala?id=${roomId}` });
+      if (added) await this.notify.send(ex, other, { kind: 'convite', actorId: userId, title: `${me?.name ?? 'Alguém'} convidou-te`, body: title, link: `/sala?id=${roomId}` });
     }
   }
 
@@ -369,10 +369,10 @@ export class RoomsService {
       await this.notify.send(this.db, other, { kind: 'mensagem', title: `${me?.name}: ${b.texto.slice(0, 60)}`, link: `/mensagens?com=${userId}`, dedupeKey: `dm:${id}` });
     } else if (kind === 'pub') {
       const owner = await one<{ user_id: string }>(this.db, sql`SELECT user_id FROM ${run.posts} posts WHERE id = ${a!}`);
-      if (owner && owner.user_id !== userId) await this.notify.send(this.db, owner.user_id, { kind: 'comentario', title: `${me?.name} comentou`, body: b.texto.slice(0, 80), link: `/publicacao?id=${a}` });
+      if (owner && owner.user_id !== userId) await this.notify.send(this.db, owner.user_id, { kind: 'comentario', actorId: userId, title: `${me?.name} comentou`, body: b.texto.slice(0, 80), link: `/publicacao?id=${a}` });
     } else if (kind === 'act') {
       const owner = await one<{ user_id: string }>(this.db, sql`SELECT user_id FROM ${run.activities} activities WHERE id = ${a!}`);
-      if (owner && owner.user_id !== userId) await this.notify.send(this.db, owner.user_id, { kind: 'comentario', title: `${me?.name} comentou`, body: b.texto.slice(0, 80), link: `/comentarios?id=${a}` });
+      if (owner && owner.user_id !== userId) await this.notify.send(this.db, owner.user_id, { kind: 'comentario', actorId: userId, title: `${me?.name} comentou`, body: b.texto.slice(0, 80), link: `/comentarios?id=${a}` });
     } else if (kind === 'grupo' && (b.tipo === 'alerta' || b.tipo === 'cobranca')) {
       const ms = await rows<{ user_id: string }>(this.db, sql`SELECT user_id FROM group_members WHERE group_id = ${a!} AND status = 'activo' AND user_id <> ${userId}`);
       for (const m of ms) await this.notify.send(this.db, m.user_id, { kind: b.tipo, title: b.tipo === 'alerta' ? `Alerta de ${me?.name}` : `Cobrança: ${b.texto.slice(0, 50)}`, body: b.tipo === 'alerta' ? b.texto : undefined, link: `/grupo-chat?id=${a}`, urgent: b.tipo === 'alerta' });

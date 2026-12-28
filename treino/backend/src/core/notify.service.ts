@@ -17,7 +17,7 @@ export class NotifyService {
     private readonly outbox: OutboxService,
   ) {}
 
-  async send(ex: Exec, userId: string, n: { kind: string; title: string; body?: string; link?: string; urgent?: boolean; dedupeKey?: string }) {
+  async send(ex: Exec, userId: string, n: { kind: string; title: string; body?: string; link?: string; urgent?: boolean; dedupeKey?: string; actorId?: string }) {
     const now = this.clock.now();
     const today = luandaDate(now);
     const u = await one<{ notify: NotifyPrefs }>(ex, sql`SELECT notify FROM users WHERE id = ${userId}`);
@@ -26,8 +26,8 @@ export class NotifyService {
     const d = decideDelivery(now, u.notify ?? {}, c?.n ?? 0, n.urgent);
     const id = uuidv7(now.getTime());
     await ex.execute(sql`
-      INSERT INTO notices (id, user_id, kind, title, body, link, delivery, deliver_at, day)
-      VALUES (${id}, ${userId}, ${n.kind}, ${n.title}, ${n.body ?? ''}, ${n.link ?? null}, ${d.delivery}, ${d.at.toISOString()}, ${luandaDate(d.at)})`);
+      INSERT INTO notices (id, user_id, kind, title, body, link, delivery, deliver_at, day, actor_id)
+      VALUES (${id}, ${userId}, ${n.kind}, ${n.title}, ${n.body ?? ''}, ${n.link ?? null}, ${d.delivery}, ${d.at.toISOString()}, ${luandaDate(d.at)}, ${n.actorId ?? null})`);
     if (d.delivery === 'push') await this.outbox.enqueue(ex, 'push', userId, n.kind, { title: n.title, body: n.body ?? '', link: n.link ?? null }, { sendAfter: d.at, dedupeKey: n.dedupeKey });
   }
 }

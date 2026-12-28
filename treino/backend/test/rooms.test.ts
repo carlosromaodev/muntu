@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { athlete, setup, type T } from './helpers.js';
+import { sql } from 'drizzle-orm';
 
 let t: T;
 before(async () => (t = await setup()));
@@ -92,4 +93,26 @@ test('gvg: o admin do grupo gere a sua equipa, não a dos outros', async () => {
   assert.equal(p.body.membros.find((m: any) => m.atletaId === mem.id).papel, 'piloto');
   assert.equal((await t.call('PATCH', `/salas/${r.body.id}/membros/${mem.id}`, { estado: 'pago' }, adm.token)).status, 403);
   assert.equal((await t.call('PATCH', `/salas/${r.body.id}/membros/${out.id}`, { papel: 'reserva' }, adm.token)).status, 403);
+});
+
+test('central: convite contém remetente real, foto e destino; leitura pertence ao destinatário', async () => {
+  const sender = await athlete(t, 'André Teste');
+  const recipient = await athlete(t, 'Corredora Teste');
+  const stranger = await athlete(t, 'Outra Pessoa');
+  const photo = 'https://example.test/andre.jpg';
+  await t.database.db.execute(sql`UPDATE users SET photo = ${photo} WHERE id = ${sender.id}`);
+  const room = await t.call('POST', '/salas', { tipo: 'corrida-grupo', titulo: '5 km ao amanhecer', convidados: [recipient.id] }, sender.token);
+  assert.equal(room.status, 201);
+  const notices = await t.call('GET', '/avisos', undefined, recipient.token);
+  const n = notices.body.find((x: any) => x.link === '/sala?id='+room.body.id);
+  assert.ok(n, JSON.stringify(notices.body));
+  assert.equal(n.quem.atletaId, sender.id);
+  assert.equal(n.quem.nome, 'André Teste');
+  assert.equal(n.quem.foto, photo);
+  assert.equal(n.lido, false);
+  assert.equal((await t.call('GET','/avisos',undefined,stranger.token)).body.some((x: any)=>x.id===n.id),false);
+  await t.call('POST','/avisos/'+n.id+'/lido',{},stranger.token);
+  assert.equal((await t.call('GET','/avisos',undefined,recipient.token)).body.find((x:any)=>x.id===n.id).lido,false);
+  await t.call('POST','/avisos/'+n.id+'/lido',{},recipient.token);
+  assert.equal((await t.call('GET','/avisos',undefined,recipient.token)).body.find((x:any)=>x.id===n.id).lido,true);
 });

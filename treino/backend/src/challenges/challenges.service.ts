@@ -303,7 +303,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
       INSERT INTO room_members (room_id, user_id, status, data, updated_at) VALUES (${id}, ${userId}, ${status}, ${JSON.stringify(status === 'aceite' ? { pagarAte: until } : {})}::jsonb, now())
       ON CONFLICT (room_id, user_id) DO UPDATE SET status = EXCLUDED.status, data = room_members.data || EXCLUDED.data, updated_at = now()`);
     const me = await this.name(this.db, userId);
-    await this.notify.send(this.db, r.owner_id, { kind: 'sala', title: status === 'pedido' ? `${me} pediu para entrar` : `${me} entrou`, body: r.title, link: `/organizar/inscritos?id=${id}` });
+    await this.notify.send(this.db, r.owner_id, { kind: 'sala', actorId: userId, title: status === 'pedido' ? `${me} pediu para entrar` : `${me} entrou`, body: r.title, link: `/organizar/inscritos?id=${id}` });
     const pedidos = await one<{ c: number }>(this.db, sql`SELECT count(*)::int AS c FROM ${run.participants} room_members WHERE room_id = ${id} AND status = 'pedido'`);
     return { ...(await this.rooms.get(userId, id)), pedidos: pedidos?.c ?? 0 };
   }
@@ -316,7 +316,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
     if (accept && (await this.freePlaces(this.db, r)) === 0) throw conflict('SEM_VAGAS', 'Já não há lugares.');
     const until = new Date(this.clock.now().getTime() + 2 * 3600_000).toISOString();
     await this.db.execute(sql`UPDATE room_members SET status = ${accept ? 'aceite' : 'recusado'}, data = data || ${JSON.stringify(accept ? { pagarAte: until } : {})}::jsonb, updated_at = now() WHERE room_id = ${id} AND user_id = ${otherId}`);
-    await this.notify.send(this.db, otherId, { kind: 'sala', title: accept ? `Entraste: ${r.title}` : `O pedido para ${r.title} não foi aceite`, body: accept && n(r.data.entradaKz) ? `Paga em 2 h para ficar com a vaga.` : undefined, link: `/desafio/convite?id=${id}`, urgent: accept });
+    await this.notify.send(this.db, otherId, { kind: 'sala', actorId: userId, title: accept ? `Entraste: ${r.title}` : `O pedido para ${r.title} não foi aceite`, body: accept && n(r.data.entradaKz) ? `Paga em 2 h para ficar com a vaga.` : undefined, link: `/desafio/convite?id=${id}`, urgent: accept });
     return this.registrations(userId, id);
   }
 
@@ -347,7 +347,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
     if (!m || !['convidado', 'aceite', 'inscrito'].includes(m.status)) throw forbidden('Só quem foi convidado faz contraproposta.');
     await this.db.execute(sql`UPDATE room_members SET data = data || ${JSON.stringify({ contraproposta: { ...b, em: this.clock.now().toISOString() } })}::jsonb, updated_at = now() WHERE room_id = ${id} AND user_id = ${userId}`);
     await this.db.execute(sql`INSERT INTO messages (id, conv, author_id, kind, body, data) VALUES (${uuidv7()}, ${`sala:${id}`}, ${userId}, 'proposta', ${b.mensagem}, ${JSON.stringify({ mudancas: b.mudancas })}::jsonb)`);
-    await this.notify.send(this.db, r.owner_id, { kind: 'sala', title: `${await this.name(this.db, userId)} fez uma contraproposta`, body: b.mensagem.slice(0, 80), link: `/desafio/sala?id=${id}` });
+    await this.notify.send(this.db, r.owner_id, { kind: 'sala', actorId: userId, title: `${await this.name(this.db, userId)} fez uma contraproposta`, body: b.mensagem.slice(0, 80), link: `/desafio/sala?id=${id}` });
     return this.rooms.get(userId, id);
   }
 
@@ -366,7 +366,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
       await tx.execute(sql`UPDATE rooms SET data = data || ${JSON.stringify(rest)}::jsonb, starts_at = coalesce(${comeca ?? null}::timestamptz, starts_at), updated_at = now() WHERE id = ${id}`);
       await tx.execute(sql`UPDATE room_members SET data = data - 'contraproposta' WHERE room_id = ${id} AND user_id = ${otherId}`);
     });
-    await this.notify.send(this.db, otherId, { kind: 'sala', title: 'Contraproposta aceite', body: r.title, link: `/desafio/convite?id=${id}` });
+    await this.notify.send(this.db, otherId, { kind: 'sala', actorId: userId, title: 'Contraproposta aceite', body: r.title, link: `/desafio/convite?id=${id}` });
     return this.rooms.get(userId, id);
   }
 
@@ -843,7 +843,7 @@ a.b{display:block;text-align:center;padding:14px;font-weight:600;letter-spacing:
     await this.db.execute(sql`
       INSERT INTO disputes (id, room_id, user_id, against_id, reason, text, km, gps_attached) VALUES (${did}, ${id}, ${userId}, ${b.contra ?? null}, ${b.motivo}, ${b.texto}, ${b.km ?? null}, ${b.anexarGps})`);
     const who = await this.name(this.db, userId);
-    await this.notify.send(this.db, r.owner_id, { kind: 'sala', title: `${who} contesta o resultado`, body: b.texto.slice(0, 80), link: `/organizar/contestacao?id=${did}`, urgent: true });
+    await this.notify.send(this.db, r.owner_id, { kind: 'sala', actorId: userId, title: `${who} contesta o resultado`, body: b.texto.slice(0, 80), link: `/organizar/contestacao?id=${did}`, urgent: true });
     return { id: did, decideAte: new Date(this.clock.now().getTime() + 48 * 3600_000).toISOString(), premioCativo: true };
   }
 

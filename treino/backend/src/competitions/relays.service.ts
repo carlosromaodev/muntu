@@ -36,7 +36,7 @@ export class RelaysService {
       for (const [i, m] of members.entries()) {
         await getUser(tx, m);
         await tx.execute(sql`INSERT INTO relay_members (relay_id, user_id, leg) VALUES (${id}, ${m}, ${i + 1})`);
-        if (m !== userId) await this.notify.send(tx, m, { kind: 'estafeta', title: `Entraste na estafeta ${b.nome}`, body: `${b.metaKm} km até ${deadline.toLocaleDateString('pt-PT', { timeZone: 'Africa/Luanda' })}`, link: `/estafeta?id=${id}` });
+        if (m !== userId) await this.notify.send(tx, m, { kind: 'estafeta', actorId: userId, title: `Entraste na estafeta ${b.nome}`, body: `${b.metaKm} km até ${deadline.toLocaleDateString('pt-PT', { timeZone: 'Africa/Luanda' })}`, link: `/estafeta?id=${id}` });
       }
     });
     return this.get(userId, id);
@@ -101,7 +101,7 @@ export class RelaysService {
       const both = await one<{ n: number }>(tx, sql`SELECT count(*)::int AS n FROM relay_members WHERE relay_id = ${id} AND user_id IN (${userId}, ${to})`);
       if (both!.n < 2) throw forbidden('Só podes incentivar alguém da tua equipa.');
       const me = await getUser(tx, userId);
-      await this.notify.send(tx, to, { kind: 'incentivo', title: `${me.name.split(' ')[0]} está a torcer por ti`, body: 'A equipa conta contigo na estafeta.', link: `/estafeta?id=${id}`, dedupeKey: `incentivo:${id}:${userId}:${to}:${this.clock.now().toISOString().slice(0, 13)}` });
+      await this.notify.send(tx, to, { kind: 'incentivo', actorId: userId, title: `${me.name.split(' ')[0]} está a torcer por ti`, body: 'A equipa conta contigo na estafeta.', link: `/estafeta?id=${id}`, dedupeKey: `incentivo:${id}:${userId}:${to}:${this.clock.now().toISOString().slice(0, 13)}` });
       return { enviado: true };
     });
   }

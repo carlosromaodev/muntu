@@ -55,7 +55,7 @@ export class ChallengesService {
         INSERT INTO chases (id, chaser_id, runner_id, distance_m, head_start_s, head_start_m, win_chance, status)
         VALUES (${id}, ${s.perseguidor.atletaId}, ${s.perseguido.atletaId}, ${b.distanciaM}, ${b.vantagem.tipo === 'tempo' ? b.vantagem.valor : null}, ${b.vantagem.tipo === 'distancia' ? b.vantagem.valor : null}, ${chance}, 'enviado')`);
       const me = await getUser(tx, userId);
-      await this.notify.send(tx, b.adversarioId, { kind: 'chase', title: `${me.name.split(' ')[0]} desafiou-te para um Chase`, body: `${b.distanciaM / 1000} km`, link: `/chase?id=${id}` });
+      await this.notify.send(tx, b.adversarioId, { kind: 'chase', actorId: userId, title: `${me.name.split(' ')[0]} desafiou-te para um Chase`, body: `${b.distanciaM / 1000} km`, link: `/chase?id=${id}` });
     });
     return { id, estado: 'enviado', hipotesePerseguidor: Math.round(chance * 100) / 100 };
   }
