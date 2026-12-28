@@ -1,5 +1,7 @@
 import React from 'react';
-import { Image } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
+import { C, F, T } from './theme';
 
 // Ilustrações geradas para o MUNTU RUN. O Metro escolhe a densidade local.
 // O cartão 2 usa o mapa da aplicação, sem aceder à posição do dispositivo.
@@ -29,3 +31,87 @@ export function RunScene({ index, height }: { index: number; height: number }) {
     />
   );
 }
+
+// Os números são exemplos editoriais. Nenhuma actividade é criada ou consultada.
+const previews = [
+  ['Marginal de Luanda', '5 quilómetros em 27 minutos e 30 segundos. Ritmo médio de 5 minutos e 30 segundos por quilómetro.'],
+  ['Classificação · 5 km', 'Primeiro lugar em 24 minutos e 48 segundos. Segundo lugar a 14 segundos.'],
+  ['Talatona · Luanda', 'Território com cerca de 0,13 quilómetros quadrados, num percurso fechado de 1,40 quilómetros.'],
+  ['Estafeta · 4 corredores', 'A equipa completou 32 de 40 quilómetros. Faltam 8 quilómetros.'],
+] as const;
+
+function RouteTrace() {
+  return (
+    <Svg width={78} height={44} viewBox="0 0 90 50" accessible={false}>
+      <Path d="M6 38L17 31L14 24L30 13L47 19L57 10L70 6L84 17L77 30L53 42L42 33L32 36L19 42"
+        stroke={C.warnDk} strokeWidth={2.8} strokeLinejoin="round" strokeLinecap="round" fill="none" />
+      <Circle cx={6} cy={38} r={4} fill={C.paper} />
+      <Circle cx={19} cy={42} r={4} fill={C.ink} stroke={C.warnDk} strokeWidth={2} />
+    </Svg>
+  );
+}
+
+function RacePreview() {
+  return (
+    <View style={{ gap: 6 }}>
+      {['24:48', '25:02'].map((time, i) => (
+        <View key={time} style={styles.row}>
+          <Text style={[T.bodyStrong, { color: i ? C.sand : C.warnDk }]}>{i ? '2.º' : '1.º'}</Text>
+          <Text style={[T.bodyStrong, { color: C.paper, flex: 1 }]}>{i ? 'Rival' : 'Tu'}</Text>
+          <Text style={styles.muted}>{i ? '+14 s' : 'Meta'}</Text>
+          <Text style={[T.value, { color: C.paper, fontVariant: ['tabular-nums'] }]}>{time}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function RunPreview({ index }: { index: number }) {
+  const [label, summary] = previews[index]!;
+  return (
+    <View style={styles.preview} accessible accessibilityLabel={'Exemplo. ' + label + '. ' + summary}>
+      <View style={styles.row}>
+        <Text style={[T.small, { color: C.sand, flex: 1 }]}>{label}</Text>
+        <Text style={[T.mini, { color: C.warnDk }]}>Exemplo</Text>
+      </View>
+      {index === 0 ? (
+        <View style={styles.row}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.metric}>5,00 <Text style={styles.unit}>km</Text></Text>
+            <Text style={styles.muted}>27:30  ·  5:30 min/km</Text>
+          </View>
+          <RouteTrace />
+        </View>
+      ) : index === 1 ? <RacePreview /> : index === 2 ? (
+        <View style={styles.row}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.metric}>0,13 <Text style={styles.unit}>km²</Text></Text>
+            <Text style={styles.muted}>Área delimitada</Text>
+          </View>
+          <View style={{ flex: 1, gap: 2, alignItems: 'flex-end' }}>
+            <Text style={styles.metric}>1,40 <Text style={styles.unit}>km</Text></Text>
+            <Text style={styles.muted}>Volta completa</Text>
+          </View>
+        </View>
+      ) : (
+        <View style={{ gap: 9 }}>
+          <View style={styles.row}>
+            <Text style={[styles.metric, { flex: 1 }]}>32 <Text style={styles.unit}>de 40 km</Text></Text>
+            <Text style={[T.value, { color: C.warnDk }]}>80%</Text>
+          </View>
+          <View style={{ height: 5, backgroundColor: C.dkLine }}>
+            <View style={{ width: '80%', height: 5, backgroundColor: C.accent }} />
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  preview: { minHeight: 106, paddingHorizontal: 16, paddingVertical: 14, gap: 10, backgroundColor: C.ink },
+  row: { flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'space-between' },
+  metric: { fontFamily: F[400], color: C.paper, fontSize: 25, fontVariant: ['tabular-nums'], includeFontPadding: false },
+  unit: { fontFamily: F[400], fontSize: 15, color: C.sand },
+  muted: { ...T.small, color: C.dkMuted },
+});

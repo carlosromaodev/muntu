@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef, useState } from 'react';
-import { Animated, Easing, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Easing, Image, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePathname } from 'expo-router';
 import { haptic } from '../lib/haptics';
@@ -125,6 +125,12 @@ export function Intro({ onFinish }: { onFinish: () => void }) {
             </View>
           ) : null}
         </ScrollView>
+        <View accessible accessibilityRole="image" accessibilityLabel="Desenvolvido pela CAVINOVA"
+          style={{ alignItems: 'center', gap: 6, paddingTop: 8, paddingBottom: compact ? 10 : 20 }}>
+          <Txt size={12} c={C.muted}>Desenvolvido pela</Txt>
+          <Image source={require('./cavinova.png')} accessible={false} resizeMode="contain"
+            fadeDuration={0} style={{ width: 108, height: 108 * 30 / 161 }} />
+        </View>
       </SafeAreaView>
     </Animated.View>
   );
