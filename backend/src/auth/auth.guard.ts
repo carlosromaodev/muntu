@@ -4,7 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import { Clock } from '../common/clock.js';
 import { DomainError, forbidden } from '../common/errors.js';
 import { ENV, type Env } from '../config/env.js';
-import { PUBLIC, ROLES, type Role } from './context.js';
+import { DT, PUBLIC, ROLES, type Role } from './context.js';
 import { verifyAccess } from './tokens.js';
 
 /** Valida o token de acesso e o perfil exigido pelo endpoint (RNF-02). */
@@ -24,9 +24,12 @@ export class AuthGuard implements CanActivate {
     const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
     const claims = token ? verifyAccess(token, this.env.JWT_SECRET, this.clock.now().getTime()) : null;
     if (!claims) throw new DomainError('SESSAO_INVALIDA', 'Sessão inválida ou expirada. Entre de novo.', 401);
-    req.ctx = { userId: claims.sub, orgId: claims.org, roles: claims.roles, branchIds: claims.br, memberId: claims.mem };
+    // Fora da identidade e dos avisos só contam os perfis operacionais já existentes.
+    const allowed = this.reflector.getAllAndOverride<boolean>(DT, targets) ? claims.roles : claims.roles.filter((r) => r !== 'dt');
+    if (!allowed.length) throw forbidden();
+    req.ctx = { userId: claims.sub, orgId: claims.org, roles: allowed, branchIds: claims.br, memberId: claims.mem };
     const roles = this.reflector.getAllAndOverride<Role[] | undefined>(ROLES, targets);
-    if (roles?.length && !claims.roles.includes('dono') && !roles.some((r) => claims.roles.includes(r))) throw forbidden();
+    if (roles?.length && !allowed.includes('dono') && !roles.some((r) => allowed.includes(r))) throw forbidden();
     return true;
   }
 }

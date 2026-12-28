@@ -10,8 +10,11 @@ import { handoverView, useHandover } from '../../store/handover';
 import { IMPORT_KINDS, onboardingCounts, useOnboarding } from '../../store/onboarding';
 import { useMuntu } from '../../store/useMuntu';
 import { C, TONES, type } from '../../theme/tokens';
-import { M, Avatar, Button, Checkbox, Chip, Field, MoneyInput, Note, Press, Select, TextArea, Txt } from '../../ui';
+import { M, Avatar, Button, Checkbox, Chip, Field, MoneyInput, Note, Press, Select, TextArea, Toggle, Txt } from '../../ui';
 import { Muted, Strong, Tag } from '../kit';
+import { BRAND_SWATCHES } from '../../data/mobile';
+import { GYM_PLANS, PERSONALIZA, planHas, planOf } from '../../data/gestao';
+import { BrandMark, BrandPreview, useBrandDraft } from '../../mobile/screens/marca';
 
 const TONE = { ok: [C.ok, C.okBg], warn: [C.warn, C.warnBg], bad: [C.bad, C.badBg], neutral: [C.grey, C.sand] } as const;
 
@@ -315,7 +318,7 @@ export function DReceberTurno() {
   );
 }
 
-const NT = ['Responsável', 'Ginásio e filiais', 'Importar dados', 'Confirmar dados', 'Avisar membros e equipa'];
+const NT = ['Responsável', 'Ginásio e filiais', 'Escolher plano', 'Personalizar', 'Importar dados', 'Confirmar dados', 'Avisar membros e equipa'];
 
 /** dn · Criar conta (desktop). */
 export function DCriarConta() {
@@ -326,6 +329,8 @@ export function DCriarConta() {
   const [n, setN] = useState(1);
   const [err, setErr] = useState('');
   const [sent, setSent] = useState(false);
+  const b = useBrandDraft();
+  const plan = planOf(o.plano);
   const { width } = useWindowDimensions();
   const narrow = width < 900; // faixa laranja por cima em vez da coluna
   const pad = width < 640 ? 20 : width < 1100 ? 32 : 48;
@@ -337,16 +342,17 @@ export function DCriarConta() {
       if (o.pw.length < 8) return fail('A senha tem pelo menos 8 caracteres.');
     }
     if (n === 2 && o.gym.trim().length < 3) return fail('Indica o nome do ginásio.');
-    if (n === 4 && !o.ok) return fail('Confirma os dados para continuar.');
-    if (n === 5) {
+    if (n === 6 && !o.ok) return fail('Confirma os dados para continuar.');
+    if (n === 7) {
       if (!sent && total) return (setSent(true), haptic('success'));
       signIn('dono');
       return router.replace('/painel');
     }
+    if (n === 4) b.save();
     setErr('');
     setN(n + 1);
   };
-  const cta = n === 3 ? (Object.keys(o.imported).length ? 'Rever e confirmar' : 'Continuar sem importar') : n === 5 ? (sent ? 'Entrar no painel' : total ? `Enviar a ${kn(total)} pessoas` : 'Continuar sem enviar') : 'Continuar';
+  const cta = n === 5 ? (Object.keys(o.imported).length ? 'Rever e confirmar' : 'Continuar sem importar') : n === 3 ? `Continuar com ${plan.n}` : n === 4 ? (b.d.logo ? 'Continuar' : 'Continuar sem logotipo') : n === 7 ? (sent ? 'Entrar no painel' : total ? `Enviar a ${kn(total)} pessoas` : 'Continuar sem enviar') : 'Continuar';
   return (
     <View style={{ flex: 1, flexDirection: narrow ? 'column' : 'row', backgroundColor: C.paper }}>
       {narrow ? (
@@ -385,7 +391,7 @@ export function DCriarConta() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: pad, gap: 24, maxWidth: 780 }}>
         <Animated.View key={n} entering={M.enter()} style={{ gap: 24 }}>
           <View style={{ gap: 8 }}>
-            <Txt style={[type(10, 600, 0.22, true), { color: C.muted }]}>Passo {n} de 5</Txt>
+            <Txt style={[type(10, 600, 0.22, true), { color: C.muted }]}>Passo {n} de {NT.length}</Txt>
             <Txt style={type(30, 400, 0.18, true)}>{NT[n - 1]}</Txt>
           </View>
           {n === 1 ? (
@@ -417,6 +423,106 @@ export function DCriarConta() {
               <Button label="+ Adicionar filial" kind="outline" size="sm" style={{ alignSelf: 'flex-start' }} onPress={() => o.set({ fils: [...o.fils, ''] })} />
             </View>
           ) : n === 3 ? (
+            <View style={{ gap: 16 }}>
+              <Muted>O plano define quantas filiais podes ter e até onde vai a personalização com a marca do teu ginásio. Podes mudar de plano mais tarde.</Muted>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
+                {GYM_PLANS.map((p, i) => {
+                  const on = o.plano === p.id;
+                  return (
+                    <Animated.View key={p.id} entering={M.enter(i * 40)} style={{ flexGrow: 1, flexBasis: 170 }}>
+                      <Press feedback="select" scaleTo={0.99} onPress={() => o.set({ plano: p.id })} accessibilityRole="radio" accessibilityState={{ selected: on }} style={({ hovered }) => ({ padding: on ? 17 : 18, gap: 10, borderWidth: on ? 2 : 1, borderColor: on ? C.ink : hovered ? C.lineStrong : C.line, backgroundColor: on ? '#fff' : C.paper, minHeight: 300 })}>
+                        <View style={{ height: 16 }}>{p.best ? <Tag l="Mais escolhido" c={C.ink} bg={C.accent} /> : null}</View>
+                        <Txt style={type(13, 600, 0.2, true)}>{p.n}</Txt>
+                        <Muted size={12}>{p.d}</Muted>
+                        <View>
+                          <Txt style={type(28, 300)}>{p.p ? kn(p.p) : 'Grátis'}</Txt>
+                          <Muted size={12}>{p.per}</Muted>
+                        </View>
+                        {p.feats.map((f) => (
+                          <View key={f} style={{ flexDirection: 'row', gap: 8 }}>
+                            <Txt style={[type(12, 600), { color: C.ok }]}>✓</Txt>
+                            <Txt style={[type(12, 400), { flex: 1 }]}>{f}</Txt>
+                          </View>
+                        ))}
+                        <View style={{ flex: 1 }} />
+                        <View style={{ height: 34, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.ink : 'transparent', borderWidth: 1, borderColor: C.ink }}>
+                          <Txt style={[type(10, 600, 0.14, true), { color: on ? C.paper : C.ink }]}>{on ? 'Escolhido' : `Escolher ${p.n}`}</Txt>
+                        </View>
+                      </Press>
+                    </Animated.View>
+                  );
+                })}
+              </View>
+              <Muted size={12}>Preços mensais por ginásio, IVA incluído. Os planos pagos têm 14 dias grátis.</Muted>
+            </View>
+          ) : n === 4 ? (
+            <View style={{ gap: 22 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, backgroundColor: C.sand }}>
+                <Txt style={type(11, 600, 0.18, true)}>Plano {plan.n}</Txt>
+                <Muted>· {plan.p ? `${kn(plan.p)} Kz por mês` : 'grátis'}</Muted>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 28 }}>
+                <View style={{ flexGrow: 1, flexBasis: 320, gap: 20 }}>
+                  <View style={{ gap: 10 }}>
+                    <Txt style={[type(10, 600, 0.22, true), { color: C.muted }]}>Logotipo do ginásio</Txt>
+                    {b.d.logo ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff' }}>
+                        <View style={{ width: 64, height: 48, backgroundColor: b.c, alignItems: 'center', justifyContent: 'center' }}>
+                          <BrandMark logo={b.d.logo} name={b.d.name} color={b.ink} h={40} w={56} />
+                        </View>
+                        <Txt style={[type(13, 400), { flex: 1 }]}>Logotipo carregado</Txt>
+                        <Button label="Remover" kind="outline" size="sm" onPress={b.rmLogo} />
+                      </View>
+                    ) : (
+                      <Press feedback="select" scaleTo={0.99} disabled={o.plano === 'base'} onPress={b.upload} style={({ hovered }) => ({ height: 120, alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: hovered ? C.ink : C.faint, backgroundColor: '#fff', opacity: o.plano === 'base' ? 0.5 : 1 })}>
+                        <Txt style={type(14, 500)}>Arrasta o logotipo ou clica para escolher</Txt>
+                        <Muted size={12}>{o.plano === 'base' ? 'Disponível a partir do plano Impulso' : 'PNG ou SVG com fundo transparente · até 2 MB'}</Muted>
+                      </Press>
+                    )}
+                  </View>
+                  <View style={{ gap: 10 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Txt style={[type(10, 600, 0.22, true), { color: C.muted }]}>Cor de destaque</Txt>
+                      <Muted size={12}>{BRAND_SWATCHES.find(([c]) => c === b.c)?.[1] ?? b.c}</Muted>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 10 }}>
+                      {BRAND_SWATCHES.map(([col, l], i) => {
+                        const ok = i < Math.max(1, plan.colors);
+                        const on = b.c === col;
+                        return (
+                          <Press key={col} feedback="select" disabled={!ok} onPress={() => b.pick(col)} accessibilityLabel={l} accessibilityState={{ selected: on, disabled: !ok }} style={{ width: 44, height: 44, padding: on ? 2 : 0, borderWidth: on ? 2 : 0, borderColor: C.ink, opacity: ok ? 1 : 0.25 }}>
+                            <View style={{ flex: 1, backgroundColor: col }} />
+                          </Press>
+                        );
+                      })}
+                    </View>
+                    <Muted size={12}>Cores escolhidas pela MUNTU para combinar com os neutros da interface e manter o contraste legível.</Muted>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 1, borderColor: C.line, opacity: o.plano === 'tita' ? 1 : 0.6 }}>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Strong>Marca branca</Strong>
+                      <Muted size={12}>Tira o nome MUNTU e põe o teu logotipo em todas as telas, incluindo a app da equipa.</Muted>
+                      {o.plano !== 'tita' ? <Txt style={[type(9, 600, 0.18, true), { color: C.accentDeep }]}>Disponível no plano Titã</Txt> : null}
+                    </View>
+                    <Toggle on={o.plano === 'tita'} />
+                  </View>
+                </View>
+                <View style={{ flexGrow: 1, flexBasis: 260, gap: 16 }}>
+                  <BrandPreview b={b} width={240} />
+                  <Txt style={[type(10, 600, 0.22, true), { color: C.muted }]}>O que o teu plano personaliza</Txt>
+                  {PERSONALIZA.map(([l, min]) => {
+                    const has = planHas(o.plano, min);
+                    return (
+                      <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, borderTopWidth: 1, borderTopColor: C.line }}>
+                        <Txt style={[type(13, 400), { color: has ? C.ink : C.faint }]}>{l}</Txt>
+                        <Txt style={[type(13, 600), { color: has ? C.ok : C.faint }]}>{has ? '✓' : '—'}</Txt>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            </View>
+          ) : n === 5 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
               {IMPORT_KINDS.map((k) => {
                 const ld = !!o.imported[k.k];
@@ -447,7 +553,7 @@ export function DCriarConta() {
                 );
               })}
             </View>
-          ) : n === 4 ? (
+          ) : n === 6 ? (
             <View style={{ gap: 4 }}>
               {[
                 ['Ginásio', `${o.gym || '—'} · NIF ${o.nif}`, o.city],

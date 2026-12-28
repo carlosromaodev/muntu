@@ -9,11 +9,15 @@ import { kn, onlyDigits, phone } from '../../lib/format';
 import { IMPORT_KINDS, onboardingCounts, useOnboarding } from '../../store/onboarding';
 import { useMuntu } from '../../store/useMuntu';
 import { C, GUTTER, type } from '../../theme/tokens';
-import { M, Button, Checkbox, Chip, Field, Note, Press, Progress, Reveal, Row, Select, TextArea, Txt } from '../../ui';
+import { M, Button, Checkbox, Chip, Field, Note, Press, Progress, Reveal, Row, Select, TextArea, Toggle, Txt } from '../../ui';
+import { BRAND_SWATCHES } from '../../data/mobile';
+import { GYM_PLANS, PERSONALIZA, planHas, planOf } from '../../data/gestao';
+import { BrandMark, useBrandDraft } from './marca';
 import { BackLink, Footer, Page, Section, StackScreen, Steps } from '../Layout';
 
-const LABELS = ['Responsável', 'Ginásio e filiais', 'Importar dados', 'Confirmar dados', 'Enviar credenciais'];
-const ROUTES = ['/criar-conta', '/criar-conta/ginasio', '/criar-conta/importar', '/criar-conta/confirmar', '/criar-conta/avisar'];
+const LABELS = ['Responsável', 'Ginásio e filiais', 'Escolher plano', 'Personalizar', 'Importar dados', 'Confirmar dados', 'Enviar credenciais'];
+const ROUTES = ['/criar-conta', '/criar-conta/ginasio', '/criar-conta/plano', '/criar-conta/marca', '/criar-conta/importar', '/criar-conta/confirmar', '/criar-conta/avisar'];
+const TOTAL = LABELS.length;
 
 function ObHeader({ step, title }: { step: number; title: string }) {
   const insets = useSafeAreaInsets();
@@ -24,9 +28,9 @@ function ObHeader({ step, title }: { step: number; title: string }) {
         <MuntuLogo size={18} />
       </View>
       <View style={{ paddingHorizontal: GUTTER, paddingBottom: 16, gap: 8 }}>
-        <Steps total={5} current={step} />
+        <Steps total={TOTAL} current={step} />
         <Txt v="eyebrow" c={C.muted}>
-          Passo {step} de 5 · {LABELS[step - 1]}
+          Passo {step} de {TOTAL} · {LABELS[step - 1]}
         </Txt>
       </View>
       <View style={{ paddingHorizontal: GUTTER, paddingBottom: 18 }}>
@@ -211,14 +215,153 @@ function ImportKinds() {
   );
 }
 
+/** ap · Escolher plano da MUNTU. */
+export function ObPlano() {
+  const o = useOnboarding();
+  const { next } = useStep(3);
+  const plan = planOf(o.plano);
+  return (
+    <View style={{ flex: 1, backgroundColor: C.paper }}>
+      <ObHeader step={3} title="Plano" />
+      <Page footer={<Footer label={`Continuar com ${plan.n}`} onPress={next} />}>
+        <Section first>
+          <Txt v="small" c={C.grey} style={{ marginBottom: 14 }}>
+            O plano define as filiais e até onde vai a personalização. Podes mudar depois.
+          </Txt>
+          <View style={{ gap: 10 }}>
+            {GYM_PLANS.map((p, i) => {
+              const on = o.plano === p.id;
+              return (
+                <Reveal key={p.id} i={i}>
+                  <Press feedback="select" scaleTo={0.99} onPress={() => o.set({ plano: p.id })} accessibilityRole="radio" accessibilityState={{ selected: on }} style={{ borderWidth: on ? 2 : 1, borderColor: on ? C.ink : C.line, backgroundColor: on ? '#fff' : 'transparent', padding: on ? 15 : 16, gap: 6 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                        <View style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>{on ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.ink }} /> : null}</View>
+                        <Txt style={type(13, 600, 0.18, true)}>{p.n}</Txt>
+                      </View>
+                      <Txt style={type(16, 400)}>{p.p ? `${kn(p.p)} Kz` : 'Grátis'}</Txt>
+                    </View>
+                    <Txt v="small" c={C.muted}>
+                      {p.short}
+                    </Txt>
+                    {p.best ? <Txt style={[type(9, 600, 0.2, true), { color: C.accentDeep }]}>Mais escolhido</Txt> : null}
+                  </Press>
+                </Reveal>
+              );
+            })}
+          </View>
+          <Txt v="small" c={C.muted} style={{ marginTop: 14 }}>
+            Preços por mês, IVA incluído. Planos pagos com 14 dias grátis.
+          </Txt>
+        </Section>
+      </Page>
+    </View>
+  );
+}
+
+/** ab · Personalizar a marca dentro do plano escolhido. */
+export function ObMarca() {
+  const o = useOnboarding();
+  const b = useBrandDraft();
+  const { next } = useStep(4);
+  const plan = planOf(o.plano);
+  const allowed = Math.max(1, Math.min(plan.colors, BRAND_SWATCHES.length));
+  const noLogo = o.plano === 'base';
+  const go = () => {
+    b.save();
+    next();
+  };
+  return (
+    <View style={{ flex: 1, backgroundColor: C.paper }}>
+      <ObHeader step={4} title="Marca" />
+      <Page footer={<Footer label={b.d.logo ? 'Continuar' : 'Continuar sem logotipo'} onPress={go} />}>
+        <Section first>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 14, backgroundColor: C.sand }}>
+            <Txt style={type(11, 600, 0.18, true)}>Plano {plan.n}</Txt>
+            <Txt v="small">{plan.p ? `${kn(plan.p)} Kz` : 'Grátis'}</Txt>
+          </View>
+        </Section>
+        <Section title="Logotipo do ginásio">
+          {b.d.logo ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderWidth: 1, borderColor: C.line, backgroundColor: '#fff' }}>
+              <View style={{ width: 64, height: 48, backgroundColor: b.c, alignItems: 'center', justifyContent: 'center' }}>
+                <BrandMark logo={b.d.logo} name={b.d.name} color={b.ink} h={40} w={56} />
+              </View>
+              <Txt v="small" style={{ flex: 1 }}>
+                Logotipo carregado
+              </Txt>
+              <Button label="Remover" kind="outline" size="sm" onPress={b.rmLogo} />
+            </View>
+          ) : (
+            <Press feedback="select" scaleTo={0.99} disabled={noLogo} onPress={b.upload} accessibilityLabel="Carregar logotipo" style={({ hovered }) => ({ height: 96, alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: hovered ? C.ink : C.faint, backgroundColor: '#fff', opacity: noLogo ? 0.5 : 1 })}>
+              <Txt style={type(14, 500)}>Carregar logotipo</Txt>
+              <Txt v="small" c={C.muted}>
+                {noLogo ? 'Disponível a partir do plano Impulso' : 'PNG ou SVG com fundo transparente'}
+              </Txt>
+            </Press>
+          )}
+        </Section>
+        <Section
+          title="Cor de destaque"
+          right={
+            <Txt v="small" c={C.muted}>
+              {BRAND_SWATCHES.find(([c]) => c === b.c)?.[1] ?? b.c}
+            </Txt>
+          }
+        >
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {BRAND_SWATCHES.map(([col, l], i) => {
+              const on = b.c === col;
+              const ok = i < allowed;
+              return (
+                <Press key={col} feedback="select" disabled={!ok} onPress={() => b.pick(col)} accessibilityLabel={ok ? l : `${l} · noutro plano`} accessibilityState={{ selected: on, disabled: !ok }} style={{ flex: 1, aspectRatio: 1, padding: on ? 2 : 0, borderWidth: on ? 2 : 0, borderColor: C.ink, opacity: ok ? 1 : 0.25 }}>
+                  <View style={{ flex: 1, backgroundColor: col }} />
+                </Press>
+              );
+            })}
+          </View>
+          <Txt v="small" c={C.muted} style={{ marginTop: 10, lineHeight: 18 }}>
+            Cores escolhidas pela MUNTU para combinar com a interface e manter o contraste legível.
+          </Txt>
+        </Section>
+        <Section>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderWidth: 1, borderColor: C.line, opacity: o.plano === 'tita' ? 1 : 0.6 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt v="bodyStrong">Marca branca</Txt>
+              <Txt v="small" c={C.muted}>
+                Sem o nome MUNTU, com o teu logotipo em todas as telas.
+              </Txt>
+              {o.plano !== 'tita' ? <Txt style={[type(9, 600, 0.18, true), { color: C.accentDeep, marginTop: 4 }]}>Disponível no plano Titã</Txt> : null}
+            </View>
+            <Toggle on={o.plano === 'tita'} />
+          </View>
+        </Section>
+        <Section title="O teu plano personaliza">
+          {PERSONALIZA.map(([l, min], i) => {
+            const has = planHas(o.plano, min);
+            return (
+              <Row key={l} first={i === 0} pad={11}>
+                <Txt v="small" style={{ flex: 1 }} c={has ? C.ink : C.faint}>
+                  {l}
+                </Txt>
+                <Txt style={[type(13, 600), { color: has ? C.ok : C.faint }]}>{has ? '✓' : '—'}</Txt>
+              </Row>
+            );
+          })}
+        </Section>
+      </Page>
+    </View>
+  );
+}
+
 /** a3 · Importar dados (onboarding). */
 export function ObImportar() {
   const o = useOnboarding();
-  const { next } = useStep(3);
+  const { next } = useStep(5);
   const has = Object.keys(o.imported).length > 0;
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <ObHeader step={3} title="Importar dados" />
+      <ObHeader step={5} title="Importar dados" />
       <Page footer={<Footer label={has ? 'Rever e confirmar' : 'Continuar sem importar'} onPress={next} />}>
         <Section first>
           <Txt v="small" c={C.grey} style={{ marginBottom: 14 }}>
@@ -274,7 +417,7 @@ export function Importar() {
 export function ObConfirmar() {
   const o = useOnboarding();
   const { memN, stfN } = onboardingCounts(o);
-  const { err, setErr, fail, next } = useStep(4);
+  const { err, setErr, fail, next } = useStep(6);
   const fils = o.fils.filter(Boolean);
   const rows = [
     ['Ginásio', `${o.gym || '—'} · NIF ${o.nif || '—'}`, o.city, C.ink],
@@ -292,7 +435,7 @@ export function ObConfirmar() {
     : [];
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <ObHeader step={4} title="Confirmar" />
+      <ObHeader step={6} title="Confirmar" />
       <Page footer={<Footer label="Confirmar dados" onPress={() => (o.ok ? next() : fail('Confirma os dados para continuar.'))} />}>
         <Section first>
           {rows.map(([l, d, v, c], i) => (
@@ -363,7 +506,7 @@ export function ObAvisar() {
   };
   return (
     <View style={{ flex: 1, backgroundColor: C.paper }}>
-      <ObHeader step={5} title="Avisar todos" />
+      <ObHeader step={7} title="Avisar todos" />
       <Page
         footer={
           o.smSt === 'form' ? (

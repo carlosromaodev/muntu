@@ -1,0 +1,98 @@
+{
+  "expo": {
+    "name": "MUNTU RUN",
+    "slug": "muntu-treinos",
+    "scheme": "muntu-treinos",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "ao.muntu.treinos",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "O MUNTU RUN usa a localização para gravar corridas com o GPS, fechar território e mostrar o mapa à tua volta.",
+        "NSCameraUsageDescription": "O MUNTU RUN usa a câmara para a tua foto de perfil e para ler o QR dos convites.",
+        "NSPhotoLibraryUsageDescription": "O MUNTU RUN usa as tuas fotos só quando escolhes uma foto de perfil.",
+        "NSContactsUsageDescription": "O MUNTU RUN usa os números dos teus contactos só para mostrar que amigos já estão no MUNTU. Os nomes não saem do telemóvel.",
+        "NSMotionUsageDescription": "O MUNTU RUN usa o sensor de movimento para contar passos durante a corrida."
+      }
+    },
+    "android": {
+      "package": "ao.muntu.treinos",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1D1C1A"
+      },
+      "permissions": [
+        "VIBRATE",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "CAMERA",
+        "READ_CONTACTS",
+        "ACTIVITY_RECOGNITION"
+      ]
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "MUNTU RUN",
+      "shortName": "RUN",
+      "themeColor": "#1D1C1A",
+      "backgroundColor": "#FFFFFF",
+      "display": "standalone"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 100,
+          "backgroundColor": "#FFFFFF"
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O MUNTU RUN usa a localização para gravar corridas com o GPS, fechar território e mostrar o mapa à tua volta."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#C8640C"
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "O MUNTU RUN usa a câmara para a tua foto de perfil e para ler o QR dos convites.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O MUNTU RUN usa as tuas fotos só quando escolhes uma foto de perfil.",
+          "cameraPermission": "O MUNTU RUN usa a câmara para a tua foto de perfil e para ler o QR dos convites."
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "O MUNTU RUN usa os números dos teus contactos só para mostrar que amigos já estão no MUNTU. Os nomes não saem do telemóvel."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "O MUNTU RUN usa o sensor de movimento para contar passos durante a corrida."
+        }
+      ]
+    ]
+  }
+}

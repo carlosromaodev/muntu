@@ -1,0 +1,35 @@
+{
+  "name": "@muntu/treinos-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "API do MUNTU RUN: actividades, territ\u00f3rio, competi\u00e7\u00f5es, comunidade e recompensas (NestJS + Fastify + Drizzle + PostgreSQL + H3).",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/src/main.js",
+    "dev": "tsc -p tsconfig.json && node dist/src/main.js",
+    "migrate": "tsc -p tsconfig.json && node dist/src/db/migrate-cli.js",
+    "test": "tsc -p tsconfig.json && node --test --test-concurrency=1 \"dist/test/**/*.test.js\"",
+    "seed": "tsc -p tsconfig.json && node dist/src/db/seed.js"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.3.0",
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-fastify": "^11.1.0",
+    "drizzle-orm": "^0.44.0",
+    "h3-js": "^4.4.0",
+    "postgres": "^3.4.5",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "~5.9.2"
+  }
+}

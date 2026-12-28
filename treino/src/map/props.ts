@@ -1,0 +1,30 @@
+import { useMemo, useRef } from 'react';
+import { LUANDA, type LL } from '../lib/geo';
+import type { RealMapProps } from '../realmap.types';
+import { mapPage, type LngLat, type MapState } from './page';
+
+const lngLat = (p: LL): LngLat => [p.longitude, p.latitude];
+
+/** Página (criada uma vez) e estado actual do mapa a partir das props do RealMap. */
+export function useMapModel({ dark = false, center, zoom = 15, follow, route, routes, start, me, territory, fit, interactive = true }: RealMapProps) {
+  const first = useRef<string | null>(null);
+  if (first.current === null) {
+    const c = follow ?? me ?? center ?? fit?.[0] ?? LUANDA;
+    first.current = mapPage({ center: lngLat(c), zoom, interactive, dark, fit: fit && fit.length > 1 ? fit.map(lngLat) : null });
+  }
+  const state: MapState = useMemo(
+    () => ({
+      dark,
+      territory: territory ?? null,
+      routes: (routes ?? []).map((r) => ({ coords: r.coords.map(lngLat), cor: r.color })),
+      route: (route ?? []).map(lngLat),
+      start: start ? lngLat(start) : null,
+      me: me ? lngLat(me) : null,
+    }),
+    [dark, territory, routes, route, start?.latitude, start?.longitude, me?.latitude, me?.longitude],
+  );
+  const followP = follow ? lngLat(follow) : null;
+  const fitPts = fit && fit.length > 1 ? fit.map(lngLat) : null;
+  const fitKey = fitPts ? `${fitPts.length}:${fitPts[0]![0]}:${fitPts[fitPts.length - 1]![1]}` : '';
+  return { html: first.current, state, followP, fitPts, fitKey };
+}

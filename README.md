@@ -47,6 +47,8 @@ Use qualquer senha com 6 ou mais caracteres. O prefixo do número escolhe o pape
 | 925 … | Finanças | Tesouraria |
 | 926 … | Personal trainer | Agenda do PT |
 | 927 … | Dono | Painel do dono |
+| 928 … | Director técnico | Equipa técnica |
+| 929 … | Não entra | Consola de operação MUNTU (`/operacao`) |
 
 ## Estrutura
 

@@ -1,11 +1,12 @@
-import React, { useCallback, useState } from 'react';
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, ScrollViewProps, StyleProp, View, ViewStyle } from 'react-native';
+import React from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, ScrollViewProps, StyleProp, View, ViewStyle } from 'react-native';
 import { usePathname, useRouter } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { MuntuLogo } from '../brand/Logo';
 import { Role, ROLE_INFO } from '../data/mobile';
-import { haptic } from '../lib/haptics';
+import { NoticeBell } from './NoticeBell';
+import { RefreshPage } from './RefreshPage';
 import { useMuntu } from '../store/useMuntu';
 import { C, GUTTER, type } from '../theme/tokens';
 import { Button, Dot, Icon, Press, timing, Txt } from '../ui';
@@ -20,23 +21,27 @@ export function TopBar({ role, right, bg = C.paper }: { role?: Role; right?: Rea
   return (
     <View style={{ backgroundColor: bg, paddingTop: insets.top + 12, paddingHorizontal: GUTTER, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
       <MuntuLogo size={20} />
-      {right ??
-        (role && role !== 'membro' ? (
-          <Press
-            onPress={() => (staff ? router.push(`/${role}/turno` as any) : router.push('/filiais' as any))}
-            accessibilityLabel={staff ? 'Abrir o meu turno' : 'Filiais'}
-            style={{ height: 26, paddingHorizontal: 8, backgroundColor: role === 'dono' ? 'transparent' : C.ink, flexDirection: 'row', alignItems: 'center', gap: 6 }}
-          >
-            {role === 'dono' ? (
-              <Txt style={type(10, 600, 0.2, true)}>Filiais · 3 →</Txt>
-            ) : (
-              <>
-                <Dot size={6} color={onShift ? C.ok : C.faint} />
-                <Txt style={[type(9, 600, 0.2, true), { color: C.paper }]}>{ROLE_INFO[role].label}</Txt>
-              </>
-            )}
-          </Press>
-        ) : null)}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', flexShrink: 1, flexWrap: 'wrap', columnGap: 4 }}>
+        <NoticeBell role={role} bg={bg} />
+        {right ??
+          (role && role !== 'membro' ? (
+            <Press
+              onPress={() => (staff ? router.push(`/${role}/turno` as any) : router.push('/filiais' as any))}
+              accessibilityLabel={staff ? 'Abrir o meu turno' : 'Filiais'}
+              hitSlop={{top:9, bottom:9, left:0, right:0}}
+              style={{ height: 26, paddingHorizontal: 8, backgroundColor: role === 'dono' ? 'transparent' : C.ink, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+            >
+              {role === 'dono' ? (
+                <Txt style={type(10, 600, 0.2, true)}>Filiais · 3 →</Txt>
+              ) : (
+                <>
+                  <Dot size={6} color={onShift ? C.ok : C.faint} />
+                  <Txt style={[type(9, 600, 0.2, true), { color: C.paper }]}>{ROLE_INFO[role].label}</Txt>
+                </>
+              )}
+            </Press>
+          ) : null)}
+      </View>
     </View>
   );
 }
@@ -110,24 +115,18 @@ export function useHome() {
 
 /** Corpo com scroll, puxar para actualizar e espaço para o rodapé. */
 export function Page({ children, contentStyle, refresh = true, footer, ...rest }: ScrollViewProps & { children: React.ReactNode; contentStyle?: StyleProp<ViewStyle>; refresh?: boolean; footer?: React.ReactNode }) {
-  const [refreshing, setRefreshing] = useState(false);
-  const onRefresh = useCallback(() => {
-    setRefreshing(true);
-    haptic('select');
-    setTimeout(() => setRefreshing(false), 700);
-  }, []);
+  const Body = refresh && Platform.OS !== 'web' && !rest.refreshControl ? RefreshPage : ScrollView;
   // No iOS o corpo encolhe com o teclado, para o botão do rodapé ficar sempre à vista.
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.paper }}>
-      <ScrollView
+      <Body
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
-        refreshControl={refresh && Platform.OS !== 'web' ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={C.accent} colors={[C.accent]} /> : undefined}
         contentContainerStyle={[{ paddingBottom: 28 }, contentStyle]}
         {...rest}
       >
         {children}
-      </ScrollView>
+      </Body>
       {footer}
     </KeyboardAvoidingView>
   );

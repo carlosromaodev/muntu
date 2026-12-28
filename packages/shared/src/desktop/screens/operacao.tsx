@@ -279,7 +279,7 @@ const OWNERS = ['Teresa Lunda', 'Celma Bento', 'Jorge Afonso', 'Nuno Sebastião'
 /** dq · Pendências (passam de turno em turno até alguém resolver). */
 export function DPendencias() {
   const role = useDRole();
-  const me = { rececao: 'Teresa Lunda', financas: 'Jorge Afonso', pt: 'Nuno Sebastião', dono: 'Paulo Neto' }[role];
+  const me = { rececao: 'Teresa Lunda', financas: 'Jorge Afonso', pt: 'Nuno Sebastião', dono: 'Paulo Neto', dt: 'Leonor Paím' }[role];
   const [extra, setExtra] = useState<typeof Q0>([]);
   const [st, setSt] = useState<Record<string, 'open' | 'res'>>({});
   const [own, setOwn] = useState<Record<string, string>>({});

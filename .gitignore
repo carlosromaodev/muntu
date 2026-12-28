@@ -21,3 +21,16 @@ android/
 *.mobileprovision
 scripts/expo-token.txt
 __pycache__/
+
+# Local previews, credentials, and backup artifacts
+.env.*
+!.env.example
+.claude-tmp*
+.run-snapshots/
+*.tgz
+*.tar.gz
+*.zip
+*.sqlite*
+*.db
+*.pem
+*.log

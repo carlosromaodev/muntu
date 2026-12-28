@@ -257,7 +257,7 @@ export function DRecuperacao() {
     }
   };
   const status = (id: string) => (done[id] ? { l: done[id]!, c: GOOD.has(done[id]!) ? C.ok : C.grey, bg: GOOD.has(done[id]!) ? C.okBg : C.sand } : why[id] ? { l: why[id]!, c: C.warn, bg: C.warnBg } : thr[id] ? { l: 'Em conversa', c: C.ink, bg: C.sand } : { l: 'Por contactar', c: C.bad, bg: C.badBg });
-  const kick = { rececao: 'Recepção · Talatona', pt: 'Os teus clientes', dono: 'Toda a rede', financas: 'Renovações da rede' }[role];
+  const kick = { rececao: 'Recepção · Talatona', pt: 'Os teus clientes', dono: 'Toda a rede', financas: 'Renovações da rede', dt: 'Clientes da equipa técnica' }[role];
   const tabs = ([['risk', 'Em risco', RISK.filter(mine).length], ['ren', 'Renovações', REN.length]] as const).filter((t) => role === 'dono' || role === 'rececao' || (role === 'pt' ? t[0] === 'risk' : t[0] === 'ren'));
   return (
     <DPage>

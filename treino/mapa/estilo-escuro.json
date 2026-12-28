@@ -1,0 +1,525 @@
+{
+  "version": 8,
+  "name": "MUNTU Treinos · escuro",
+  "metadata": {
+    "muntu:versao": 1,
+    "muntu:fonte": "OpenStreetMap (Protomaps basemap v4)"
+  },
+  "glyphs": "https://mapas.muntu.ao/fontes/{fontstack}/{range}.pbf",
+  "sources": {
+    "osm": {
+      "type": "vector",
+      "tiles": [
+        "https://mapas.muntu.ao/angola/{z}/{x}/{y}.mvt"
+      ],
+      "minzoom": 0,
+      "maxzoom": 15,
+      "attribution": "© OpenStreetMap"
+    },
+    "territorio": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      }
+    },
+    "percurso": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      }
+    },
+    "atletas": {
+      "type": "geojson",
+      "data": {
+        "type": "FeatureCollection",
+        "features": []
+      }
+    }
+  },
+  "layers": [
+    {
+      "id": "fundo",
+      "type": "background",
+      "paint": {
+        "background-color": "#2a2926"
+      }
+    },
+    {
+      "id": "parques",
+      "type": "fill",
+      "source": "osm",
+      "source-layer": "landuse",
+      "filter": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "park",
+            "forest",
+            "wood",
+            "grass",
+            "garden",
+            "pitch",
+            "golf_course",
+            "cemetery"
+          ]
+        ]
+      ],
+      "paint": {
+        "fill-color": "#2f3a30"
+      }
+    },
+    {
+      "id": "agua",
+      "type": "fill",
+      "source": "osm",
+      "source-layer": "water",
+      "paint": {
+        "fill-color": "#1d1c1a"
+      }
+    },
+    {
+      "id": "edificios",
+      "type": "fill",
+      "source": "osm",
+      "source-layer": "buildings",
+      "minzoom": 15,
+      "paint": {
+        "fill-color": "#34322f",
+        "fill-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          15,
+          0,
+          16,
+          1
+        ]
+      }
+    },
+    {
+      "id": "caminhos",
+      "type": "line",
+      "source": "osm",
+      "source-layer": "roads",
+      "minzoom": 14,
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "path"
+      ],
+      "paint": {
+        "line-color": "#3a3834",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          14,
+          0.5,
+          18,
+          2
+        ],
+        "line-dasharray": [
+          2,
+          1
+        ]
+      }
+    },
+    {
+      "id": "ruas-borda",
+      "type": "line",
+      "source": "osm",
+      "source-layer": "roads",
+      "minzoom": 13,
+      "filter": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "minor_road",
+            "major_road"
+          ]
+        ]
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "miter"
+      },
+      "paint": {
+        "line-color": "#3a3834",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          2,
+          18,
+          18
+        ]
+      }
+    },
+    {
+      "id": "ruas",
+      "type": "line",
+      "source": "osm",
+      "source-layer": "roads",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "minor_road"
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "miter"
+      },
+      "paint": {
+        "line-color": "#45423d",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          0.5,
+          18,
+          14
+        ]
+      }
+    },
+    {
+      "id": "ruas-principais",
+      "type": "line",
+      "source": "osm",
+      "source-layer": "roads",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "major_road"
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "miter"
+      },
+      "paint": {
+        "line-color": "#57534c",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          10,
+          1,
+          18,
+          18
+        ]
+      }
+    },
+    {
+      "id": "vias-rapidas",
+      "type": "line",
+      "source": "osm",
+      "source-layer": "roads",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "highway"
+      ],
+      "layout": {
+        "line-cap": "butt",
+        "line-join": "miter"
+      },
+      "paint": {
+        "line-color": "#57534c",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          1.5,
+          18,
+          24
+        ]
+      }
+    },
+    {
+      "id": "territorio-area",
+      "type": "fill",
+      "source": "territorio",
+      "paint": {
+        "fill-color": [
+          "get",
+          "cor"
+        ],
+        "fill-opacity": [
+          "case",
+          [
+            "boolean",
+            [
+              "get",
+              "eu"
+            ],
+            false
+          ],
+          0.34,
+          0.24
+        ]
+      }
+    },
+    {
+      "id": "territorio-borda",
+      "type": "line",
+      "source": "territorio",
+      "layout": {
+        "line-join": "miter"
+      },
+      "paint": {
+        "line-color": [
+          "get",
+          "cor"
+        ],
+        "line-width": [
+          "case",
+          [
+            "boolean",
+            [
+              "get",
+              "eu"
+            ],
+            false
+          ],
+          3,
+          2
+        ]
+      }
+    },
+    {
+      "id": "percurso",
+      "type": "line",
+      "source": "percurso",
+      "layout": {
+        "line-cap": "square",
+        "line-join": "miter"
+      },
+      "paint": {
+        "line-color": "#c8640c",
+        "line-width": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          12,
+          3,
+          18,
+          6
+        ]
+      }
+    },
+    {
+      "id": "nomes-ruas",
+      "type": "symbol",
+      "source": "osm",
+      "source-layer": "roads",
+      "minzoom": 15,
+      "filter": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "major_road",
+            "minor_road"
+          ]
+        ]
+      ],
+      "layout": {
+        "symbol-placement": "line",
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Outfit Medium"
+        ],
+        "text-size": 10,
+        "text-letter-spacing": 0.12,
+        "text-transform": "uppercase"
+      },
+      "paint": {
+        "text-color": "#b5b0a5",
+        "text-halo-color": "#2a2926",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "nomes-bairros",
+      "type": "symbol",
+      "source": "osm",
+      "source-layer": "places",
+      "filter": [
+        "in",
+        [
+          "get",
+          "kind"
+        ],
+        [
+          "literal",
+          [
+            "neighbourhood",
+            "locality",
+            "suburb"
+          ]
+        ]
+      ],
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Outfit SemiBold"
+        ],
+        "text-size": [
+          "interpolate",
+          [
+            "exponential",
+            1.6
+          ],
+          [
+            "zoom"
+          ],
+          11,
+          10,
+          16,
+          13
+        ],
+        "text-letter-spacing": 0.22,
+        "text-transform": "uppercase",
+        "text-max-width": 8
+      },
+      "paint": {
+        "text-color": "#b5b0a5",
+        "text-halo-color": "#2a2926",
+        "text-halo-width": 1.5
+      }
+    },
+    {
+      "id": "nomes-cidades",
+      "type": "symbol",
+      "source": "osm",
+      "source-layer": "places",
+      "filter": [
+        "==",
+        [
+          "get",
+          "kind"
+        ],
+        "locality"
+      ],
+      "maxzoom": 11,
+      "layout": {
+        "text-field": [
+          "get",
+          "name"
+        ],
+        "text-font": [
+          "Outfit SemiBold"
+        ],
+        "text-size": 13,
+        "text-letter-spacing": 0.22,
+        "text-transform": "uppercase"
+      },
+      "paint": {
+        "text-color": "#fbfaf7",
+        "text-halo-color": "#2a2926",
+        "text-halo-width": 2
+      }
+    },
+    {
+      "id": "atletas",
+      "type": "circle",
+      "source": "atletas",
+      "paint": {
+        "circle-radius": [
+          "case",
+          [
+            "boolean",
+            [
+              "get",
+              "eu"
+            ],
+            false
+          ],
+          8,
+          6
+        ],
+        "circle-color": [
+          "coalesce",
+          [
+            "get",
+            "cor"
+          ],
+          "#c8640c"
+        ],
+        "circle-stroke-color": "#fbfaf7",
+        "circle-stroke-width": 3,
+        "circle-pitch-alignment": "map"
+      }
+    }
+  ]
+}

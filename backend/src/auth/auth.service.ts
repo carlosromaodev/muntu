@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
 import { Clock } from '../common/clock.js';
-import { conflict, DomainError } from '../common/errors.js';
+import { conflict, DomainError, forbidden } from '../common/errors.js';
 import { uuidv7 } from '../common/ids.js';
 import { ENV, type Env } from '../config/env.js';
 import { AuditService } from '../core/audit.service.js';
@@ -100,6 +100,7 @@ export class AuthService {
 
   /** RF-EQP-01 · convida um funcionário. Se o número ainda não tem conta, cria-a com senha temporária enviada por SMS. */
   async inviteStaff(ctx: AuthCtx, input: { name: string; phone: string; role: StaffRole; branchIds: string[] | null }) {
+    if (input.role === 'dt' && !ctx.roles.includes('dono')) throw forbidden();
     if (input.role === 'dono') throw new DomainError('PERFIL_INVALIDO', 'Só pode haver um dono por organização.');
     const { userId, tempPassword } = await this.ensureUser(input.name, input.phone);
     return this.database.withOrg(ctx, async (tx) => {
@@ -159,7 +160,8 @@ export class AuthService {
     if (!orgIds.length) throw new DomainError('SEM_ORGANIZACAO', 'Esta conta não está ligada a nenhum ginásio.', 403);
     const orgId = wantedOrg && orgIds.includes(wantedOrg) ? wantedOrg : orgIds[0]!;
     const rolesOf = (o: string): Role[] => [...st.filter((s) => s.orgId === o).map((s) => s.role as Role), ...(mb.some((m) => m.orgId === o) ? (['membro'] as Role[]) : [])];
-    const mine = st.filter((s) => s.orgId === orgId);
+    // Um convite para DT não alarga nem restringe as filiais dos outros perfis.
+    const mine = st.filter((s) => s.orgId === orgId && s.role !== 'dt');
     const roles = rolesOf(orgId);
     const branchIds = mine.length === 0 || mine.some((s) => s.role === 'dono' || s.branchIds === null) ? null : [...new Set(mine.flatMap((s) => s.branchIds ?? []))];
     const memberId = mb.find((m) => m.orgId === orgId)?.id ?? null;

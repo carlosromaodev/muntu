@@ -1,6 +1,6 @@
 // Gerado por tools/gen-routes.mjs — não editar à mão.
-import { Avisos } from '@muntu/shared/mobile';
+import { AvisosRecebidos } from '@muntu/shared/mobile';
 
 export default function Screen() {
-  return <Avisos role="pt" />;
+  return <AvisosRecebidos role="pt" />;
 }

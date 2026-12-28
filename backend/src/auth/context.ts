@@ -20,6 +20,10 @@ declare module 'fastify' {
   }
 }
 
+/** DT só tem acesso aos módulos que declaram suporte a este perfil. */
+export const DT = 'muntu:dt';
+export const IncludeDT = () => SetMetadata(DT, true);
+
 export const PUBLIC = 'muntu:public';
 export const ROLES = 'muntu:roles';
 

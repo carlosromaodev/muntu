@@ -1,14 +1,17 @@
 import { create } from 'zustand';
+import type { GymPlan } from '../data/gestao';
 
-/** Criar conta do ginásio (5 passos), partilhado pelo telemóvel e pelo desktop. */
+/** Criar conta do ginásio (7 passos), partilhado pelo telemóvel e pelo desktop. */
 type Ob = {
   nome: string; tel: string; email: string; pw: string; gym: string; nif: string; city: string; fils: string[]; ok: boolean;
+  plano: GymPlan;
   imported: Record<string, boolean>; merge: Record<string, boolean>; imDone: boolean;
   aud: Record<string, boolean>; text: string | null; when: 'now' | 'tom'; smSt: 'form' | 'sending' | 'done'; smSent: number; retry: boolean;
   set: (p: Partial<Ob>) => void;
 };
 export const useOnboarding = create<Ob>((set) => ({
   nome: 'Paulo Neto', tel: '927 220 001', email: '', pw: '', gym: 'Mwangolé Fit', nif: '5417 2290 11', city: 'Luanda', fils: ['Talatona', 'Kilamba', 'Maianga'], ok: false,
+  plano: 'forca',
   imported: {}, merge: { mem: true, stf: true }, imDone: false,
   aud: { mem: true, stf: true }, text: null, when: 'now', smSt: 'form', smSent: 0, retry: false,
   set: (p) => set(p),

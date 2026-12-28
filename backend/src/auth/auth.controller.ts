@@ -5,7 +5,7 @@ import { parse, phone, uuid } from '../common/zod.js';
 import { DATABASE, type Database } from '../db/database.js';
 import { branches } from '../db/schema.js';
 import { AuthService } from './auth.service.js';
-import { Ctx, Public, Roles, type AuthCtx } from './context.js';
+import { Ctx, IncludeDT, Public, Roles, type AuthCtx } from './context.js';
 
 const password = z.string().min(6, 'A senha tem pelo menos 6 caracteres.').max(128);
 
@@ -15,7 +15,7 @@ const RegisterGym = z.object({
 });
 const Login = z.object({ telefone: phone, senha: z.string().min(1), organizacaoId: uuid.optional() });
 const Refresh = z.object({ refreshToken: z.string().min(20), organizacaoId: uuid.optional() });
-const Invite = z.object({ nome: z.string().trim().min(2), telefone: phone, perfil: z.enum(['gerente', 'rececao', 'financas', 'pt', 'vigilante']), filiais: z.array(uuid).nullable().default(null) });
+const Invite = z.object({ nome: z.string().trim().min(2), telefone: phone, perfil: z.enum(['gerente', 'rececao', 'financas', 'pt', 'vigilante', 'dt']), filiais: z.array(uuid).nullable().default(null) });
 const ChangePassword = z.object({ actual: z.string().min(1), nova: password });
 
 @Controller()
@@ -55,12 +55,14 @@ export class AuthController {
   }
 
   @HttpCode(204)
+  @IncludeDT()
   @Post('auth/senha')
   async changePassword(@Ctx() ctx: AuthCtx, @Body() body: unknown) {
     const b = parse(ChangePassword, body);
     await this.auth.changePassword(ctx.userId, b.actual, b.nova);
   }
 
+  @IncludeDT()
   @Get('auth/eu')
   me(@Ctx() ctx: AuthCtx) {
     return ctx;

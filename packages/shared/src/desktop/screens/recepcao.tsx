@@ -17,7 +17,7 @@ import { HOME, DRole } from '../nav';
 const kz = (v: number) => `${v < 0 ? '−' : ''}${kn(v)},00 Kz`;
 const ini = (n: string) => n.split(' ').map((w) => w[0]).slice(0, 2).join('');
 
-const LOGIN_ROLE: Record<string, DRole> = { '924': 'rececao', '925': 'financas', '926': 'pt', '927': 'dono' };
+const LOGIN_ROLE: Record<string, DRole> = { '924': 'rececao', '925': 'financas', '926': 'pt', '927': 'dono', '928': 'dt' };
 
 /** d0 · Entrar (equipa). */
 export function DLogin() {
@@ -35,6 +35,11 @@ export function DLogin() {
     if (t.length !== 9) return fail('O número tem 9 dígitos.');
     if (pw.length < 6) return fail('A senha tem pelo menos 6 caracteres.');
     if (t.startsWith('923')) return fail('Membros entram pela app no telemóvel.');
+    if (t.startsWith('929')) {
+      haptic('success');
+      setPw('');
+      return router.replace('/operacao' as any);
+    }
     const r = LOGIN_ROLE[t.slice(0, 3)] ?? 'rececao';
     haptic('success');
     signIn(r);
@@ -80,7 +85,7 @@ export function DLogin() {
             </Press>
           </View>
           <Muted size={12}>Na recepção, o turno da tarde abre primeiro a conferência do turno anterior.</Muted>
-          <Muted size={11}>Protótipo: 924 recepção · 925 finanças · 926 PT · 927 dono</Muted>
+          <Muted size={11}>Protótipo: 924 recepção · 925 finanças · 926 PT · 927 dono · 928 director técnico · 929 operação MUNTU</Muted>
         </Animated.View>
         <Press onPress={() => router.push('/criar-conta')} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingTop: 16, borderTopWidth: 1, borderTopColor: C.line }}>
           <Txt style={type(13, 400)}>Tens um ginásio?</Txt>

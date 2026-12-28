@@ -17,6 +17,8 @@ const MOBILE = {
   '+not-found': '@notfound',
   'criar-conta/index': 'ObConta',
   'criar-conta/ginasio': 'ObGinasio',
+  'criar-conta/plano': 'ObPlano',
+  'criar-conta/marca': 'ObMarca',
   'criar-conta/importar': 'ObImportar',
   'criar-conta/confirmar': 'ObConfirmar',
   'criar-conta/avisar': 'ObAvisar',
@@ -31,6 +33,7 @@ const MOBILE = {
   'membro/pt': 'ReservarPT',
   'membro/plano': 'Plano',
   'membro/conta': 'ContaMembro',
+  'membro/loja': 'Loja',
   'rececao/_layout': '@tabs:rececao',
   'rececao/entradas': 'Entradas',
   'rececao/membros': 'Membros',
@@ -38,23 +41,35 @@ const MOBILE = {
   'rececao/cobrar': 'Cobrar',
   'rececao/avisos': 'Avisos:rececao',
   'rececao/turno': 'Turno:rececao',
+  'rececao/loja': 'VendaBalcao',
+  'rececao/visitas': 'Visitas',
   'financas/_layout': '@tabs:financas',
   'financas/resumo': 'Resumo',
   'financas/cobrancas': 'Cobrancas',
+  'financas/vendas': 'Vendas',
   'financas/avisos': 'Avisos:financas',
   'financas/turno': 'Turno:financas',
   'pt/_layout': '@tabs:pt',
-  'pt/agenda': 'Agenda',
+  'pt/agenda': 'AgendaUnica',
+  'pt/clientes': 'PrecisaDeTi',
   'pt/pedidos': 'Pedidos',
   'pt/actividades': 'ActividadesEquipa:pt',
   'pt/avisos': 'Avisos:pt',
   'pt/turno': 'Turno:pt',
+  'pt/loja': 'Recomendar',
   'dono/_layout': '@tabs:dono',
   'dono/painel': 'Painel',
   'dono/equipa': 'EquipaDono',
   'dono/actividades': 'ActividadesEquipa:dono',
   'dono/aprovacoes': 'Aprovacoes',
   'dono/conta': 'ContaDono',
+  'dono/stock': 'Stock',
+  'dt/_layout': '@tabs:dt',
+  'dt/casos': 'Casos',
+  'dt/equipa': 'EquipaTecnica',
+  'dt/agenda': 'AgendaUnica:dt',
+  'dt/avisos': 'Avisos:dt',
+  'dono/promocoes': 'PromocoesDono',
   'ginasio-agora': 'GinasioAgora',
   recuperacao: 'Recuperacao',
   'passar-turno': 'PassarTurno',
@@ -71,6 +86,19 @@ const MOBILE = {
   importar: 'Importar',
   ocorrencia: 'Ocorrencia',
   marca: 'Marca',
+  produto: 'Produto',
+  carrinho: 'Carrinho',
+  promocoes: 'Promocoes',
+  'desafio-pago': 'DesafioPago',
+  'receber-encomenda': 'ReceberEncomenda',
+  'nova-promocao': 'NovaPromocao',
+  'vendas-ao-vivo': 'VendasAoVivo',
+  'actividade-paga': 'ActividadePaga',
+  experimentar: 'Experimentar',
+  'registar-sessao': 'RegistarSessao',
+  prescricao: 'Prescricao',
+  remuneracao: 'Remuneracao',
+  'transferir-cliente': 'TransferirCliente',
 };
 
 /** Desktop (web). As rotas dentro de (app) têm a barra lateral. */
@@ -102,6 +130,31 @@ const DESKTOP = {
   '(app)/avisos-sms': 'DAvisosSms',
   '(app)/marca': 'DMarca',
   '(app)/ginasio-agora': 'DGinasioAgora',
+  '(app)/produtos': 'DProdutos',
+  '(app)/vendas': 'DVendas',
+  '(app)/promocoes': 'DPromocoes',
+  '(app)/loja': 'DLoja',
+  '(app)/visitas': 'DVisitas',
+  '(app)/vendas-stock': 'DVendasStock',
+  '(app)/recomendar': 'DRecomendar',
+  '(app)/hoje': 'DHoje',
+  '(app)/clientes': 'DClientes',
+  '(app)/prescricoes': 'DPrescricoes',
+  '(app)/pedidos': 'DPedidos',
+  '(app)/remuneracao': 'DRemuneracao',
+  '(app)/registar-sessao': 'DRegistarSessao',
+  '(app)/equipa-tecnica': 'DEquipaTecnica',
+  '(app)/casos': 'DCasos',
+  '(app)/transferencias': 'DTransferencias',
+  'operacao/_layout': '@gshell',
+  'operacao/index': 'GVisao',
+  'operacao/ginasios': 'GGinasios',
+  'operacao/ginasio': 'GGinasio',
+  'operacao/cobranca': 'GCobranca',
+  'operacao/planos': 'GPlanos',
+  'operacao/api': 'GApi',
+  'operacao/sms': 'GSms',
+  'operacao/suporte': 'GSuporte',
 };
 
 const header = '// Gerado por tools/gen-routes.mjs — não editar à mão.\n';
@@ -112,6 +165,10 @@ function file(kind, spec) {
     return `${header}import { RootProviders } from '@muntu/shared';\nimport { MobileStack } from '@muntu/shared/mobile';\n\nexport default function Layout() {\n  return (\n    <RootProviders>\n      <MobileStack />\n    </RootProviders>\n  );\n}\n`;
   if (spec === '@dlayout')
     return `${header}import { Slot } from 'expo-router';\nimport { RootProviders } from '@muntu/shared';\n\nexport default function Layout() {\n  return (\n    <RootProviders>\n      <Slot />\n    </RootProviders>\n  );\n}\n`;
+  if (spec === '@gshell') return `${header}import { GestaoShell } from '@muntu/shared/desktop';
+
+export default GestaoShell;
+`;
   if (spec === '@shell') return `${header}import { DesktopShell } from '@muntu/shared/desktop';\n\nexport default DesktopShell;\n`;
   if (spec === '@notfound') return `${header}import { Redirect } from 'expo-router';\n\nexport default function NotFound() {\n  return <Redirect href="/" />;\n}\n`;
   if (spec.startsWith('@tabs:')) {
@@ -134,6 +191,23 @@ function write(appDir, kind, map) {
   console.log(`${appDir}: ${Object.keys(map).length} rotas`);
 }
 
-write('ios-android', 'mobile', MOBILE);
-write('web-mobile', 'mobile', MOBILE);
-write('web-desktop', 'desktop', DESKTOP);
+const NOTIFICACOES = {
+  notificacoes: 'Central',
+  notificacao: 'DetalheAviso',
+  'avisos-equipa': 'EnviarAviso',
+  'pt/avisos': 'AvisosRecebidos:pt',
+  'rececao/avisos': 'AvisosRecebidos:rececao',
+  'financas/avisos': 'AvisosRecebidos:financas',
+  'dt/avisos': 'AvisosRecebidos:dt',
+  'dt/turno': 'Turno:dt',
+};
+if (process.argv.includes('--notificacoes')) {
+  for (const [route, spec] of Object.entries(NOTIFICACOES)) {
+    const p = join(root, 'apps/ios-android/app', route + '.tsx');
+    writeFileSync(p, file('mobile', spec));
+  }
+} else {
+  write('ios-android', 'mobile', { ...MOBILE, ...NOTIFICACOES });
+  write('web-mobile', 'mobile', MOBILE);
+  write('web-desktop', 'desktop', DESKTOP);
+}

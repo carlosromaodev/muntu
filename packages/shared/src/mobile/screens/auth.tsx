@@ -128,12 +128,16 @@ export function Login() {
           </View>
           <Animated.View entering={M.fade(260, 400)}>
             <Txt v="tiny" c={C.faint} align="center">
-              Protótipo: 923 membro · 924 recepção · 925 finanças · 926 PT · 927 dono
+              Protótipo: 923 membro · 924 recepção · 925 finanças · 926 PT · 927 dono · 928 director técnico
             </Txt>
           </Animated.View>
         </Animated.View>
         <Press onPress={() => router.push('/criar-conta' as any)} style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: C.line, marginTop: 12 }}>
           <Txt style={type(13, 400)}>Tens um ginásio? Cria a conta</Txt>
+          <Txt style={[type(13, 400), { color: '#9a4c08' }]}>→</Txt>
+        </Press>
+        <Press onPress={() => router.push('/experimentar' as any)} style={{ height: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: C.line }}>
+          <Txt style={type(13, 400)}>Ainda não és membro? Experimenta o ginásio</Txt>
           <Txt style={[type(13, 400), { color: '#9a4c08' }]}>→</Txt>
         </Press>
       </ScrollView>

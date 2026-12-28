@@ -8,6 +8,7 @@ import { kn, phone } from '../../lib/format';
 import { useMuntu } from '../../store/useMuntu';
 import { inkFor } from '../../lib/color';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { NoticeBell } from '../NoticeBell';
 import { BrandMark } from './marca';
 import { C, GUTTER, type } from '../../theme/tokens';
 import { M, Avatar, Badge, Button, Chip, Dot, Field, Note, Press, Progress, QR, qrCells, Reveal, Row, Segmented, Toggle, Txt, useToast } from '../../ui';
@@ -42,7 +43,10 @@ export function Acesso() {
       <View style={{ backgroundColor: brand.c, paddingTop: insets.top + 12, paddingHorizontal: GUTTER, paddingBottom: 28, gap: 24 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, minHeight: 32 }}>
           <BrandMark logo={brand.logo} name={brand.name} color={ink} h={32} w={150} size={13} />
-          <Txt style={[type(9, 600, 0.22, true), { color: ink, opacity: 0.8 }]}>com MUNTU</Txt>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1 }}>
+            <Txt numberOfLines={1} adjustsFontSizeToFit style={[type(9, 600, 0.22, true), { color: ink, opacity: 0.8, flexShrink: 1 }]}>com MUNTU</Txt>
+            <NoticeBell role="membro" bg={brand.c} color={ink} />
+          </View>
         </View>
         <View style={{ gap: 6 }}>
           <Txt v="eyebrow" c={ink}>
@@ -558,6 +562,8 @@ export function ContaMembro() {
             </Row>
           ))}
           {[
+            ['O meu plano', 'Rede · Mensal →', () => router.push('/membro/plano'), false],
+            ['Promoções', '3 para ti →', () => router.push('/promocoes'), true],
             ['Indica e ganha', '1 mês grátis →', () => router.push('/indica'), true],
             ['Congelar plano', 'Até 30 dias por ano →', undefined, false],
             ['Histórico de entradas', '→', undefined, false],

@@ -1,0 +1,646 @@
+{
+  "grupo": [
+    "grupo",
+    "GrupoScreen"
+  ],
+  "grupo-chat": [
+    "grupo",
+    "GrupoChatScreen"
+  ],
+  "grupo-alerta": [
+    "grupo",
+    "GrupoAlertaScreen"
+  ],
+  "grupo-cobrar": [
+    "grupo2",
+    "CobrarScreen"
+  ],
+  "grupo-caixa": [
+    "grupo2",
+    "CaixaScreen"
+  ],
+  "grupo-membros": [
+    "grupo2",
+    "MembrosScreen"
+  ],
+  "grupo-convidar": [
+    "grupo",
+    "GrupoConvidarScreen"
+  ],
+  "grupo-criar": [
+    "grupo2",
+    "CriarGrupoScreen"
+  ],
+  "publicacoes": [
+    "perfil",
+    "PublicacoesScreen"
+  ],
+  "mensagens": [
+    "perfil",
+    "MensagensScreen"
+  ],
+  "comentarios": [
+    "perfil",
+    "ComentariosScreen"
+  ],
+  "sincronizar": [
+    "perfil",
+    "SincronizarScreen"
+  ],
+  "pagamentos": [
+    "perfil",
+    "PagamentosScreen"
+  ],
+  "patrocina-me": [
+    "perfil",
+    "PatrocinaMeScreen"
+  ],
+  "propostas": [
+    "perfil",
+    "PropostasScreen"
+  ],
+  "propor": [
+    "perfil",
+    "ProporScreen"
+  ],
+  "acordo": [
+    "perfil",
+    "AcordoScreen"
+  ],
+  "sala-chat": [
+    "perfil",
+    "SalaChatScreen"
+  ],
+  "pagamento-recebido": [
+    "perfil",
+    "PagamentoRecebidoScreen"
+  ],
+  "nova-corrida": [
+    "corrida",
+    "NovaCorridaScreen"
+  ],
+  "perto": [
+    "corrida",
+    "PertoScreen"
+  ],
+  "percurso": [
+    "corrida",
+    "PercursoScreen"
+  ],
+  "partilhar-corrida": [
+    "corrida",
+    "PartilharCorridaScreen"
+  ],
+  "corrida-grupo": [
+    "corrida",
+    "CorridaGrupoScreen"
+  ],
+  "pagar": [
+    "corrida",
+    "PagarScreen"
+  ],
+  "sala-convidar": [
+    "corrida",
+    "SalaConvidarScreen"
+  ],
+  "corrida-grupo-ao-vivo": [
+    "corrida",
+    "CorridaGrupoAoVivoScreen"
+  ],
+  "corrida-grupo-chegada": [
+    "corrida",
+    "CorridaGrupoChegadaScreen"
+  ],
+  "partilhar-grupo": [
+    "corrida",
+    "PartilharGrupoScreen"
+  ],
+  "race/repeticao": [
+    "jogos",
+    "RaceRepeticaoScreen"
+  ],
+  "race/partilhar": [
+    "jogos",
+    "RacePartilharScreen"
+  ],
+  "race/inscricoes": [
+    "jogos",
+    "RaceInscricoesScreen"
+  ],
+  "sombra/desafiar": [
+    "jogos",
+    "SombraDesafiarScreen"
+  ],
+  "sombra/desafio": [
+    "jogos",
+    "SombraDesafioScreen"
+  ],
+  "sombra/index": [
+    "jogos",
+    "SombraListaScreen"
+  ],
+  "sombra/partilhar": [
+    "jogos",
+    "SombraPartilharScreen"
+  ],
+  "meu-lugar": [
+    "jogos",
+    "MeuLugarScreen"
+  ],
+  "pontos-historico": [
+    "jogos",
+    "PontosHistoricoScreen"
+  ],
+  "cupao": [
+    "jogos",
+    "CupaoScreen"
+  ],
+  "segmento": [
+    "jogos",
+    "SegmentoScreen"
+  ],
+  "saude": [
+    "jogos",
+    "SaudeScreen"
+  ],
+  "despique-vivo/index": [
+    "despique",
+    "DespiqueVivoScreen"
+  ],
+  "despique-vivo/ordem": [
+    "despique",
+    "DespiqueOrdemScreen"
+  ],
+  "despique-vivo/corredor": [
+    "despique",
+    "DespiqueCorredorScreen"
+  ],
+  "despique-vivo/proximo": [
+    "despique",
+    "DespiqueProximoScreen"
+  ],
+  "despique-vivo/passagem": [
+    "despique",
+    "DespiquePassagemScreen"
+  ],
+  "despique-vivo/espectador": [
+    "despique",
+    "DespiqueEspectadorScreen"
+  ],
+  "despique-vivo/estados": [
+    "despique",
+    "DespiqueEstadosScreen"
+  ],
+  "despique-vivo/partilhar": [
+    "despique",
+    "DespiquePartilharScreen"
+  ],
+  "foge/index": [
+    "foge",
+    "FogeScreen"
+  ],
+  "foge/zona": [
+    "foge",
+    "FogeZonaScreen"
+  ],
+  "foge/canal": [
+    "foge",
+    "FogeCanalScreen"
+  ],
+  "foge/ao-vivo": [
+    "foge",
+    "FogeAoVivoScreen"
+  ],
+  "foge/captura": [
+    "foge",
+    "FogeCapturaScreen"
+  ],
+  "foge/rankings": [
+    "foge",
+    "FogeRankingsScreen"
+  ],
+  "foge/partilhar": [
+    "foge",
+    "FogePartilharScreen"
+  ],
+  "territorio/meu": [
+    "territorio",
+    "MeuTerritorioScreen"
+  ],
+  "territorio/cor": [
+    "territorio",
+    "TerritorioCorScreen"
+  ],
+  "territorio/historico": [
+    "territorio",
+    "TerritorioHistoricoScreen"
+  ],
+  "territorio/disputa": [
+    "territorio",
+    "TerritorioDisputaScreen"
+  ],
+  "territorio/partilhar": [
+    "territorio",
+    "TerritorioPartilharScreen"
+  ],
+  "gvg/index": [
+    "gvg",
+    "GvgScreen"
+  ],
+  "gvg/contraproposta": [
+    "gvg",
+    "GvgContrapropostaScreen"
+  ],
+  "gvg/convidar": [
+    "gvg",
+    "GvgConvidarScreen"
+  ],
+  "gvg/equipa": [
+    "gvg",
+    "GvgEquipaScreen"
+  ],
+  "gvg/conversas": [
+    "gvg",
+    "GvgConversasScreen"
+  ],
+  "gvg/piloto": [
+    "gvg",
+    "GvgPilotoScreen"
+  ],
+  "gvg/copiloto": [
+    "gvg",
+    "GvgCopilotoScreen"
+  ],
+  "gvg/admin": [
+    "gvg",
+    "GvgAdminScreen"
+  ],
+  "gvg/monitor": [
+    "gvg",
+    "GvgMonitorScreen"
+  ],
+  "gvg/fiscal": [
+    "gvg",
+    "GvgFiscalScreen"
+  ],
+  "gvg/espectador": [
+    "gvg",
+    "GvgEspectadorScreen"
+  ],
+  "gvg/resultados": [
+    "gvg",
+    "GvgResultadosScreen"
+  ],
+  "gvg/liga": [
+    "gvg",
+    "GvgLigaScreen"
+  ],
+  "gvg/partilhar": [
+    "gvg",
+    "GvgPartilharScreen"
+  ],
+  "patrocinado": [
+    "marcas",
+    "MarcasScreen"
+  ],
+  "marca/index": [
+    "marcas",
+    "MarcaScreen"
+  ],
+  "marca/propor": [
+    "marcas",
+    "MarcaProporScreen"
+  ],
+  "marca/partilhar": [
+    "marcas",
+    "MarcaPartilharScreen"
+  ],
+  "parceiros": [
+    "marcas",
+    "ParceirosScreen"
+  ],
+  "parceiro": [
+    "marcas",
+    "ParceiroScreen"
+  ],
+  "eventos": [
+    "marcas",
+    "EventosScreen"
+  ],
+  "sala": [
+    "sala",
+    "SalaScreen"
+  ],
+  "(tabs)/perfil": [
+    "perfil2",
+    "PerfilScreen"
+  ],
+  "atleta": [
+    "perfil2",
+    "AtletaScreen"
+  ],
+  "seguidores": [
+    "perfil2",
+    "SeguidoresScreen"
+  ],
+  "grupos-de": [
+    "perfil2",
+    "GruposDeScreen"
+  ],
+  "publicar": [
+    "perfil2",
+    "PublicarScreen"
+  ],
+  "publicacao": [
+    "perfil2",
+    "PublicacaoScreen"
+  ],
+  "media-kit": [
+    "perfil2",
+    "MediaKitScreen"
+  ],
+  "proposta-patrocinio": [
+    "perfil2",
+    "PropostaPatrocinioScreen"
+  ],
+  "denunciar": [
+    "perfil2",
+    "DenunciarScreen"
+  ],
+  "notificacoes": [
+    "perfil2",
+    "NotificacoesScreen"
+  ],
+  "grupo-novo": [
+    "grupo2",
+    "CriarGrupoScreen"
+  ],
+  "grupo-cobranca": [
+    "grupo2",
+    "CobrancaScreen"
+  ],
+  "grupo-contribuir": [
+    "grupo2",
+    "ContribuirScreen"
+  ],
+  "grupo-quota": [
+    "grupo2",
+    "QuotaScreen"
+  ],
+  "grupo-pessoa": [
+    "grupo2",
+    "PessoaScreen"
+  ],
+  "grupo-funcoes": [
+    "grupo2",
+    "FuncoesScreen"
+  ],
+  "grupo-modulos": [
+    "grupo2",
+    "ModulosScreen"
+  ],
+  "grupo-regulamento": [
+    "grupo2",
+    "RegulamentoScreen"
+  ],
+  "grupo-denuncias": [
+    "grupo2",
+    "DenunciasScreen"
+  ],
+  "grupos-explorar": [
+    "grupo2",
+    "ExplorarScreen"
+  ],
+  "desafio/index": [
+    "desafiar",
+    "JogoScreen"
+  ],
+  "desafio/quem": [
+    "desafiar",
+    "QuemScreen"
+  ],
+  "desafio/foge-jogadores": [
+    "desafiar",
+    "FogeJogadoresScreen"
+  ],
+  "desafio/amigos": [
+    "desafiar",
+    "AmigosScreen"
+  ],
+  "desafio/onde": [
+    "desafiar",
+    "OndeScreen"
+  ],
+  "desafio/corrida": [
+    "desafiar",
+    "CorridaScreen"
+  ],
+  "desafio/corrida-regras": [
+    "desafiar",
+    "CorridaRegrasScreen"
+  ],
+  "desafio/percurso-regras": [
+    "desafiar",
+    "PercursoRegrasScreen"
+  ],
+  "desafio/desenhar": [
+    "desafiar",
+    "DesenharScreen"
+  ],
+  "desafio/sombra": [
+    "desafiar",
+    "SombraMarcaScreen"
+  ],
+  "desafio/foge-zona": [
+    "desafiar",
+    "FogeZonaScreen"
+  ],
+  "desafio/foge-pistas": [
+    "desafiar",
+    "FogePistasScreen"
+  ],
+  "desafio/foge-poderes": [
+    "desafiar",
+    "FogePoderesScreen"
+  ],
+  "desafio/etapas": [
+    "desafiar",
+    "EtapasScreen"
+  ],
+  "desafio/revezamento-regras": [
+    "desafiar",
+    "RevezamentoRegrasScreen"
+  ],
+  "desafio/equipas": [
+    "desafiar",
+    "EquipasScreen"
+  ],
+  "desafio/entrada": [
+    "desafiar",
+    "EntradaScreen"
+  ],
+  "desafio/rever": [
+    "desafiar",
+    "ReverScreen"
+  ],
+  "desafio/convites": [
+    "desafiar",
+    "ConvitesScreen"
+  ],
+  "desafio/convite": [
+    "desafiar",
+    "ConviteScreen"
+  ],
+  "desafio/contraproposta": [
+    "desafiar",
+    "ContrapropostaScreen"
+  ],
+  "desafio/sala": [
+    "desafiar",
+    "SalaScreen"
+  ],
+  "desafio/ao-vivo": [
+    "desafiar",
+    "AoVivoScreen"
+  ],
+  "desafio/resultado": [
+    "desafiar",
+    "ResultadoScreen"
+  ],
+  "desafio/partilhar": [
+    "desafiar",
+    "PartilharDesafioScreen"
+  ],
+  "desafio/espectador": [
+    "desafiar",
+    "EspectadorScreen"
+  ],
+  "desafio/aberto": [
+    "desafiar",
+    "AbertoScreen"
+  ],
+  "desafios/abertos": [
+    "desafiar",
+    "AbertosScreen"
+  ],
+  "convite/[codigo]": [
+    "desafiar",
+    "ConviteLinkScreen"
+  ],
+  "organizar/index": [
+    "organizar",
+    "OrganizarScreen"
+  ],
+  "organizar/painel": [
+    "organizar",
+    "PainelScreen"
+  ],
+  "organizar/inscritos": [
+    "organizar",
+    "InscritosScreen"
+  ],
+  "organizar/dinheiro": [
+    "organizar",
+    "DinheiroScreen"
+  ],
+  "organizar/partida": [
+    "organizar",
+    "PartidaScreen"
+  ],
+  "organizar/ao-vivo": [
+    "organizar",
+    "OrgAoVivoScreen"
+  ],
+  "organizar/contestacao": [
+    "organizar",
+    "ContestacaoScreen"
+  ],
+  "organizar/resultados": [
+    "organizar",
+    "OrgResultadosScreen"
+  ],
+  "organizar/avisar": [
+    "organizar",
+    "AvisarScreen"
+  ],
+  "organizar/adiar": [
+    "organizar",
+    "AdiarScreen"
+  ],
+  "organizar/cancelar": [
+    "organizar",
+    "CancelarScreen"
+  ],
+  "carteira/index": [
+    "carteira",
+    "CarteiraScreen"
+  ],
+  "carteira/carregar": [
+    "carteira",
+    "CarregarScreen"
+  ],
+  "carteira/levantar": [
+    "carteira",
+    "LevantarScreen"
+  ],
+  "carteira/recibo": [
+    "carteira",
+    "ReciboScreen"
+  ],
+  "carteira/contestar": [
+    "carteira",
+    "ContestarScreen"
+  ],
+  "metodos/index": [
+    "carteira",
+    "MetodosScreen"
+  ],
+  "metodos/iban": [
+    "carteira",
+    "IbanScreen"
+  ],
+  "pagamento": [
+    "carteira",
+    "PagamentoScreen"
+  ],
+  "definicoes/index": [
+    "definicoes",
+    "DefinicoesScreen"
+  ],
+  "definicoes/bi": [
+    "definicoes",
+    "BiScreen"
+  ],
+  "definicoes/emergencia": [
+    "definicoes",
+    "EmergenciaScreen"
+  ],
+  "definicoes/idioma": [
+    "definicoes",
+    "IdiomaScreen"
+  ],
+  "definicoes/sair": [
+    "definicoes",
+    "SairScreen"
+  ],
+  "definicoes/apagar": [
+    "definicoes",
+    "ApagarScreen"
+  ],
+  "termos": [
+    "definicoes",
+    "TermosScreen"
+  ],
+  "gvg/pagar": [
+    "gvg",
+    "GvgPagarScreen"
+  ],
+  "desenhar-corrida": [
+    "organizar",
+    "DesenharCorridaScreen"
+  ],
+  "conta/social": [
+    "conta",
+    "SocialScreen"
+  ]
+}

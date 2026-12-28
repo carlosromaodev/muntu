@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Text, View } from 'react-native';
+import { Animated, Text, View } from 'react-native';
 import { F } from '../theme/tokens';
 import { MuntuMark, MarkVariant } from './Mark';
 
@@ -13,6 +13,8 @@ type Props = {
   descriptor?: string;
   descriptorColor?: string;
   descriptorInk?: string;
+  markStyle?: React.ComponentProps<typeof Animated.View>['style'];
+  descriptorStyle?: React.ComponentProps<typeof Animated.View>['style'];
 };
 
 /** Logotipo MUNTU — proporções exactas do ficheiro "Muntu Logo.dc.html". */
@@ -26,6 +28,8 @@ export const MuntuLogo = memo(function MuntuLogo({
   descriptor = 'Ginásio',
   descriptorColor = '#8a867d',
   descriptorInk = '#fbfaf7',
+  markStyle,
+  descriptorStyle,
 }: Props) {
   const vert = layout === 'vertical';
   const markSize = vert ? s * 1.5 : s;
@@ -35,15 +39,18 @@ export const MuntuLogo = memo(function MuntuLogo({
   const padY = Math.max(4, s * 0.09);
   const padL = Math.max(7, s * 0.15);
   const padR = Math.max(5, s * 0.12);
+  const mark = <MuntuMark variant={variant} color={color} size={markSize} />;
   return (
     <View
+      accessible
       accessibilityRole="image"
       accessibilityLabel={`MUNTU ${descriptor}`}
       style={{ flexDirection: vert ? 'column' : 'row', alignItems: 'center', gap }}
     >
-      <MuntuMark variant={variant} color={color} size={markSize} />
+      {markStyle ? <Animated.View style={markStyle}>{mark}</Animated.View> : mark}
       <View style={{ flexDirection: 'column', alignItems: vert ? 'center' : 'flex-start', gap: s * 0.16 }}>
         <Text
+          allowFontScaling={!vert}
           style={{
             fontFamily: F[500],
             fontSize: wordSize,
@@ -57,6 +64,7 @@ export const MuntuLogo = memo(function MuntuLogo({
         </Text>
         {tagline ? (
           <Text
+            allowFontScaling={!vert}
             numberOfLines={1}
             style={{
               fontFamily: F[500],
@@ -72,8 +80,8 @@ export const MuntuLogo = memo(function MuntuLogo({
         ) : null}
       </View>
       {descriptor ? (
-        <View
-          style={{
+        <Animated.View
+          style={[{
             alignSelf: vert ? 'center' : 'flex-start',
             marginTop: vert ? 0 : s * 0.12,
             paddingTop: padY,
@@ -82,9 +90,10 @@ export const MuntuLogo = memo(function MuntuLogo({
             paddingRight: padR,
             borderRadius: 2,
             backgroundColor: descriptorColor,
-          }}
+          }, descriptorStyle]}
         >
           <Text
+            allowFontScaling={!vert}
             numberOfLines={1}
             style={{
               fontFamily: F[600],
@@ -98,7 +107,7 @@ export const MuntuLogo = memo(function MuntuLogo({
           >
             {descriptor}
           </Text>
-        </View>
+        </Animated.View>
       ) : null}
     </View>
   );

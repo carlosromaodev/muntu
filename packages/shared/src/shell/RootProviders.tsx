@@ -8,6 +8,8 @@ import { useFonts, Outfit_300Light, Outfit_400Regular, Outfit_500Medium, Outfit_
 import { ToastProvider } from '../ui/Overlay';
 import { KeyboardDoneBar } from '../ui/Keyboard';
 import { C } from '../theme/tokens';
+import { Intro } from '../brand/Intro';
+import { MotionProvider } from './MotionPreference';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -30,6 +32,8 @@ if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getEle
 export function RootProviders({ children }: { children: React.ReactNode }) {
   const [loaded, error] = useFonts({ Outfit_300Light, Outfit_400Regular, Outfit_500Medium, Outfit_600SemiBold });
   const ready = loaded || !!error;
+  const [intro, setIntro] = React.useState(Platform.OS === 'ios' || Platform.OS === 'android');
+  const finishIntro = React.useCallback(() => setIntro(false), []);
   useEffect(() => {
     if (ready) SplashScreen.hideAsync().catch(() => {});
   }, [ready]);
@@ -37,10 +41,20 @@ export function RootProviders({ children }: { children: React.ReactNode }) {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: C.paper }}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <ToastProvider>
-          <View style={{ flex: 1, backgroundColor: C.paper }}>{ready ? children : null}</View>
-          <KeyboardDoneBar />
-        </ToastProvider>
+        <MotionProvider>
+          <ToastProvider>
+            <View
+              style={{ flex: 1, backgroundColor: intro ? '#fff' : C.paper }}
+              accessibilityElementsHidden={intro}
+              importantForAccessibility={intro ? 'no-hide-descendants' : 'auto'}
+              pointerEvents={intro ? 'none' : 'auto'}
+            >
+              {ready ? children : null}
+            </View>
+            {ready && intro ? <Intro onFinish={finishIntro} /> : null}
+            <KeyboardDoneBar />
+          </ToastProvider>
+        </MotionProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

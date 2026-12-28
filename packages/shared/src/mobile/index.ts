@@ -1,3 +1,4 @@
+export { Central, AvisosRecebidos, DetalheAviso, EnviarAviso } from './screens/central';
 export { MobileStack, RoleTabs } from './Navigation';
 export { Login } from './screens/auth';
 export { Entradas, Membros, Inscrever, Cobrar } from './screens/rececao';
@@ -6,6 +7,9 @@ export { Acesso, ActividadesMembro, ReservarPT, Plano, Pagamento, ContaMembro, I
 export { Resumo, Cobrancas, Agenda, Pedidos, ActividadesEquipa } from './screens/equipa';
 export { Painel, Aprovacoes, EquipaDono, ContaDono, Filiais, AvisosEquipa, ReceitasPerdidas, NovaFilial, Cofre, Regras, Indicacoes } from './screens/dono';
 export { ReceberTurno, ContarDinheiro, ConferirPagamentos, ReverPendencias, AssumirTurno } from './screens/turno';
-export { ObConta, ObGinasio, ObImportar, ObConfirmar, ObAvisar, Importar } from './screens/onboarding';
+export { ObConta, ObGinasio, ObPlano, ObMarca, ObImportar, ObConfirmar, ObAvisar, Importar } from './screens/onboarding';
+export { Loja, Produto, Carrinho, Promocoes, DesafioPago, VendaBalcao, ReceberEncomenda, Recomendar, Stock, PromocoesDono, NovaPromocao, Vendas, VendasAoVivo, ActividadePaga } from './screens/loja';
+export { AgendaUnica, PrecisaDeTi, RegistarSessao, Prescricao, Remuneracao, TransferirCliente, Casos, EquipaTecnica } from './screens/tecnico';
+export { Experimentar, Visitas } from './screens/visitas';
 export { Ocorrencia } from './screens/ocorrencia';
 export { Marca, BrandForm, BrandPreview, BrandMark, useBrandDraft } from './screens/marca';

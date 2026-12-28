@@ -1,48 +1,57 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { Ctx, Roles, type AuthCtx } from '../auth/context.js';
+import { Ctx, IncludeDT, Roles, type AuthCtx } from '../auth/context.js';
 import { parse, uuid } from '../common/zod.js';
-import { AUDIENCES, NoticesService } from './notices.service.js';
+import { NoticesService } from './notices.service.js';
 
-const Create = z.object({
-  texto: z.string().trim().min(3, 'Escreva o aviso.').max(600),
-  prioridade: z.enum(['urgente', 'normal']).default('normal'),
-  para: z.array(z.enum(AUDIENCES)).min(1, 'Escolha a quem enviar.'),
-  filialId: uuid.nullish(),
+const Profile = z.enum(['rececao', 'financas', 'pt', 'dt', 'membro', 'dono']);
+const Contexts = {
+  equipa: [], rececao: ['entradas'], financas: ['cobrancas'], pt: ['agenda'],
+  dt: ['casos'], membro: ['plano', 'actividades'], dono: ['aprovacoes'],
+} as const;
+const Create = z.strictObject({
+  destino: z.enum([...Profile.options, 'equipa']),
+  prioridade: z.enum(['normal', 'urgente']),
+  texto: z.string().trim().min(1).max(1000),
+  contexto: z.string().nullish(),
+}).refine((b) => b.contexto == null || (Contexts[b.destino] as readonly string[]).includes(b.contexto), {
+  path: ['contexto'], message: 'O destino não permite este contexto.',
 });
 
-/** Avisos à equipa (RF-AVI-01). */
-@Roles('gerente', 'rececao', 'financas', 'pt', 'vigilante')
+@IncludeDT()
 @Controller('avisos')
 export class NoticesController {
   constructor(private readonly notices: NoticesService) {}
 
-  @Get()
-  list(@Ctx() ctx: AuthCtx, @Query('porLer') unread?: string) {
-    return this.notices.list(ctx, { unread: unread === 'true' });
-  }
-
-  @Roles('gerente')
+  @Roles('dono')
   @Post()
-  create(@Ctx() ctx: AuthCtx, @Body() body: unknown) {
-    const b = parse(Create, body);
-    return this.notices.create(ctx, { body: b.texto, priority: b.prioridade, audience: b.para, branchId: b.filialId });
+  send(@Ctx() ctx: AuthCtx, @Body() body: unknown) {
+    return this.notices.send(ctx, parse(Create, body));
   }
 
-  @HttpCode(200)
-  @Post('lidos')
-  readAll(@Ctx() ctx: AuthCtx) {
-    return this.notices.markAllRead(ctx);
+  @Roles('dono')
+  @Get('enviados')
+  sent(@Ctx() ctx: AuthCtx) {
+    return this.notices.sent(ctx);
   }
 
-  @HttpCode(200)
-  @Post(':id/lido')
-  read(@Ctx() ctx: AuthCtx, @Param('id') id: string) {
-    return this.notices.markRead(ctx, parse(uuid, id));
+  @Get()
+  list(@Ctx() ctx: AuthCtx, @Query('perfil') profile: unknown) {
+    return this.notices.list(ctx, parse(Profile, profile));
   }
 
-  @Get(':id/leituras')
-  reads(@Ctx() ctx: AuthCtx, @Param('id') id: string) {
-    return this.notices.reads(ctx, parse(uuid, id));
+  @Get(':id')
+  detail(@Ctx() ctx: AuthCtx, @Query('perfil') profile: unknown, @Param('id') id: string) {
+    return this.notices.detail(ctx, parse(Profile, profile), parse(uuid, id));
+  }
+
+  @Patch('lidos')
+  markAll(@Ctx() ctx: AuthCtx, @Query('perfil') profile: unknown) {
+    return this.notices.markAll(ctx, parse(Profile, profile));
+  }
+
+  @Patch(':id/lido')
+  mark(@Ctx() ctx: AuthCtx, @Query('perfil') profile: unknown, @Param('id') id: string) {
+    return this.notices.detail(ctx, parse(Profile, profile), parse(uuid, id), true);
   }
 }
