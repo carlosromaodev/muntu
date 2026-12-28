@@ -11,6 +11,8 @@ test('corrida privada: consentimento bilateral, posições reais, expiração e 
  const friends=await t.call('GET',base+'/amigos',undefined,a.token);assert.deepEqual(friends.body.map((p:any)=>p.id),[b.id]);
  const created=await t.call('POST',base,{id,atletas:[b.id],partilhar:true},a.token);assert.equal(created.status,201,JSON.stringify(created.body));
  assert.equal(created.body.membros.find((p:any)=>p.id===b.id).estado,'convidado');
+ assert.equal(created.body.codigoEntrada,null);
+ assert.match((await t.call('POST',path+'/codigo',{},a.token)).body.codigoEntrada,/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
  // In-app invite is immediate even during quiet hours / quota limit.
  const notice=(await t.call('GET','/avisos',undefined,b.token)).body.find((n:any)=>n.link==='/inicio?grupo='+id);
  assert.ok(notice);assert.equal(notice.entrega,'so_app');assert.equal(notice.quem.atletaId,a.id);
@@ -39,3 +41,36 @@ test('corrida privada: consentimento bilateral, posições reais, expiração e 
  assert.equal((await t.call('GET',path,undefined,b.token)).status,404);
  assert.equal((await t.call('GET',base,undefined,b.token)).body.length,0);
 });
+
+test('convite por código: autenticação, entrada explícita, lotação, bloqueio e expiração',async()=>{
+ const owner=await athlete(t,'Mário Manuel'),guest=await athlete(t,'Lina da Silva'),other=await athlete(t,'Joana');
+ const base='/corridas-mapa',id=key(),path=base+'/'+id;
+ assert.equal((await t.call('POST',base,{id:key(),atletas:[],partilhar:false},owner.token)).status,409);
+ const create=await t.call('POST',base,{id,atletas:[],partilhar:true,viaCodigo:true},owner.token);
+ assert.equal(create.status,201,JSON.stringify(create.body));
+ const code=create.body.codigoEntrada;
+ assert.match(code,/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+ assert.equal((await t.call('GET',path,undefined,guest.token)).status,404);
+ assert.equal((await t.call('POST',base+'/juntar',{codigo:code,partilhar:true})).status,401);
+ assert.equal((await t.call('POST',base+'/juntar',{codigo:'2222222222',partilhar:false},guest.token)).status,404);
+ const joined=await t.call('POST',base+'/juntar',{codigo:code.toLowerCase(),partilhar:false},guest.token);
+ assert.equal(joined.status,200,JSON.stringify(joined.body));assert.equal(joined.body.codigoEntrada,null);assert.equal(joined.body.estado,'aceite');
+ assert.equal((await t.call('POST',path+'/codigo',{},guest.token)).status,403);
+ assert.equal((await t.call('GET',base,undefined,guest.token)).body[0].id,id);
+ const p={latitude:-8.91,longitude:13.18};
+ await t.call('POST',path+'/posicao',p,owner.token);
+ assert.ok((await t.call('GET',path,undefined,guest.token)).body.membros.every((m:any)=>m.posicao===null));
+ await t.call('POST',path+'/partilha',{partilhar:true},guest.token);
+ assert.equal((await t.call('POST',path+'/posicao',p,guest.token)).status,200);
+ assert.deepEqual((await t.call('GET',path,undefined,owner.token)).body.membros.find((m:any)=>m.id===guest.id).posicao,p);
+ await t.call('POST','/bloqueios/'+owner.id,{tipo:'bloqueio'},other.token);
+ assert.equal((await t.call('POST',base+'/juntar',{codigo:code,partilhar:false},other.token)).status,404);
+ for(let i=0;i<4;i++){const u=await athlete(t,'Corredor '+i);assert.equal((await t.call('POST',base+'/juntar',{codigo:code,partilhar:false},u.token)).status,200);}
+ const full=await athlete(t,'Grupo cheio');
+ assert.equal((await t.call('POST',base+'/juntar',{codigo:code,partilhar:false},full.token)).status,409);
+ const safe=await t.call('GET',path,undefined,full.token);assert.equal(safe.status,404);
+ t.clock.set(new Date(t.clock.now().getTime()+6*3600000+1000));
+ assert.equal((await t.call('POST',base+'/juntar',{codigo:code,partilhar:false},full.token)).status,404);
+});
+
+test('limite de tentativas do código de corrida',async()=>{const u=await athlete(t,'Teste limite');for(let i=0;i<10;i++)assert.equal((await t.call('POST','/corridas-mapa/juntar',{codigo:'2222222222',partilhar:false},u.token)).status,404);assert.equal((await t.call('POST','/corridas-mapa/juntar',{codigo:'2222222222',partilhar:false},u.token)).status,429);});

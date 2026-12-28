@@ -17,7 +17,7 @@ export function useMapModel({ dark = false, center, zoom = 15, follow, route, ro
       dark,
       bottomPadding,
       territory: territory ?? null,
-      peers:(peers??[]).map(p=>({id:p.id,nome:p.nome,p:lngLat(p.pos)})),
+      peers:(peers??[]).map(p=>({id:p.id,nome:p.nome,p:lngLat(p.pos),demo:p.demo})),
       routes: (routes ?? []).map((r) => ({ coords: r.coords.map(lngLat), cor: r.color })),
       route: (route ?? []).map(lngLat),
       start: start ? lngLat(start) : null,

@@ -20,7 +20,8 @@ import { useHomeRun, type HomeRun } from '../lib/home-run';
 import { RunPanel } from './home-run-panel';
 import { NoticeIsland, type Notice } from './home-notice-island';
 import { PreparePanel,type PrepareMode } from './home-prepare';
-import { useHomeGroup } from '../lib/home-group';
+import { useHomeGroup,type GroupPerson } from '../lib/home-group';
+import type {GroupVisual} from './group-visual';
 import { useHomeRunUI } from '../lib/home-run-ui';
 import { useSugestoes, sugestaoLinhas, toCoords } from '../sugestoes';
 
@@ -132,11 +133,21 @@ export function InicioScreen() {
   const { width, height } = useWindowDimensions();
   const [frameHeight, setFrameHeight] = useState(0);
   const userId = useSession(x => x.userId);
+  const hydrated=useSession(x=>x.hydrated);
+  const token=useSession(x=>x.accessToken);
+  const pendingCode=useHomeRunUI(x=>x.pendingCode);
   const home = useApi<Home>('/eu/inicio');
   const acts = useApi<HomeActivity[]>('/actividades');
   const notices = useApi<Notice[]>('/avisos');
   const [prepare,setPrepare]=useState(false);
   const [mode,setMode]=useState<PrepareMode>('solo');
+  const [draftPeople,setDraftPeople]=useState<GroupPerson[]>([]);
+  const [demo,setDemo]=useState<GroupVisual|null>(null);
+  const [inviteCode,setInviteCode]=useState<string|null>(null);
+  const demoTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const endDemo=()=>{if(demoTimer.current)clearTimeout(demoTimer.current);demoTimer.current=null;setDemo(null);};
+  const simulate=(people:GroupPerson[])=>{if(!__DEV__&&process.env.EXPO_PUBLIC_MUNTU_DESIGN_PREVIEW!=='1')return;endDemo();const example=people.length?people:[{id:'demo-am',nome:'André Manuel',cor:'#2f6f8f',foto:null}];setDemo({stage:'convidar',people:example,demo:true,label:'A contactar…'});demoTimer.current=setTimeout(()=>setDemo({stage:'aceite',people:example,demo:true,label:'Convite aceite'}),1250);};
+  useEffect(()=>()=>{if(demoTimer.current)clearTimeout(demoTimer.current);},[]);
   const [groupRoutes,setGroupRoutes]=useState(false);
   const [target,setTarget]=useState(5);
   const [pick,setPick]=useState(-1);
@@ -157,21 +168,47 @@ export function InicioScreen() {
   const [pending, setPending] = useState<number | null>(null);
   const request=useHomeRunUI(x=>x.request);
   const seenRequest=useRef(0);
-  const params=useLocalSearchParams<{grupo?:string}>();
+  const params=useLocalSearchParams<{grupo?:string;codigo?:string}>();
+  const seenCode=useRef<string|null>(null);
   const seenInvite=useRef<string|null>(null);
-  const startPrepare=(territorial=false)=>{setMode('solo');setGroupRoutes(false);setDefend(territorial);setPick(-1);setAnchor(loc.here);setPrepare(true);};
-  const openGroup=(id:string)=>{if(runningSurface)return;setMode('group');setGroupRoutes(false);setDefend(false);setPick(-1);setAnchor(loc.here);setPrepare(true);group.open(id);};
+  const startPrepare=(territorial=false)=>{endDemo();setInviteCode(null);setDraftPeople([]);setMode('solo');setGroupRoutes(false);setDefend(territorial);setPick(-1);setAnchor(loc.here);setPrepare(true);};
+  const openGroup=(id:string)=>{if(runningSurface)return;endDemo();setInviteCode(null);setMode('group');setGroupRoutes(false);setDefend(false);setPick(-1);setAnchor(loc.here);setPrepare(true);group.open(id);};
   useFocusEffect(useCallback(()=>{if(request>seenRequest.current){seenRequest.current=request;if(!runningSurface&&!prepare)startPrepare();}},[request,runningSurface,prepare]));
   useEffect(()=>{const id=params.grupo;if(typeof id==='string'&&id!==seenInvite.current&&!runningSurface){seenInvite.current=id;openGroup(id);}},[params.grupo,runningSurface]);
+  useFocusEffect(useCallback(()=>{
+    const v=params.codigo??pendingCode;
+    if(typeof v!=='string'||!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/i.test(v)||runningSurface||!hydrated)return;
+    const code=v.toUpperCase();
+    if(!token||!userId){if(seenCode.current!==code){seenCode.current=code;useHomeRunUI.getState().setPendingCode(code);router.push('/conta/numero?entrar=1');}return;}
+    if(seenCode.current===code&&!pendingCode)return;
+    seenCode.current=code;useHomeRunUI.getState().setPendingCode(null);
+    endDemo();setInviteCode(code);setMode('group');setGroupRoutes(false);setDefend(false);setPrepare(true);setAnchor(loc.here);
+  },[params.codigo,pendingCode,runningSurface,hydrated,token,userId]));
   useEffect(()=>{useHomeRunUI.getState().setPreparing(prepare);return()=>useHomeRunUI.getState().setPreparing(false);},[prepare]);
   useEffect(()=>{if(prepare&&!anchor&&loc.here)setAnchor(loc.here);},[prepare,anchor,loc.here]);
   const sug=useSugestoes(prepare?anchor:null,target);
   const options=useMemo(()=>sug.data?.sugestoes?.filter(x=>x.pontos.length>1).slice(0,3)??[],[sug.data]);
   const preview=useMemo(()=>sugestaoLinhas(options,pick),[options,pick]);
   const showPreview=prepare&&(mode==="solo"||groupRoutes);
-  const peers=useMemo(()=>group.session?.membros.filter(p=>!p.eu&&p.ligado&&p.posicao).map(p=>({id:p.id,nome:p.nome,pos:p.posicao!}))??[],[group.session]);
-  const prepareHeight=Math.min(mode==="solo"?365:390,Math.max(250,(frameHeight||height)-170));
-  const closePrep=async()=>{if(group.busy)return;if(group.id)group.leaveAfterRun();setPrepare(false);setGuide(null);setAnchor(null);};
+  const peers=useMemo(()=>{
+    const real=group.session?.membros.filter(p=>!p.eu&&p.ligado&&p.posicao).map(p=>({id:p.id,nome:p.nome,pos:p.posicao!,demo:false}))??[];
+    if(demo?.stage==='aceite'){const base=loc.here??loc.center;return demo.people.slice(0,3).map((p,i)=>({id:'demo-'+p.id,nome:p.nome,pos:{latitude:base.latitude-.00042*(i+1),longitude:base.longitude+.0004*(i+1)},demo:true}));}
+    return real;
+  },[group.session,demo,loc.here,loc.center]);
+  const visual:GroupVisual|null=useMemo(()=>{
+    if(demo)return demo;
+    const g=group.session;
+    if(g&&g.estado==='aceite'){
+      const others=g.membros.filter(p=>!p.eu),me=g.membros.find(p=>p.eu),live=others.filter(p=>p.ligado),accepted=others.filter(p=>p.estado==='aceite');
+      if(me?.ligado&&live.length)return{stage:'ligado',people:[me,...live],label:(live.length+1)+' ligados no mapa'};
+      if(accepted.length)return{stage:'aceite',people:accepted,label:accepted.length===1?'Convite aceite':'Convites aceites'};
+      return{stage:'convidar',people:others,label:others.length?'A aguardar resposta':'Convite privado pronto'};
+    }
+    if(prepare&&mode==='group')return{stage:group.busy?'convidar':'preparar',people:draftPeople,label:group.busy?'A contactar…':draftPeople.length?draftPeople.length+(draftPeople.length===1?' selecionado':' selecionados'):'Preparar grupo'};
+    return null;
+  },[demo,group.session,group.busy,prepare,mode,draftPeople]);
+  const prepareHeight=Math.min(mode==="solo"?365:demo?318:group.session?470:500,Math.max(250,(frameHeight||height)-165));
+  const closePrep=async()=>{if(group.busy)return;if(group.id)group.leaveAfterRun();endDemo();setDraftPeople([]);setInviteCode(null);setPrepare(false);setGuide(null);setAnchor(null);};
   const beginPrepared=()=>{const route=options[pick];setGuide(route?toCoords(route):null);setPrepare(false);setAnchor(null);run.open(defend?'territorio':'livre');};
   useFocusEffect(useCallback(()=>{if(!prepare)return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{void closePrep();return true;});return()=>back.remove();},[prepare,group.id,group.busy]));
   // Atualiza a ameaça e os polígonos apenas quando a tela está visível.
@@ -222,7 +259,7 @@ export function InicioScreen() {
     <View style={s.frame} testID="home-map-frame" onLayout={e => setFrameHeight(e.nativeEvent.layout.height)}>
       <RealMap dark={runningSurface} bottomPadding={runningSurface ? Math.min(352, Math.max(296, Math.min(width,640) * .78 + 42)) * .85 : prepare ? prepareHeight+23 : 0} height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={runningSurface ? run.tr.pos ?? loc.here : loc.here} positionDot follow={runningSurface ? run.tr.pos ?? loc.camera : showPreview && options.length ? null : loc.camera} recenterKey={loc.recenterKey} territory={territory.data} start={runningSurface ? run.tr.startPoint : null} route={runningSurface ? run.tr.route : showPreview ? preview.route : prepare&&pick>=0&&options[pick]?toCoords(options[pick]!):undefined} routes={runningSurface&&guide?[{coords:guide,color:"#8a857a"}]:showPreview?preview.routes:undefined} fit={showPreview?(pick>=0&&options[pick]?toCoords(options[pick]!):preview.fit):undefined} peers={peers} territoryLabels interactive onRegion={loc.region} />
       <View pointerEvents="box-none" style={s.overlayTop}>
-        <NoticeIsland notices={notices.data} unreadCount={notices.data ? notices.data.filter(n=>!n.lido).length : home.data?.avisosPorLer ?? 0} loading={notices.loading} error={!!notices.error} width={Math.min(width,640)} frameHeight={frameHeight || height} running={runningSurface} onReload={notices.reload} onRead={onNoticeRead} group={group.session} onOpenGroup={openGroup} reservedHeight={prepare?prepareHeight:undefined} onShareGroup={v=>void group.share(v)} groupError={group.error} groupBusy={group.busy} />
+        <NoticeIsland notices={notices.data} unreadCount={notices.data ? notices.data.filter(n=>!n.lido).length : home.data?.avisosPorLer ?? 0} loading={notices.loading} error={!!notices.error} width={Math.min(width,640)} frameHeight={frameHeight || height} running={runningSurface} onReload={notices.reload} onRead={onNoticeRead} group={group.session} onOpenGroup={openGroup} reservedHeight={prepare?prepareHeight:undefined} onShareGroup={v=>void group.share(v)} groupError={group.error} groupBusy={group.busy} visual={visual} />
         <View pointerEvents="none" style={[s.locationChip,runningSurface&&{backgroundColor:C.ink,borderColor:C.dkLine}]}>
           {runningSurface ? <View style={s.gps}><View style={[s.gpsDot,{backgroundColor:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk}]} /><Text style={[T.tab,{color:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk,letterSpacing:.4}]}>{run.tr.acc === null ? 'GPS A PROCURAR' : 'GPS ±'+Math.round(run.tr.acc)+' M'}</Text></View> : <><Icon name="pin" size={13} color={C.ink}/><Text style={s.location} numberOfLines={1}>{locationText}</Text></>}
         </View>
@@ -239,7 +276,7 @@ export function InicioScreen() {
           </Pressable>
           <RoundControl icon="target" label="Localizar-me" onPress={loc.locate} />
         </Animated.View>
-        <CommandIsland command={command} width={Math.min(width,640)} run={run} prepare={prepare} prepareHeight={prepareHeight} open={()=>startPrepare(command.kind==="defend")}><PreparePanel mode={mode} setMode={m=>{setMode(m);setGroupRoutes(false);}} showRoutes={groupRoutes} setShowRoutes={setGroupRoutes} target={target} setTarget={n=>{setTarget(n);setPick(-1);}} options={options} pick={pick} setPick={setPick} loading={sug.loading} error={!!sug.error} group={group} groupId={group.id} onClose={()=>void closePrep()} onStart={beginPrepared} locate={loc.locate} hasLocation={!!anchor}/></CommandIsland>
+        <CommandIsland command={command} width={Math.min(width,640)} run={run} prepare={prepare} prepareHeight={prepareHeight} open={()=>startPrepare(command.kind==="defend")}><PreparePanel mode={mode} setMode={m=>{if(m==='solo'){endDemo();setDraftPeople([]);setInviteCode(null);}setMode(m);setGroupRoutes(false);}} showRoutes={groupRoutes} setShowRoutes={setGroupRoutes} target={target} setTarget={n=>{setTarget(n);setPick(-1);}} options={options} pick={pick} setPick={setPick} loading={sug.loading} error={!!sug.error} group={group} groupId={group.id} onClose={()=>void closePrep()} onStart={beginPrepared} locate={loc.locate} hasLocation={!!anchor} initialCode={inviteCode} onDraftPeople={setDraftPeople} onSimulate={simulate} demo={demo} onEndDemo={endDemo}/></CommandIsland>
       </View>
     </View>
   </Screen>;

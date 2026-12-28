@@ -8,7 +8,7 @@ import type { LL } from './geo';
 
 export type GroupPerson={id:string;nome:string;cor:string;foto:string|null};
 export type GroupMember=GroupPerson&{estado:'convidado'|'aceite';partilha?:boolean;ligado:boolean;eu:boolean;posicao:LL|null};
-export type MapGroup={id:string;estado:'convidado'|'aceite';dono:string;partilha:boolean;expira:string;membros:GroupMember[]};
+export type MapGroup={id:string;estado:'convidado'|'aceite';dono:string;partilha:boolean;expira:string;codigoEntrada?:string|null;membros:GroupMember[]};
 type Invite=GroupPerson&{estado:'convidado'|'aceite';dono:string};
 export function useHomeGroup(enabled:boolean){
  const userId=useSession(s=>s.userId);
@@ -26,10 +26,12 @@ export function useHomeGroup(enabled:boolean){
   catch(e){if(gen===generation.current)setError(e instanceof Error?e.message:'Não foi possível atualizar o grupo.');return false;}
   finally{lock.current=false;setBusy(false);}
  };
- const create=(ids:string[],sharing:boolean)=>{
+ const create=(ids:string[],sharing:boolean,viaCodigo=false)=>{
    createId.current??=uuidv7();
-   return action(()=>api<MapGroup>('/corridas-mapa',{method:'POST',body:{id:createId.current,atletas:ids,partilhar:sharing}}),r=>{if('membros' in r){generation.current++;key.current=r.id;setId(r.id);apply(r);invites.reload();}});
+   return action(()=>api<MapGroup>('/corridas-mapa',{method:'POST',body:{id:createId.current,atletas:ids,partilhar:sharing,viaCodigo}}),r=>{if('membros' in r){generation.current++;key.current=r.id;setId(r.id);apply(r);invites.reload();}});
  };
+ const enableCode=()=>id?action(()=>api<MapGroup>('/corridas-mapa/'+id+'/codigo',{method:'POST'}),r=>{if('membros' in r)apply(r);}):Promise.resolve(false);
+ const joinCode=(codigo:string,partilhar:boolean)=>action(()=>api<MapGroup>('/corridas-mapa/juntar',{method:'POST',body:{codigo,partilhar}}),r=>{if('membros' in r){generation.current++;key.current=r.id;setId(r.id);apply(r);invites.reload();}});
  const respond=(accept:boolean,sharing:boolean)=>id?action(()=>api<MapGroup|{ok:boolean}>('/corridas-mapa/'+id+'/resposta',{method:'POST',body:{aceitar:accept,partilhar:sharing}}),r=>{if('membros' in r)apply(r);else clear();invites.reload();}):Promise.resolve(false);
  const share=(sharing:boolean)=>id?action(()=>api<MapGroup>('/corridas-mapa/'+id+'/partilha',{method:'POST',body:{partilhar:sharing}}),r=>{if('membros' in r)apply(r);}):Promise.resolve(false);
  const leave=()=>id?action(()=>api<{ok:boolean}>('/corridas-mapa/'+id+'/sair',{method:'POST'}),()=>{clear();invites.reload();}):Promise.resolve(true);
@@ -70,6 +72,6 @@ export function useHomeGroup(enabled:boolean){
    void poll();const timer=setInterval(poll,5000);
    return()=>{alive=false;clearInterval(timer);app.remove();stale();};
  },[id,userId]));
- return {id,session,error,busy,friends,invites,open,create,respond,share,leave,leaveAfterRun};
+ return {id,session,error,busy,friends,invites,open,create,enableCode,joinCode,respond,share,leave,leaveAfterRun};
 }
 export type HomeGroup=ReturnType<typeof useHomeGroup>;
