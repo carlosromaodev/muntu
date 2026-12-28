@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { router, useFocusEffect } from 'expo-router';
 import { Icon, Mark, type IconName } from '../brand';
 import { C, T, type } from '../theme';
@@ -13,6 +13,29 @@ export type Notice = HomeNotice & {
   quem?: { atletaId: string; nome: string; cor?: string; foto?: string | null; segues?: boolean } | null;
 };
 const spring = { stiffness: 280, damping: 29, mass: .85, overshootClamping: true };
+/** Cores semânticas: o grafite só indica repouso. O fundo e o acento
+ * contam a natureza do aviso; o texto continua legível e nomeia a categoria. */
+type Tone = { label: string; bg: string; line: string; accent: string; muted: string };
+const tones = {
+  idle: { label:'AVISOS', bg:C.ink, line:C.dkLine, accent:C.accent, muted:C.dkMuted },
+  action: { label:'CONVITE', bg:'#743808', line:'#a45a25', accent:'#ffd2a7', muted:'#f5d9c5' },
+  alert: { label:'ALERTA', bg:'#752b23', line:'#a64e42', accent:'#ffd5cd', muted:'#f4c8c2' },
+  social: { label:'COMUNIDADE', bg:'#254c62', line:'#43768e', accent:'#d4f1ff', muted:'#c5e1ed' },
+  success: { label:'CONQUISTA', bg:'#24523b', line:'#3d7958', accent:'#d1f3de', muted:'#c1e4d0' },
+  finance: { label:'PAGAMENTO', bg:'#605018', line:'#94803b', accent:'#ffedac', muted:'#eee0ba' },
+  general: { label:'NOVO AVISO', bg:'#494135', line:'#776754', accent:'#ffdfa9', muted:'#e5dac7' },
+} satisfies Record<string,Tone>;
+function toneFor(n?: Notice, error = false): Tone {
+  if (!n) return error ? {...tones.finance,label:'LIGAÇÃO'} : tones.idle;
+  const k=n.tipo;
+  if (k==='territorio_perdido' || ['alerta','contestacao','seguranca','erro'].includes(k)) return {...tones.alert,label:k==='territorio_perdido'?'TERRITÓRIO':'ALERTA'};
+  if (['recorde','premio','territorio_conquistado','estafeta_cumprida','meta_cumprida','convite_aceite'].includes(k)) return tones.success;
+  if (['chase','desafio','convite','sala','corrida','estafeta'].includes(k)) return {...tones.action,label:k==='convite'?'CONVITE':'DESAFIO'};
+  if (['dinheiro','cobranca','pagamento'].includes(k) || n.categoria==='dinheiro') return tones.finance;
+  if (['grupo','pedido_grupo','seguidor','aplauso','comentario','incentivo','mensagem'].includes(k) || n.categoria==='grupo') return tones.social;
+  if (k.startsWith('territorio')) return {...tones.action,label:'TERRITÓRIO'};
+  return tones.general;
+}
 function glyph(n: Notice): IconName {
   if (['convite', 'chase', 'sala'].includes(n.tipo)) return 'flag';
   if (n.tipo.startsWith('territorio')) return 'territory';
@@ -56,6 +79,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const [busy,setBusy] = useState(false);
   const [failure,setFailure] = useState('');
   const [contentHeight,setContentHeight] = useState<number|null>(null);
+  const [measured,setMeasured] = useState<{key:string;width:number}|null>(null);
   const lock = useRef(false);
   const reduce = useReducedMotion();
   const userId = useSession(x => x.userId);
@@ -63,13 +87,26 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const latest = list.find(n=>!n.lido);
   const detail = list.find(n=>n.id===selected);
   const max = Math.min(408,width-32);
-  const compact = Math.min(max, latest ? 330 : unreadCount ? 242 : 204);
-  const baseHeight = latest ? 64 : 54;
+  const tone = toneFor(expanded ? detail : latest, error && !latest);
+  const previewTone = toneFor(latest, error && !latest);
+  const restingText = error ? 'Sem ligação' : loading && !notices ? 'A atualizar' : 'Avisos';
+  const countWidth = unreadCount > 99 ? 32 : unreadCount > 9 ? 25 : 20;
+  // Exact rendered text widths are measured off-screen with the same font.
+  // The estimate only seeds the first frame before layout measurement arrives.
+  const chrome = 2 + 16 + 36 + 30 + 14 + (unreadCount>0 ? countWidth+5 : 0);
+  const measureKey = latest ? [latest.id,latest.titulo,latest.texto,previewTone.label,max,unreadCount].join('|') : '';
+  const estimated = latest ? Math.max(previewTone.label.length*5.4, latest.titulo.length*6.5, (latest.texto?.length??0)*5.5) : 0;
+  const copyWidth = measured?.key===measureKey ? measured.width : estimated;
+  const compact = latest
+    ? Math.min(max,Math.max(154,Math.ceil(chrome+copyWidth)))
+    : Math.min(max,(restingText==='Avisos'?124:158)+(unreadCount>0?countWidth+5:0));
+  const baseHeight = latest ? (latest.texto ? 62 : 54) : 44;
   // Leave the complete lower recorder accessible, even on compact screens.
   const runHeight = Math.min(352,Math.max(296,width*.78+42));
   const maxHeight = Math.max(baseHeight, Math.min(322, frameHeight - (running ? runHeight + 48 : 190)));
   const targetHeight = expanded ? Math.min(maxHeight, Math.max(146, contentHeight === null ? (detail ? 264 : 304) : contentHeight + 79)) : baseHeight;
   const w = useSharedValue(compact), h = useSharedValue(baseHeight), p = useSharedValue(0), pulse = useSharedValue(1);
+  const bg = useSharedValue(tone.bg), outline = useSharedValue(tone.line);
   const last = useRef(latest?.id);
   useEffect(() => {
     w.value = reduce ? (expanded ? max:compact) : withSpring(expanded ? max:compact,spring);
@@ -77,11 +114,15 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
     p.value = reduce ? Number(expanded) : withSpring(Number(expanded),spring);
   },[expanded,max,compact,targetHeight,reduce,w,h,p]);
   useEffect(()=>{
+    bg.value=reduce?tone.bg:withTiming(tone.bg,{duration:280});
+    outline.value=reduce?tone.line:withTiming(tone.line,{duration:280});
+  },[tone.bg,tone.line,reduce,bg,outline]);
+  useEffect(()=>{
     if(latest?.id!==last.current){last.current=latest?.id;if(!reduce){pulse.value=.55;pulse.value=withSpring(1,spring);}}
   },[latest?.id,reduce,pulse]);
   useEffect(()=>{setExpanded(false);setSelected(null);setFailure('');},[running,userId]);
   useFocusEffect(React.useCallback(()=>()=>{setExpanded(false);setSelected(null);},[]));
-  const surface = useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:interpolate(p.value,[0,1],[baseHeight/2,26])}));
+  const surface = useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:interpolate(p.value,[0,1],[h.value/2,26]),backgroundColor:bg.value,borderColor:outline.value}));
   const mini = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.42,1],[1,0,0]),transform:[{translateY:-8*p.value}]}));
   const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1]),transform:[{translateY:9*(1-p.value)}]}));
   const appear = useAnimatedStyle(()=>({opacity:pulse.value}));
@@ -104,39 +145,47 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
     close();router.push(link as never);
   };
   return <Animated.View testID="home-notice-island" style={[s.surface,surface]}>
+    {latest ? <View key={measureKey} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.measure,{width:Math.max(30,max-chrome)}]}>
+      <View style={{alignSelf:'flex-start'}} onLayout={e=>{const size=Math.ceil(e.nativeEvent.layout.width);setMeasured(old=>old?.key===measureKey&&old.width===size?old:{key:measureKey,width:size});}}>
+        <Text style={s.label} numberOfLines={1}>{previewTone.label}</Text>
+        <Text style={s.title} numberOfLines={1}>{latest.titulo}</Text>
+        {!!latest.texto&&<Text style={s.sub} numberOfLines={1}>{latest.texto}</Text>}
+      </View>
+    </View>:null}
     <Animated.View pointerEvents={expanded?'none':'auto'} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
-      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={latest ? 'Notificações: '+latest.titulo : 'Notificações'} accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
-        <Avatar n={latest} size={latest?40:34}/>
+      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
+        <Avatar n={latest} size={latest?36:26}/>
         <Animated.View style={[s.flex,appear]}>
-          <Text style={s.label} numberOfLines={1}>{latest?'MUNTU · NOVO AVISO':'MUNTU RUN'}</Text>
-          <Text style={s.title} numberOfLines={1}>{latest?.titulo ?? (error ? 'Sem ligação' : loading && !notices ? 'A sincronizar…' : unreadCount ? 'Notificações' : 'Tudo em dia')}</Text>
-          {latest?.texto ? <Text style={s.sub} numberOfLines={1}>{latest.texto}</Text>:null}
+          {latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
+          <Text style={s.title} numberOfLines={1}>{latest.titulo}</Text>
+          {!!latest.texto&&<Text style={[s.sub,{color:previewTone.muted}]} numberOfLines={1}>{latest.texto}</Text>}</>:<Text style={s.title} numberOfLines={1}>{restingText}</Text>}
         </Animated.View>
-        {unreadCount>0 ? <View style={s.counter}><Text style={s.count}>{unreadCount>99?'99+':unreadCount}</Text></View> : <Icon name="bell" color={C.dkMuted} size={18}/>}
+        {unreadCount>0 ? <View style={[s.counter,{minWidth:countWidth,backgroundColor:previewTone.accent}]}><Text style={s.count}>{unreadCount>99?'99+':unreadCount}</Text></View>:null}
+        <View testID="notice-expand-chevron" style={[s.expandIcon,{backgroundColor:latest?'#ffffff25':C.dk3}]}><Icon name="down" color={C.paper} size={18}/></View>
       </Pressable>
     </Animated.View>
     <Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,full,{padding:12}]}>
       <View style={s.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="Todos os avisos" onPress={()=>{setSelected(null);setFailure('');}} style={s.headLeft}>
           {detail?<Icon name="list" color={C.paper} size={18}/>:<Mark size={21} color={C.accent}/>}
-          <View style={s.flex}><Text style={s.label}>{detail?'TODOS OS AVISOS':'CENTRAL DE AVISOS'}</Text><Text style={s.title}>{unreadCount?unreadCount+' por ler':'Notificações'}</Text></View>
+          <View style={s.flex}><Text style={[s.label,{color:tone.muted}]}>{detail?'TODOS OS AVISOS':'CENTRAL DE AVISOS'}</Text><Text style={s.title}>{unreadCount?unreadCount+' por ler':'Notificações'}</Text></View>
         </Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel="Recolher notificações" onPress={close} style={s.close}><Icon name="close" color={C.paper} size={18}/></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Recolher notificações" onPress={close} style={[s.close,{backgroundColor:detail?'#ffffff25':C.dk2}]}><Icon name="close" color={C.paper} size={18}/></Pressable>
       </View>
       <ScrollView style={{flex:1}} onContentSizeChange={(_,size)=>{if(expanded)setContentHeight(old=>old!==null&&Math.abs(old-size)<4?old:Math.ceil(size));}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         {error ? <Pressable accessibilityRole="button" onPress={onReload} style={s.error}><Text style={s.sub}>Não foi possível atualizar · tentar de novo</Text></Pressable>:null}
-        {detail ? <View key={detail.id} style={s.detail}>
-          <View style={s.row}><Avatar n={detail} size={44}/><View style={s.flex}><Text style={s.label}>{detail.quem?.nome ?? 'MUNTU RUN'} · {relativeTime(detail.quando)}</Text><Text style={s.detailTitle}>{detail.titulo}</Text></View></View>
+        {detail ? <View key={detail.id} style={[s.detail,{backgroundColor:'#00000026'}]}>
+          <View style={s.row}><Avatar n={detail} size={44}/><View style={s.flex}><Text style={[s.label,{color:tone.muted}]}>{detail.quem?.nome ?? 'MUNTU RUN'} · {relativeTime(detail.quando)}</Text><Text style={s.detailTitle}>{detail.titulo}</Text></View></View>
           {!!detail.texto && <Text style={s.body}>{detail.texto}</Text>}
           {running && destination(detail) ? <Text style={s.sub}>Termina a corrida para abrir este aviso.</Text>:null}
           <View style={s.actions}>
-            {!running && destination(detail) ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void go(detail)} style={[s.primary,busy&&s.dim]}><Text style={s.primaryText}>{actionLabel(detail)}</Text><Icon name="chevron" color={C.ink} size={15}/></Pressable>:null}
-            {!detail.lido ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark(detail.id)} style={[s.secondary,busy&&s.dim]}><Text style={s.secondaryText}>{busy?'A marcar…':'Marcar como lido'}</Text></Pressable>:<Text style={s.sub}>Lido</Text>}
+            {!running && destination(detail) ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void go(detail)} style={[s.primary,{backgroundColor:tone.accent},busy&&s.dim]}><Text style={s.primaryText}>{actionLabel(detail)}</Text><Icon name="chevron" color={C.ink} size={15}/></Pressable>:null}
+            {!detail.lido ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark(detail.id)} style={[s.secondary,{borderColor:tone.line},busy&&s.dim]}><Text style={s.secondaryText}>{busy?'A marcar…':'Marcar como lido'}</Text></Pressable>:<Text style={s.sub}>Lido</Text>}
           </View>
         </View>:<>
           {!list.length ? <View style={s.empty}><Icon name="bell" size={25} color={C.dkMuted}/><Text style={s.title}>{loading?'A sincronizar…':'Sem avisos novos'}</Text><Text style={s.sub}>Desafios, convites e novidades aparecem aqui.</Text></View>:list.map(n=><Pressable testID={'notice-row-'+n.id} key={n.id} accessibilityRole="button" accessibilityLabel={n.titulo} onPress={()=>{haptic('tap');setSelected(n.id);setFailure('');}} style={s.listRow}>
             <Avatar n={n}/><View style={s.flex}><Text style={s.title} numberOfLines={2}>{n.titulo}</Text><Text style={s.sub} numberOfLines={1}>{n.texto || relativeTime(n.quando)}</Text></View>
-            {!n.lido?<View style={s.dot}/>:null}<Icon name="chevron" size={14} color={C.dkMuted}/>
+            {!n.lido?<View style={[s.dot,{backgroundColor:toneFor(n).accent}]}/>:null}<Icon name="chevron" size={14} color={C.dkMuted}/>
           </Pressable>)}
           {list.some(n=>!n.lido)?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark()} style={s.secondary}><Text style={s.secondaryText}>Marcar todos como lidos</Text></Pressable>:null}
           {!running?<Pressable accessibilityRole="button" onPress={()=>{close();router.push('/notificacoes');}} style={s.history}><Text style={s.secondaryText}>Histórico completo</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>:null}
@@ -148,10 +197,12 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
 }
 const s=StyleSheet.create({
  surface:{backgroundColor:C.ink,alignSelf:'center',overflow:'hidden',borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.23,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:7},
- compact:{paddingHorizontal:10,flexDirection:'row',alignItems:'center',gap:9},
+ compact:{paddingHorizontal:8,flexDirection:'row',alignItems:'center',gap:5},
+ measure:{position:'absolute',top:0,left:0,opacity:0},
+ expandIcon:{width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center',flexShrink:0},
  avatar:{alignItems:'center',justifyContent:'center',overflow:'hidden',flexShrink:0},
  flex:{flex:1,minWidth:0},label:{...type(9,600,.1,true),color:C.dkMuted},title:{...type(13,500),color:C.paper},sub:{...type(11),color:C.dkMuted},
- counter:{minWidth:23,height:23,borderRadius:12,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:5},count:{...type(11,600),color:C.ink},
+ counter:{minWidth:20,height:22,borderRadius:12,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:4},count:{...type(11,600),color:C.ink},
  head:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingBottom:8},headLeft:{flex:1,flexDirection:'row',alignItems:'center',gap:9,minHeight:44},
  close:{width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2},
  row:{flexDirection:'row',alignItems:'center',gap:10},detail:{backgroundColor:C.dk2,borderRadius:17,padding:12,gap:9},detailTitle:{...type(16,500),color:C.paper},body:{...T.p,color:C.paper},actions:{flexDirection:'row',flexWrap:'wrap',gap:8},
