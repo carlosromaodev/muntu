@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, AppState, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
+import { AccessibilityInfo, Animated, AppState, Easing, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReducedMotion } from 'react-native-reanimated';
 import { router, useFocusEffect } from 'expo-router';
@@ -151,6 +151,9 @@ export function WelcomeScreen() {
   const [index, setIndex] = useState(0);
   const [reveal, setReveal] = useState<Reveal | null>(null);
   const root = useRef<React.ComponentRef<typeof View>>(null);
+  const primaryButton = useRef<React.ComponentRef<typeof Pressable>>(null);
+  const primarySize = useRef({ height: 50, loginHeight: 44 });
+  const originTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const frame = useRef({ width, height });
   const [mapHeight, setMapHeight] = useState(height);
@@ -164,6 +167,7 @@ export function WelcomeScreen() {
   useFocusEffect(React.useCallback(() => { opening.current = false; }, []));
   useEffect(() => () => {
     animation.current?.stop();
+    if (originTimer.current) clearTimeout(originTimer.current);
     locked.current = false;
   }, []);
   const openAccount = (existing: boolean) => {
@@ -173,7 +177,7 @@ export function WelcomeScreen() {
     if (useSession.getState().accessToken) router.replace('/inicio');
     else router.push(existing ? '/conta/numero?entrar=1' : '/conta/numero');
   };
-  const go = (i: number, event?: GestureResponderEvent) => {
+  const go = (i: number) => {
     if (i === current.current || i < 0 || i >= cards.length || locked.current || opening.current) return;
     haptic('tap');
     if (quiet) {
@@ -183,24 +187,29 @@ export function WelcomeScreen() {
     }
     locked.current = true;
     const { width: w, height: h } = frame.current;
-    const px = event?.nativeEvent.pageX;
-    const py = event?.nativeEvent.pageY;
-    // pageX inclui a margem da coluna na web. O centro horizontal e o
-    // centro da base são também o ponto de partida quando não há toque.
+    // A origem é o centro geométrico do botão, nunca a coordenada do dedo.
+    // O botão está alinhado ao centro da coluna e o rodapé encosta à base
+    // da área segura; o cálculo de layout é uma reserva para a medição nativa.
     let initiated = false;
     const begin = (x: number, y: number) => {
-      if (initiated) return;
+      if (initiated || !locked.current) return;
       initiated = true;
+      if (originTimer.current) { clearTimeout(originTimer.current); originTimer.current = null; }
       x = Math.max(0, Math.min(w, x)); y = Math.max(0, Math.min(h, y));
       const diameter = 2 * (Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + 4);
       scale.setValue(Math.min(.05, 40 / diameter)); veil.setValue(1);
       setReveal({ to: i, x, y, diameter });
     };
-    if (px != null && py != null && root.current?.measureInWindow) {
-      root.current.measureInWindow((x, y) => begin(px - x, py - y));
-      // Fallback if the native view has not been measured yet.
-      setTimeout(() => begin(w / 2, h - 88), 100);
-    } else begin(w / 2, h - 88);
+    const fallback = () => begin(w / 2, h - 3 - primarySize.current.loginHeight - primarySize.current.height / 2);
+    originTimer.current = setTimeout(fallback, 120);
+    if (root.current?.measureInWindow && primaryButton.current?.measureInWindow) {
+      root.current.measureInWindow((rootX, rootY) => {
+        primaryButton.current?.measureInWindow((buttonX, buttonY, buttonW, buttonH) => {
+          if (buttonW > 0 && buttonH > 0) begin(buttonX - rootX + buttonW / 2, buttonY - rootY + buttonH / 2);
+          else fallback();
+        });
+      });
+    } else fallback();
   };
   useEffect(() => {
     if (!reveal) return;
@@ -257,13 +266,13 @@ export function WelcomeScreen() {
       index === 2 && { backgroundColor: C.paper, borderTopWidth: 0 }]}>
       <View style={wz.navigation}>
         <Pressable accessibilityRole="button" accessibilityLabel="Voltar" disabled={index === 0 || !!reveal}
-          onPress={event => go(index - 1, event)} style={[wz.navButton, { opacity: index === 0 ? 0 : 1 }]}>
+          onPress={() => go(index - 1)} style={[wz.navButton, { opacity: index === 0 ? 0 : 1 }]}>
           <Text style={[wz.arrow, { color: palette.fg }]}>‹</Text>
         </Pressable>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           {cards.map(([label], i) => (
             <Pressable key={label} accessibilityRole="button" accessibilityLabel={label} disabled={!!reveal}
-              accessibilityState={{ selected: index === i }} onPress={event => go(i, event)} style={wz.stepHit}>
+              accessibilityState={{ selected: index === i }} onPress={() => go(i)} style={wz.stepHit}>
               <View style={{ height: 4, width: index === i ? 24 : 12, borderRadius: 4,
                 backgroundColor: palette.fg, opacity: index === i ? 1 : .28 }} />
             </Pressable>
@@ -274,15 +283,16 @@ export function WelcomeScreen() {
           <Text style={[T.small, { color: palette.sub }]}>Saltar</Text>
         </Pressable>
       </View>
-      <Pressable accessibilityRole="button" disabled={!!reveal}
+      <Pressable ref={primaryButton} testID="welcome-next" accessibilityRole="button" disabled={!!reveal}
+        onLayout={e => { primarySize.current.height = e.nativeEvent.layout.height; }}
         accessibilityLabel={index < cards.length - 1 ? 'Avançar. ' + cards[index + 1]![0] : 'Criar conta'}
-        onPress={event => index < cards.length - 1 ? go(index + 1, event) : openAccount(false)}
-        style={({ pressed }) => [wz.primary, { backgroundColor: palette.next, opacity: pressed ? .88 : 1 }]}>
-        <Mark size={22} color={palette.nextText} />
+        onPress={() => index < cards.length - 1 ? go(index + 1) : openAccount(false)}
+        style={({ pressed }) => [wz.primary, { width: index < cards.length - 1 ? 194 : 232, backgroundColor: palette.next, opacity: pressed ? .88 : 1 }]}>
+        <Mark size={21} color={palette.nextText} />
         <Text style={[wz.primaryText, { color: palette.nextText }]}>{index < cards.length - 1 ? 'Avançar' : 'Começar a correr'}</Text>
-        <Text style={[wz.arrow, { color: palette.nextText }]}>→</Text>
       </Pressable>
-      <Pressable accessibilityRole="button" disabled={!!reveal} onPress={() => openAccount(true)} style={wz.login}>
+      <Pressable accessibilityRole="button" disabled={!!reveal} onPress={() => openAccount(true)} style={wz.login}
+        onLayout={e => { primarySize.current.loginHeight = e.nativeEvent.layout.height; }}>
         <Text style={[T.bodyStrong, { color: palette.fg }]}>Já tenho conta</Text>
       </Pressable>
     </View>
@@ -292,7 +302,7 @@ export function WelcomeScreen() {
       <TerritoryCanvas height={mapHeight} />
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: inset, paddingTop: 10 }} pointerEvents="box-none">
-          <View style={wz.mapPill}><Logo size={15} /></View>
+          <View style={wz.mapBrand}><Logo size={15} /></View>
           <View style={wz.mapPill}><Text style={[T.mini,{color:C.ink}]}>03 / 04</Text></View>
         </View>
         <View style={{ alignSelf:'center', marginTop: 14, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 18, backgroundColor: C.paper }} pointerEvents="none">
@@ -300,17 +310,17 @@ export function WelcomeScreen() {
         </View>
         <View style={{ flex: 1 }} pointerEvents="none" />
         <View style={{ marginHorizontal: inset, marginBottom: 8, borderRadius: 18, backgroundColor:C.paper, paddingHorizontal: 15, paddingVertical: 11, gap: 7 }}>
-          <Text style={[T.mini,{color:C.earth}]}>Territórios · Demonstração</Text>
+          <Text style={[T.mini,{color:C.earth}]}>O teu mapa de conquistas</Text>
           <Text accessibilityRole="header" style={[wz.headline,{fontSize:compact ? 28 : 33,color:C.ink}]}>Fecha o círculo</Text>
-          <Text style={[wz.explain,{fontSize:13,lineHeight:18,color:C.grey}]}>Completa uma volta e conquista uma zona. Explora os territórios dos teus amigos.</Text>
-          <Text style={[T.bodyStrong,{color:C.earth}]}>0,13 km² conquistados · volta de 1,40 km</Text>
+          <Text style={[wz.explain,{fontSize:13,lineHeight:18,color:C.grey}]}>Fecha um percurso para marcar a tua zona com a tua cor. Explora os territórios de outros corredores e acompanha a tua evolução.</Text>
+          <Text style={[T.bodyStrong,{color:C.earth}]}>Área de uma volta: 0,13 km² · 1,40 km</Text>
           <View style={{flexDirection:'row',flexWrap:'wrap',gap:12}}>
             {exampleTerritories.features.map(f => <View key={f.properties.atletaId} style={{flexDirection:'row',alignItems:'center',gap:5}}>
               <View style={{width:8,height:8,borderRadius:4,backgroundColor:f.properties.cor}} />
               <Text style={[T.small,{color:C.grey}]}>{f.properties.eu ? 'Tu' : f.properties.nome.replace(/^Território d[oa] /, '')}</Text>
             </View>)}
           </View>
-          <Text style={{fontSize:9,color:C.muted}}>© OpenFreeMap · © OpenStreetMap</Text>
+          <Text style={{fontSize:9,color:C.muted}}>Dados ilustrativos · © OpenFreeMap · © OpenStreetMap</Text>
         </View>
         {footer}
       </View>
@@ -319,7 +329,7 @@ export function WelcomeScreen() {
   return (
     <SafeAreaView style={[wz.safe, { backgroundColor: palette.bg }]}>
       <StatusBar style={index === 1 || index === 3 ? 'light' : 'dark'} />
-      <View ref={root} collapsable={false} style={wz.root}
+      <View ref={root} testID="welcome-frame" collapsable={false} style={wz.root}
         onLayout={e => {
           const { width: w, height: h } = e.nativeEvent.layout;
           frame.current = { width: w, height: h }; setMapHeight(h);
@@ -338,7 +348,7 @@ export function WelcomeScreen() {
             {footer}
           </>}
         </Animated.View>
-        {reveal && <Animated.View accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
+        {reveal && <Animated.View testID="welcome-reveal" accessible={false} importantForAccessibility="no-hide-descendants" pointerEvents="none"
           style={{ position: 'absolute', left: reveal.x - reveal.diameter / 2, top: reveal.y - reveal.diameter / 2,
             width: reveal.diameter, height: reveal.diameter, borderRadius: reveal.diameter / 2,
             backgroundColor: themes[reveal.to]!.bg, opacity: veil, transform: [{ scale }] }} />}
@@ -356,9 +366,10 @@ const wz = StyleSheet.create({
   navigation: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   navButton: { minHeight: 44, minWidth: 48, justifyContent: 'center', alignItems: 'center' },
   stepHit: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
-  primary: { minHeight: 50, width: '76%', maxWidth: 244, alignSelf:'center', borderRadius: 26, paddingHorizontal: 17, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  primary: { minHeight: 50, maxWidth: '100%', alignSelf:'center', borderRadius: 26, paddingHorizontal: 14, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  mapBrand: { minHeight: 42, justifyContent: 'center', backgroundColor: 'transparent' },
   mapPill: { backgroundColor: C.paper, paddingHorizontal: 12, minHeight: 42, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  primaryText: { fontFamily: F[600], fontSize: 16, flex: 1 },
+  primaryText: { fontFamily: F[600], fontSize: 16, includeFontPadding: false, flexShrink: 1, textAlign: 'center' },
   arrow: { fontFamily: F[400], fontSize: 24, includeFontPadding: false },
   login: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
 });
