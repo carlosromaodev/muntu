@@ -1,7 +1,7 @@
 /* Dados do desenho "MUNTU Mobile" (fonte: design/MUNTU Mobile.dc.html). */
 import { Tone } from '../theme/tokens';
 
-export type Role = 'membro' | 'rececao' | 'financas' | 'pt' | 'dono';
+export type Role = 'membro' | 'rececao' | 'financas' | 'pt' | 'dono' | 'dt';
 
 /** Estados com rótulo e tom (cores do desenho). */
 export const ST = {
@@ -29,10 +29,11 @@ export const ROLE_INFO: Record<Role, { label: string; name: string; filial: stri
   pt: { label: 'Personal trainer', name: 'Nuno Sebastião', filial: 'Talatona', tel: '926 118 902', initials: 'NS' },
   dono: { label: 'Dono', name: 'Paulo Neto', filial: 'Rede', tel: '927 220 001', initials: 'PN' },
   membro: { label: 'Membro', name: 'Kátia Muondo', filial: 'Talatona', tel: '923 481 220', initials: 'KM' },
+  dt: { label: 'Director técnico', name: 'Leonor Paím', filial: 'Rede', tel: '928 330 210', initials: 'LP' },
 };
 
 /** Prefixo do telemóvel → papel (como no protótipo de entrada). */
-export const LOGIN_ROLE: Record<string, Role> = { '923': 'membro', '924': 'rececao', '925': 'financas', '926': 'pt', '927': 'dono' };
+export const LOGIN_ROLE: Record<string, Role> = { '923': 'membro', '924': 'rececao', '925': 'financas', '926': 'pt', '927': 'dono', '928': 'dt' };
 
 export const STAFF = [
   ['CB', 'Celma Bento', 'Recepção', 'Talatona', 1, '06:58', '38h', '98%', '412 entradas validadas', 0],
