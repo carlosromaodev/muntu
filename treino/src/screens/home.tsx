@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect, router } from 'expo-router';
+import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
+import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { useFocusEffect, useLocalSearchParams, router } from 'expo-router';
 import * as Location from 'expo-location';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate } from 'react-native-reanimated';
 import { Icon, Mark, type IconName } from '../brand';
@@ -19,6 +19,10 @@ import { homeCommand, type HomeActivity, type HomeCommand } from '../lib/home-co
 import { useHomeRun, type HomeRun } from '../lib/home-run';
 import { RunPanel } from './home-run-panel';
 import { NoticeIsland, type Notice } from './home-notice-island';
+import { PreparePanel,type PrepareMode } from './home-prepare';
+import { useHomeGroup } from '../lib/home-group';
+import { useHomeRunUI } from '../lib/home-run-ui';
+import { useSugestoes, sugestaoLinhas, toCoords } from '../sugestoes';
 
 type Home = { nome: string; semana: { feitos: number; objectivo: number }; territorio: { km2: number; celulas: number }; avisosPorLer: number };
 type Place = { cidade?: string; zona?: string };
@@ -96,90 +100,34 @@ function RoundControl({ icon, label, onPress, badge }: { icon: IconName; label: 
   </Pressable>;
 }
 
-function Shortcut({ icon, label, route }: { icon: IconName; label: string; route: string }) {
-  return <Pressable accessibilityRole="button" onPress={() => { haptic('tap'); openRoute(route); }} style={s.shortcut}>
-    <Icon name={icon} size={18} color={C.paper} /><Text style={s.shortcutText} numberOfLines={1}>{label}</Text>
-  </Pressable>;
-}
-
-/** Um único contêiner persistente: o ícone e a ação permanecem no mesmo lugar.
- * A largura, altura e raio seguem a mola e podem inverter sem saltar. */
-function CommandIsland({ command, expanded, setExpanded, width, brief, run }: { command: HomeCommand; expanded: boolean; setExpanded: (x: boolean) => void; width: number; brief: Home | null; run: HomeRun }) {
-  const reduce = useReducedMotion();
-  const max = Math.max(200, Math.min(width - 32, 440));
-  const compact = Math.min(max, command.kind === 'run' ? 288 : command.kind === 'first' ? 318 : 350);
-  const compactHeight = command.kind === 'defend' ? 82 : 76;
-  const active = run.mode !== null;
-  const runHeight = Math.min(352, Math.max(296, width * .78 + 42));
-  const modeProgress = useSharedValue(0);
-  const w = useSharedValue(compact);
-  const h = useSharedValue(compactHeight);
-  const copyAlpha = useSharedValue(1);
-  const lastKind = useRef(command.kind);
-  const progress = useSharedValue(0);
-  useEffect(() => {
-    w.value = reduce ? (active || expanded ? max : compact) : withSpring(active || expanded ? max : compact, spring);
-    h.value = reduce ? (active ? runHeight : compactHeight) : withSpring(active ? runHeight : compactHeight, spring);
-    modeProgress.value = reduce ? Number(active) : withSpring(Number(active), spring);
-    progress.value = reduce ? Number(expanded && !active) : withSpring(Number(expanded && !active), spring);
-    if (lastKind.current !== command.kind) {
-      lastKind.current = command.kind;
-      if (!reduce) { copyAlpha.value = .55; copyAlpha.value = withSpring(1, spring); }
-    }
-  }, [expanded, compact, compactHeight, command.kind, max, reduce, w, h, copyAlpha, progress, active, modeProgress, runHeight]);
-  const surface = useAnimatedStyle(() => ({
-    width: w.value,
-    height: h.value + 115 * progress.value,
-    borderRadius: (compactHeight / 2 - 12 * progress.value) * (1 - modeProgress.value) + 28 * modeProgress.value,
-  }));
-  const commandRow = useAnimatedStyle(() => ({ height: h.value * (1 - modeProgress.value) + compactHeight * modeProgress.value }));
-  const homeFace = useAnimatedStyle(() => ({ opacity: interpolate(modeProgress.value, [0, .45, 1], [1, 0, 0]), transform: [{ translateY: -8 * modeProgress.value }] }));
-  const runFace = useAnimatedStyle(() => ({ opacity: interpolate(modeProgress.value, [0, .35, 1], [0, 0, 1]), transform: [{ translateY: 10 * (1 - modeProgress.value) }] }));
-  const commandCopy = useAnimatedStyle(() => ({ opacity: copyAlpha.value }));
-  const content = useAnimatedStyle(() => ({
-    top: h.value + 1,
-    opacity: interpolate(progress.value, [0, .42, 1], [0, 0, 1]),
-    transform: [{ translateY: (1 - progress.value) * 9 }],
-  }));
-  const arrow = useAnimatedStyle(() => ({ transform: [{ rotate: `${-90 + 180 * progress.value}deg` }] }));
-  return <Animated.View testID="home-command-island" style={[s.island, surface]}>
-    <Animated.View style={[StyleSheet.absoluteFill, homeFace]} pointerEvents={active ? "none" : "auto"} accessibilityElementsHidden={active} importantForAccessibility={active ? "no-hide-descendants" : "auto"}>
-    <Animated.View style={[s.commandRow, commandRow]}>
-      <Pressable testID="home-primary-action" accessibilityRole="button" accessibilityLabel={command.label} onPress={() => { haptic('select'); setExpanded(false); run.open(command.kind === 'defend' ? 'territorio' : 'livre'); }} style={({ pressed }) => [s.mainAction, { opacity: pressed ? .77 : 1 }]}>
-        <View style={s.commandIcon}>{command.kind === 'defend' ? <Icon name="shield" size={25} color={C.ink} /> : <Mark size={29} color={C.ink} />}</View>
-        <Animated.View style={[s.commandCopy, commandCopy]}>
-          <Text style={s.commandTitle} numberOfLines={2}>{command.label}</Text>
-          <Text style={s.commandSub} numberOfLines={2}>{command.description}</Text>
-        </Animated.View>
-      </Pressable>
-      <Pressable testID="home-command-expand" accessibilityRole="button" accessibilityLabel={expanded ? 'Recolher resumo' : 'Expandir resumo'} accessibilityState={{ expanded }} onPress={() => { haptic('select'); setExpanded(!expanded); }} style={s.expand}>
-        <Animated.View style={arrow}><Icon name="chevron" color={C.paper} size={19} /></Animated.View>
-      </Pressable>
-    </Animated.View>
-    <Animated.View pointerEvents={expanded ? 'auto' : 'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded ? 'auto' : 'no-hide-descendants'} style={[s.details, { width: max - 28 }, content]}>
-      <View style={s.progressRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={s.detailLabel}>OBJETIVO SEMANAL</Text>
-          <Text style={s.detailValue}>{brief ? `${brief.semana.feitos} de ${brief.semana.objectivo} dias` : 'Por sincronizar'}</Text>
-        </View>
-        <View style={{ flex: 1, borderLeftWidth: 1, borderColor: C.dkLine, paddingLeft: 14 }}>
-          <Text style={s.detailLabel}>O TEU TERRITÓRIO</Text>
-          <Text style={s.detailValue}>{brief ? `${dec(brief.territorio.km2, 2)} km²` : '—'}</Text>
-        </View>
-      </View>
-      <View style={s.shortcuts}>
-        <Shortcut icon="route" label="Percursos" route="/percursos" />
-        <Shortcut icon="calendar" label="Agenda" route="/calendario" />
-        <Shortcut icon="chart" label="Evolução" route="/evolucao" />
-      </View>
-    </Animated.View>
-    </Animated.View>
-    <Animated.View style={[StyleSheet.absoluteFill, runFace]} pointerEvents={active ? "auto" : "none"} accessibilityElementsHidden={!active} importantForAccessibility={active ? "auto" : "no-hide-descendants"}>
-      {active && <RunPanel run={run} width={max} />}
-    </Animated.View>
+/** Uma superfície que muda de forma, sem substituir o mapa. */
+function CommandIsland({ command, width, run, prepare, prepareHeight, open, children }: {command:HomeCommand;width:number;run:HomeRun;prepare:boolean;prepareHeight:number;open:()=>void;children:React.ReactNode}){
+  const reduce=useReducedMotion(), max=Math.max(200,Math.min(width-32,440));
+  const compact=Math.min(max,command.kind==='run'?288:command.kind==='first'?318:350);
+  const base=command.kind==='defend'?82:76,active=run.mode!==null;
+  const runHeight=Math.min(352,Math.max(296,width*.78+42));
+  const stage=active?2:prepare?1:0;
+  const w=useSharedValue(compact),h=useSharedValue(base),r=useSharedValue(base/2),p=useSharedValue(0);
+  useEffect(()=>{
+    w.value=reduce?(stage?max:compact):withSpring(stage?max:compact,spring);
+    h.value=reduce?(stage===2?runHeight:stage===1?prepareHeight:base):withSpring(stage===2?runHeight:stage===1?prepareHeight:base,spring);
+    r.value=reduce?(stage?28:base/2):withSpring(stage?28:base/2,spring);
+    p.value=reduce?stage:withSpring(stage,spring);
+  },[stage,max,compact,runHeight,prepareHeight,base,reduce,w,h,r,p]);
+  const surface=useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:r.value}));
+  const homeFace=useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.45,1,2],[1,0,0,0]),transform:[{translateY:-8*Math.min(1,p.value)}]}));
+  const prepFace=useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.45,1,1.55,2],[0,0,1,0,0]),transform:[{translateY:8*Math.abs(p.value-1)}]}));
+  const runFace=useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,1,1.45,2],[0,0,0,1]),transform:[{translateY:8*(2-p.value)}]}));
+  return <Animated.View testID="home-command-island" style={[s.island,surface]}>
+   <Animated.View style={[StyleSheet.absoluteFill,homeFace]} pointerEvents={stage===0?'auto':'none'} accessibilityElementsHidden={stage!==0} importantForAccessibility={stage===0?'auto':'no-hide-descendants'}>
+    <Pressable testID="home-primary-action" accessibilityRole="button" accessibilityLabel={command.label} onPress={()=>{haptic('select');open();}} style={[s.commandRow,{height:base}]}>
+      <View style={s.commandIcon}>{command.kind==='defend'?<Icon name="shield" size={25} color={C.ink}/>:<Mark size={29} color={C.ink}/>}</View><View style={s.commandCopy}><Text style={s.commandTitle} numberOfLines={2}>{command.label}</Text><Text style={s.commandSub} numberOfLines={2}>{command.description}</Text></View><View style={s.expand}><Icon name="chevron" color={C.paper} size={20}/></View>
+    </Pressable>
+   </Animated.View>
+   <Animated.View style={[StyleSheet.absoluteFill,prepFace]} pointerEvents={stage===1?'auto':'none'} accessibilityElementsHidden={stage!==1} importantForAccessibility={stage===1?'auto':'no-hide-descendants'}>{prepare&&!active?children:null}</Animated.View>
+   <Animated.View style={[StyleSheet.absoluteFill,runFace]} pointerEvents={active?'auto':'none'} accessibilityElementsHidden={!active} importantForAccessibility={active?'auto':'no-hide-descendants'}>{active&&<RunPanel run={run} width={max}/>}</Animated.View>
   </Animated.View>;
 }
-
 export function InicioScreen() {
   const { width, height } = useWindowDimensions();
   const [frameHeight, setFrameHeight] = useState(0);
@@ -187,7 +135,16 @@ export function InicioScreen() {
   const home = useApi<Home>('/eu/inicio');
   const acts = useApi<HomeActivity[]>('/actividades');
   const notices = useApi<Notice[]>('/avisos');
-  const run = useHomeRun();
+  const [prepare,setPrepare]=useState(false);
+  const [mode,setMode]=useState<PrepareMode>('solo');
+  const [groupRoutes,setGroupRoutes]=useState(false);
+  const [target,setTarget]=useState(5);
+  const [pick,setPick]=useState(-1);
+  const [anchor,setAnchor]=useState<LL|null>(null);
+  const [defend,setDefend]=useState(false);
+  const [guide,setGuide]=useState<LL[]|null>(null);
+  const group=useHomeGroup(prepare&&mode==='group');
+  const run=useHomeRun(()=>{setGuide(null);group.leaveAfterRun();});
   const runningSurface = run.mode !== null;
   const reduce = useReducedMotion();
   const surfaceMode = useSharedValue(0);
@@ -198,7 +155,25 @@ export function InicioScreen() {
   const territory = useApi<TerritoryFC>(`/territorio?${coords}`);
   const place = useApi<Place>(`/lugar?${coords}`, { refocus: false });
   const [pending, setPending] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  const request=useHomeRunUI(x=>x.request);
+  const seenRequest=useRef(0);
+  const params=useLocalSearchParams<{grupo?:string}>();
+  const seenInvite=useRef<string|null>(null);
+  const startPrepare=(territorial=false)=>{setMode('solo');setGroupRoutes(false);setDefend(territorial);setPick(-1);setAnchor(loc.here);setPrepare(true);};
+  const openGroup=(id:string)=>{if(runningSurface)return;setMode('group');setGroupRoutes(false);setDefend(false);setPick(-1);setAnchor(loc.here);setPrepare(true);group.open(id);};
+  useFocusEffect(useCallback(()=>{if(request>seenRequest.current){seenRequest.current=request;if(!runningSurface&&!prepare)startPrepare();}},[request,runningSurface,prepare]));
+  useEffect(()=>{const id=params.grupo;if(typeof id==='string'&&id!==seenInvite.current&&!runningSurface){seenInvite.current=id;openGroup(id);}},[params.grupo,runningSurface]);
+  useEffect(()=>{useHomeRunUI.getState().setPreparing(prepare);return()=>useHomeRunUI.getState().setPreparing(false);},[prepare]);
+  useEffect(()=>{if(prepare&&!anchor&&loc.here)setAnchor(loc.here);},[prepare,anchor,loc.here]);
+  const sug=useSugestoes(prepare?anchor:null,target);
+  const options=useMemo(()=>sug.data?.sugestoes?.filter(x=>x.pontos.length>1).slice(0,3)??[],[sug.data]);
+  const preview=useMemo(()=>sugestaoLinhas(options,pick),[options,pick]);
+  const showPreview=prepare&&(mode==="solo"||groupRoutes);
+  const peers=useMemo(()=>group.session?.membros.filter(p=>!p.eu&&p.ligado&&p.posicao).map(p=>({id:p.id,nome:p.nome,pos:p.posicao!}))??[],[group.session]);
+  const prepareHeight=Math.min(mode==="solo"?365:390,Math.max(250,(frameHeight||height)-170));
+  const closePrep=async()=>{if(group.busy)return;if(group.id)group.leaveAfterRun();setPrepare(false);setGuide(null);setAnchor(null);};
+  const beginPrepared=()=>{const route=options[pick];setGuide(route?toCoords(route):null);setPrepare(false);setAnchor(null);run.open(defend?'territorio':'livre');};
+  useFocusEffect(useCallback(()=>{if(!prepare)return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{void closePrep();return true;});return()=>back.remove();},[prepare,group.id,group.busy]));
   // Atualiza a ameaça e os polígonos apenas quando a tela está visível.
   useFocusEffect(useCallback(() => {
     if (runningSurface) return;
@@ -245,26 +220,26 @@ export function InicioScreen() {
   const area = home.data ? `${dec(home.data.territorio.km2, 2)} km²` : '—';
   return <Screen dark={runningSurface} bare scroll={false} flush>
     <View style={s.frame} testID="home-map-frame" onLayout={e => setFrameHeight(e.nativeEvent.layout.height)}>
-      <RealMap dark={runningSurface} bottomPadding={runningSurface ? Math.min(352, Math.max(296, Math.min(width,640) * .78 + 42)) * .85 : 0} height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={runningSurface ? run.tr.pos ?? loc.here : loc.here} positionDot follow={runningSurface ? run.tr.pos ?? loc.camera : loc.camera} recenterKey={loc.recenterKey} territory={territory.data} start={runningSurface ? run.tr.startPoint : null} route={runningSurface ? run.tr.route : undefined} territoryLabels interactive onRegion={loc.region} />
+      <RealMap dark={runningSurface} bottomPadding={runningSurface ? Math.min(352, Math.max(296, Math.min(width,640) * .78 + 42)) * .85 : prepare ? prepareHeight+23 : 0} height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={runningSurface ? run.tr.pos ?? loc.here : loc.here} positionDot follow={runningSurface ? run.tr.pos ?? loc.camera : showPreview && options.length ? null : loc.camera} recenterKey={loc.recenterKey} territory={territory.data} start={runningSurface ? run.tr.startPoint : null} route={runningSurface ? run.tr.route : showPreview ? preview.route : prepare&&pick>=0&&options[pick]?toCoords(options[pick]!):undefined} routes={runningSurface&&guide?[{coords:guide,color:"#8a857a"}]:showPreview?preview.routes:undefined} fit={showPreview?(pick>=0&&options[pick]?toCoords(options[pick]!):preview.fit):undefined} peers={peers} territoryLabels interactive onRegion={loc.region} />
       <View pointerEvents="box-none" style={s.overlayTop}>
-        <NoticeIsland notices={notices.data} unreadCount={notices.data ? notices.data.filter(n=>!n.lido).length : home.data?.avisosPorLer ?? 0} loading={notices.loading} error={!!notices.error} width={Math.min(width,640)} frameHeight={frameHeight || height} running={runningSurface} onReload={notices.reload} onRead={onNoticeRead} />
+        <NoticeIsland notices={notices.data} unreadCount={notices.data ? notices.data.filter(n=>!n.lido).length : home.data?.avisosPorLer ?? 0} loading={notices.loading} error={!!notices.error} width={Math.min(width,640)} frameHeight={frameHeight || height} running={runningSurface} onReload={notices.reload} onRead={onNoticeRead} group={group.session} onOpenGroup={openGroup} reservedHeight={prepare?prepareHeight:undefined} onShareGroup={v=>void group.share(v)} groupError={group.error} groupBusy={group.busy} />
         <View pointerEvents="none" style={[s.locationChip,runningSurface&&{backgroundColor:C.ink,borderColor:C.dkLine}]}>
           {runningSurface ? <View style={s.gps}><View style={[s.gpsDot,{backgroundColor:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk}]} /><Text style={[T.tab,{color:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk,letterSpacing:.4}]}>{run.tr.acc === null ? 'GPS A PROCURAR' : 'GPS ±'+Math.round(run.tr.acc)+' M'}</Text></View> : <><Icon name="pin" size={13} color={C.ink}/><Text style={s.location} numberOfLines={1}>{locationText}</Text></>}
         </View>
-        {!runningSurface && (offline || home.error || territory.error) ? <Pressable accessibilityRole="button" onPress={() => { home.reload(); acts.reload(); notices.reload(); territory.reload(); }} style={s.info}>
+        {!runningSurface && !prepare && (offline || home.error || territory.error) ? <Pressable accessibilityRole="button" onPress={() => { home.reload(); acts.reload(); notices.reload(); territory.reload(); }} style={s.info}>
           <Icon name="warn" size={16} color={C.ink} /><Text style={s.infoText}>{offline ? 'Sem rede · GPS disponível' : 'Dados indisponíveis · tentar de novo'}</Text>
         </Pressable> : null}
-        {!runningSurface && !!pending && <Pressable accessibilityRole="button" onPress={() => openRoute('/sincronizar')} style={s.info}><Icon name="clock" size={16} /><Text style={s.infoText}>{pending} corrida{pending > 1 ? 's' : ''} por sincronizar</Text></Pressable>}
+        {!runningSurface && !prepare && !!pending && <Pressable accessibilityRole="button" onPress={() => openRoute('/sincronizar')} style={s.info}><Icon name="clock" size={16} /><Text style={s.infoText}>{pending} corrida{pending > 1 ? 's' : ''} por sincronizar</Text></Pressable>}
       </View>
       <View pointerEvents="box-none" style={s.overlayBottom}>
-        <Animated.View pointerEvents={runningSurface ? "none" : "box-none"} accessibilityElementsHidden={runningSurface} importantForAccessibility={runningSurface ? "no-hide-descendants" : "auto"} style={[s.utilityRow, utilityStyle]}>
+        <Animated.View pointerEvents={runningSurface||prepare ? "none" : "box-none"} accessibilityElementsHidden={runningSurface||prepare} importantForAccessibility={runningSurface||prepare ? "no-hide-descendants" : "auto"} style={[s.utilityRow, utilityStyle,prepare&&{display:"none"}]}>
           <Pressable onPress={() => openRoute('/territorio/meu')} accessibilityRole="button" accessibilityLabel="O teu território" style={s.territoryChip}>
             <View style={s.territoryGlyph}><Icon name="territory" size={22} color={C.ink} /></View>
             <View><Text style={s.territoryLabel}>O teu território</Text><Text style={s.territoryValue}>{area}</Text></View>
           </Pressable>
           <RoundControl icon="target" label="Localizar-me" onPress={loc.locate} />
         </Animated.View>
-        <CommandIsland command={command} expanded={expanded} setExpanded={setExpanded} width={Math.min(width, 640)} brief={home.data} run={run} />
+        <CommandIsland command={command} width={Math.min(width,640)} run={run} prepare={prepare} prepareHeight={prepareHeight} open={()=>startPrepare(command.kind==="defend")}><PreparePanel mode={mode} setMode={m=>{setMode(m);setGroupRoutes(false);}} showRoutes={groupRoutes} setShowRoutes={setGroupRoutes} target={target} setTarget={n=>{setTarget(n);setPick(-1);}} options={options} pick={pick} setPick={setPick} loading={sug.loading} error={!!sug.error} group={group} groupId={group.id} onClose={()=>void closePrep()} onStart={beginPrepared} locate={loc.locate} hasLocation={!!anchor}/></CommandIsland>
       </View>
     </View>
   </Screen>;
@@ -289,7 +264,7 @@ const s = StyleSheet.create({
   territoryLabel: { ...T.small, color: C.muted, fontSize: 11 },
   territoryValue: { ...T.bodyStrong, color: C.ink },
   island: { backgroundColor: C.ink, overflow: 'hidden', alignSelf: 'center', shadowColor: C.ink, shadowOpacity: .24, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
-  commandRow: { flexDirection: 'row', height: 76, alignItems: 'center', paddingLeft: 12, paddingRight: 7 },
+  commandRow: { flexDirection: 'row', height: 76, alignItems: 'center', paddingLeft: 12, paddingRight: 7,gap:10 },
   mainAction: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 68, minWidth: 0 },
   commandIcon: { backgroundColor: C.accent, width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
   commandCopy: { flex: 1, minWidth: 0, gap: 2 },

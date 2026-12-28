@@ -28,7 +28,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const path = usePathname();
   const ins = useSafeAreaInsets();
   useDockSystemBar();
-  const hidden = useHomeRunUI(x => x.active) && !active && path === '/inicio';
+  const hidden = useHomeRunUI(x => x.active || x.preparing) && !active && path === '/inicio';
   const reduce = useReducedMotion();
   const visible = useSharedValue(hidden ? 0 : 1);
   useEffect(() => { visible.value = reduce ? Number(!hidden) : withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible]);
@@ -52,6 +52,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
               if (on && !active) return;
               haptic('select');
               if (active && router.canDismiss()) router.dismissAll();
+              if(t.route==='treinar'){useHomeRunUI.getState().requestPrepare();router.navigate('/inicio');return;}
               router.navigate(`/${t.route}` as never);
             }}
             style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 5 }}

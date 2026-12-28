@@ -16,7 +16,8 @@ type Phase = 'home' | 'ready' | 'countdown' | 'running' | 'paused' | 'confirm' |
 
 /** Mesmo GPS e contrato de gravação do Recorder. Só a apresentação e a
  * coordenação da sessão pertencem ao Início. */
-export function useHomeRun() {
+export function useHomeRun(onExit?:()=>void) {
+  const exitRef=useRef(onExit);exitRef.current=onExit;
   const tr = useTracker();
   const [mode, setMode] = useState<Mode | null>(null);
   const [count, setCount] = useState<number | null>(null);
@@ -40,6 +41,7 @@ export function useHomeRun() {
     setMode(null); setCount(null); setConfirm(false); setLaps(0); setResult(null); setRetry(false); setStarting(false);
     current.current = null;
     useHomeRunUI.getState().setActive(false);
+    exitRef.current?.();
   }, [tr.reset]);
   const open = (m: Mode) => {
     const session = useSession.getState();

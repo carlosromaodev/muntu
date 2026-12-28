@@ -322,7 +322,9 @@ export function PerfilScreen() {
           </Up>
           <Up delay={120}>
             <Lab>Comunidade e marcas</Lab>
-            <IconRow first icon="image" t="Histórico" s="Corridas recentes e recordes" href="/publicacoes" />
+            <IconRow first icon="calendar" t="Calendário" s="A tua agenda de corridas e eventos" href="/calendario" />
+            <IconRow icon="route" t="Percursos guardados" s="Os teus percursos e histórico" href="/percursos" />
+            <IconRow icon="image" t="Histórico" s="Corridas recentes e recordes" href="/publicacoes" />
             <IconRow icon="message" t="Mensagens" s="Conversas, grupos e salas" href="/mensagens" />
             <IconRow icon="trophy" t="Patrocina-me" s="Mostra-te às marcas" href="/patrocina-me" />
             <IconRow icon="list" t="Propostas" s="Acordos com marcas" href="/propostas" />

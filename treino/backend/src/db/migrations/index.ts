@@ -8,6 +8,7 @@ import m0007 from './0007_entrar_google_apple.js';
 import m0008 from './0008_saude.js';
 import m0009 from './0009_percursos_guardados.js';
 import m0010 from './0010_notice_actor.js';
+import m0011 from './0011_map_run.js';
 
 /** Migrações por ordem. Nunca alterar uma migração já aplicada: criar uma nova. */
 export const MIGRATIONS: [string, string][] = [
@@ -21,4 +22,5 @@ export const MIGRATIONS: [string, string][] = [
   ['0008_saude', m0008],
   ['0009_percursos_guardados', m0009],
   ['0010_notice_actor', m0010],
+  ['0011_map_run', m0011],
 ];

@@ -17,13 +17,13 @@ export class NotifyService {
     private readonly outbox: OutboxService,
   ) {}
 
-  async send(ex: Exec, userId: string, n: { kind: string; title: string; body?: string; link?: string; urgent?: boolean; dedupeKey?: string; actorId?: string }) {
+  async send(ex: Exec, userId: string, n: { kind: string; title: string; body?: string; link?: string; urgent?: boolean; dedupeKey?: string; actorId?: string; inAppOnly?:boolean }) {
     const now = this.clock.now();
     const today = luandaDate(now);
     const u = await one<{ notify: NotifyPrefs }>(ex, sql`SELECT notify FROM users WHERE id = ${userId}`);
     if (!u) return;
     const c = await one<{ n: number }>(ex, sql`SELECT count(*)::int AS n FROM notices WHERE user_id = ${userId} AND day = ${today} AND delivery = 'push'`);
-    const d = decideDelivery(now, u.notify ?? {}, c?.n ?? 0, n.urgent);
+    const d = n.inAppOnly ? {delivery:"so_app" as const,at:now} : decideDelivery(now, u.notify ?? {}, c?.n ?? 0, n.urgent);
     const id = uuidv7(now.getTime());
     await ex.execute(sql`
       INSERT INTO notices (id, user_id, kind, title, body, link, delivery, deliver_at, day, actor_id)

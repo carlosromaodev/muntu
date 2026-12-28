@@ -7,6 +7,8 @@ import { C, T, type } from '../theme';
 import { api, useSession } from '../lib/api';
 import { haptic } from '../motion';
 import type { HomeNotice } from '../lib/home-command';
+import type {MapGroup} from '../lib/home-group';
+import {Face} from '../ui';
 
 export type Notice = HomeNotice & {
   categoria?: string; link?: string | null; entrega?: string;
@@ -30,14 +32,14 @@ function toneFor(n?: Notice, error = false): Tone {
   const k=n.tipo;
   if (k==='territorio_perdido' || ['alerta','contestacao','seguranca','erro'].includes(k)) return {...tones.alert,label:k==='territorio_perdido'?'TERRITÓRIO':'ALERTA'};
   if (['recorde','premio','territorio_conquistado','estafeta_cumprida','meta_cumprida','convite_aceite'].includes(k)) return tones.success;
-  if (['chase','desafio','convite','sala','corrida','estafeta'].includes(k)) return {...tones.action,label:k==='convite'?'CONVITE':'DESAFIO'};
+  if (['chase','desafio','convite','sala','corrida','estafeta','corrida_mapa'].includes(k)) return {...tones.action,label:['convite','corrida_mapa'].includes(k)?'CONVITE':'DESAFIO'};
   if (['dinheiro','cobranca','pagamento'].includes(k) || n.categoria==='dinheiro') return tones.finance;
   if (['grupo','pedido_grupo','seguidor','aplauso','comentario','incentivo','mensagem'].includes(k) || n.categoria==='grupo') return tones.social;
   if (k.startsWith('territorio')) return {...tones.action,label:'TERRITÓRIO'};
   return tones.general;
 }
 function glyph(n: Notice): IconName {
-  if (['convite', 'chase', 'sala'].includes(n.tipo)) return 'flag';
+  if (['convite', 'chase', 'sala','corrida_mapa'].includes(n.tipo)) return 'flag';
   if (n.tipo.startsWith('territorio')) return 'territory';
   if (['dinheiro', 'cobranca', 'premio'].includes(n.tipo)) return 'wallet';
   if (['seguidor', 'grupo','pedido_grupo'].includes(n.tipo)) return 'community';
@@ -46,7 +48,7 @@ function glyph(n: Notice): IconName {
 }
 function actionLabel(n: Notice) {
   if (n.tipo === 'chase' || n.link?.startsWith('/desafio/convite')) return 'Responder ao desafio';
-  if (n.tipo === 'convite') return 'Ver convite';
+  if (n.tipo === 'convite' || n.tipo === 'corrida_mapa') return 'Ver convite';
   if (n.tipo.startsWith('territorio')) return 'Ver território';
   if (n.tipo === 'seguidor') return 'Ver perfil';
   if (n.categoria === 'dinheiro') return 'Ver detalhes';
@@ -71,8 +73,8 @@ function relativeTime(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
   return minutes < 1 ? 'Agora' : minutes < 60 ? minutes+' min' : minutes < 1440 ? Math.floor(minutes/60)+' h' : Math.floor(minutes/1440)+' d';
 }
-export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead }: {
-  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void;
+export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy }: {
+  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;
 }) {
   const [expanded,setExpanded] = useState(false);
   const [selected,setSelected] = useState<string|null>(null);
@@ -86,8 +88,13 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const list = notices ?? [];
   const latest = list.find(n=>!n.lido);
   const detail = list.find(n=>n.id===selected);
+  const joined=group?.estado==="aceite";
+  const live=group?.membros.filter(p=>p.ligado)??[];
+  const connected=!!joined&&live.some(p=>p.eu)&&live.some(p=>!p.eu);
+  const showGroup=connected&&latest?.tipo!=="territorio_perdido"&&latest?.tipo!=="alerta";
+  const groupFaces=[...(group?.membros.filter(p=>p.eu)??[]),...live.filter(p=>!p.eu)].slice(0,3);
   const max = Math.min(408,width-32);
-  const tone = toneFor(expanded ? detail : latest, error && !latest);
+  const tone = showGroup&&(!expanded||!detail)?tones.success:toneFor(expanded ? detail : latest, error && !latest);
   const previewTone = toneFor(latest, error && !latest);
   const restingText = error ? 'Sem ligação' : loading && !notices ? 'A atualizar' : 'Avisos';
   const countWidth = unreadCount > 99 ? 32 : unreadCount > 9 ? 25 : 20;
@@ -97,13 +104,13 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const measureKey = latest ? [latest.id,latest.titulo,latest.texto,previewTone.label,max,unreadCount].join('|') : '';
   const estimated = latest ? Math.max(previewTone.label.length*5.4, latest.titulo.length*6.5, (latest.texto?.length??0)*5.5) : 0;
   const copyWidth = measured?.key===measureKey ? measured.width : estimated;
-  const compact = latest
+  const compact = showGroup ? Math.min(max,240+(unreadCount>0?countWidth:0)) : latest
     ? Math.min(max,Math.max(154,Math.ceil(chrome+copyWidth)))
     : Math.min(max,(restingText==='Avisos'?124:158)+(unreadCount>0?countWidth+5:0));
-  const baseHeight = latest ? (latest.texto ? 62 : 54) : 44;
+  const baseHeight = showGroup?54:latest ? (latest.texto ? 62 : 54) : 44;
   // Leave the complete lower recorder accessible, even on compact screens.
   const runHeight = Math.min(352,Math.max(296,width*.78+42));
-  const maxHeight = Math.max(baseHeight, Math.min(322, frameHeight - (running ? runHeight + 48 : 190)));
+  const maxHeight = Math.max(baseHeight, Math.min(322, frameHeight - (reservedHeight ? reservedHeight+58 : running ? runHeight + 48 : 190)));
   const targetHeight = expanded ? Math.min(maxHeight, Math.max(146, contentHeight === null ? (detail ? 264 : 304) : contentHeight + 79)) : baseHeight;
   const w = useSharedValue(compact), h = useSharedValue(baseHeight), p = useSharedValue(0), pulse = useSharedValue(1);
   const bg = useSharedValue(tone.bg), outline = useSharedValue(tone.line);
@@ -127,7 +134,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1]),transform:[{translateY:9*(1-p.value)}]}));
   const appear = useAnimatedStyle(()=>({opacity:pulse.value}));
   const close=()=>{haptic('tap');setExpanded(false);setFailure('');};
-  const open=()=>{haptic('select');setContentHeight(null);setSelected(latest?.id??null);setFailure('');setExpanded(true);};
+  const open=()=>{haptic('select');setContentHeight(null);setSelected(showGroup?null:latest?.id??null);setFailure('');setExpanded(true);};
   const mark = async (id?: string) => {
     if (lock.current) return false;
     lock.current=true;setBusy(true);setFailure('');
@@ -142,7 +149,8 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
     if(running || busy) return;
     const link = destination(n);if(!link)return;
     if(!n.lido && !await mark(n.id))return;
-    close();router.push(link as never);
+    const quick=link.match(/^\/inicio\?grupo=([0-9a-f-]{36})$/i);
+    close();if(quick&&onOpenGroup){onOpenGroup(quick[1]!);return;}router.push(link as never);
   };
   return <Animated.View testID="home-notice-island" style={[s.surface,surface]}>
     {latest ? <View key={measureKey} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.measure,{width:Math.max(30,max-chrome)}]}>
@@ -153,14 +161,14 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
       </View>
     </View>:null}
     <Animated.View pointerEvents={expanded?'none':'auto'} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
-      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
-        <Avatar n={latest} size={latest?36:26}/>
+      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showGroup?"Corrida em grupo, ligados. Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
+        {showGroup?<View style={{flexDirection:"row",paddingLeft:2}}>{groupFaces.map((p,i)=><View key={p.id} style={{marginLeft:i?-9:0,borderRadius:18,borderWidth:2,borderColor:C.okDk}}><Face name={p.nome} uri={p.foto} color={p.cor} size={30}/></View>)}</View>:<Avatar n={latest} size={latest?36:26}/>}
         <Animated.View style={[s.flex,appear]}>
-          {latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
+          {showGroup?<><Text style={[s.label,{color:"#d1f3de"}]}>CORRIDA EM GRUPO</Text><Text style={s.title} numberOfLines={1}>{live.length} ligados no mapa</Text></>:latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
           <Text style={s.title} numberOfLines={1}>{latest.titulo}</Text>
           {!!latest.texto&&<Text style={[s.sub,{color:previewTone.muted}]} numberOfLines={1}>{latest.texto}</Text>}</>:<Text style={s.title} numberOfLines={1}>{restingText}</Text>}
         </Animated.View>
-        {unreadCount>0 ? <View style={[s.counter,{minWidth:countWidth,backgroundColor:previewTone.accent}]}><Text style={s.count}>{unreadCount>99?'99+':unreadCount}</Text></View>:null}
+        {unreadCount>0 ? <View style={[s.counter,{minWidth:countWidth,backgroundColor:(showGroup?tones.success:previewTone).accent}]}><Text style={s.count}>{unreadCount>99?'99+':unreadCount}</Text></View>:null}
         <View testID="notice-expand-chevron" style={[s.expandIcon,{backgroundColor:latest?'#ffffff25':C.dk3}]}><Icon name="down" color={C.paper} size={18}/></View>
       </Pressable>
     </Animated.View>
@@ -183,6 +191,8 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
             {!detail.lido ? <Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark(detail.id)} style={[s.secondary,{borderColor:tone.line},busy&&s.dim]}><Text style={s.secondaryText}>{busy?'A marcar…':'Marcar como lido'}</Text></Pressable>:<Text style={s.sub}>Lido</Text>}
           </View>
         </View>:<>
+          {joined&&group?<View style={[s.detail,{marginBottom:8,backgroundColor:"#173c29"}]}><View style={s.row}><Icon name="community" color={C.okDk} size={23}/><View style={s.flex}><Text style={s.title}>{connected?live.length+" ligados":"Corrida em grupo"}</Text><Text style={s.sub}>{group.partilha?"A tua localização está partilhada":"A tua localização está privada"}</Text></View></View><Pressable accessibilityRole="button" disabled={groupBusy} style={[s.secondary,groupBusy&&s.dim]} onPress={()=>onShareGroup?.(!group.partilha)}><Text style={s.secondaryText}>{group.partilha?"Desligar partilha de GPS":"Autorizar partilha de GPS"}</Text></Pressable>{!running&&onOpenGroup?<Pressable accessibilityRole="button" style={s.secondary} onPress={()=>{close();onOpenGroup(group.id);}}><Text style={s.secondaryText}>Ver grupo no mapa</Text></Pressable>:null}</View>:null}
+          {groupError?<Text style={[s.sub,{color:C.warnDk,paddingVertical:5}]}>{groupError}</Text>:null}
           {!list.length ? <View style={s.empty}><Icon name="bell" size={25} color={C.dkMuted}/><Text style={s.title}>{loading?'A sincronizar…':'Sem avisos novos'}</Text><Text style={s.sub}>Desafios, convites e novidades aparecem aqui.</Text></View>:list.map(n=><Pressable testID={'notice-row-'+n.id} key={n.id} accessibilityRole="button" accessibilityLabel={n.titulo} onPress={()=>{haptic('tap');setSelected(n.id);setFailure('');}} style={s.listRow}>
             <Avatar n={n}/><View style={s.flex}><Text style={s.title} numberOfLines={2}>{n.titulo}</Text><Text style={s.sub} numberOfLines={1}>{n.texto || relativeTime(n.quando)}</Text></View>
             {!n.lido?<View style={[s.dot,{backgroundColor:toneFor(n).accent}]}/>:null}<Icon name="chevron" size={14} color={C.dkMuted}/>

@@ -14,7 +14,7 @@ import { getUser, privacyOf, type Privacy } from './people.js';
 /** Separadores das notificações (NT1). */
 export const NOTICE_GROUPS: Record<'desafios' | 'grupo' | 'dinheiro', string[]> = {
   desafios: ['convite', 'sala', 'chase', 'corrida', 'estafeta', 'territorio'],
-  grupo: ['grupo', 'pedido_grupo', 'pedido_grupo_decidido', 'alerta', 'cobranca'],
+  grupo: ['grupo', 'pedido_grupo', 'pedido_grupo_decidido', 'alerta', 'cobranca', 'corrida_mapa'],
   dinheiro: ['dinheiro', 'cobranca', 'premio'],
 };
 

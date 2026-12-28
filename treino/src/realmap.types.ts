@@ -23,6 +23,7 @@ export type RealMapProps = {
   route?: LL[];
   /** Outros percursos (cinza ou cor do atleta). */
   routes?: { coords: LL[]; color: string }[];
+  peers?: {id:string;nome:string;pos:LL}[];
   start?: LL | null;
   me?: LL | null;
   /** Marcador circular com halo, próprio do mapa de início. */
