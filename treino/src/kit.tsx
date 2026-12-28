@@ -8,7 +8,7 @@ import { C, T } from './theme';
 import { DUR, haptic, RM, timing } from './motion';
 import { sound } from './sound';
 import { Icon, IconName, Logo } from './brand';
-import { Bar, Btn, Btn2, Card, Face, Lab, P, Press, Screen, St, Two, Txt, Up, useInk } from './ui';
+import { Bar, Btn, Btn2, Card, Face, Lab, P, Press, Screen, St, Two, Txt, Up, useInk,useCompetitionDesign } from './ui';
 import { useFit } from './responsive';
 import { RealMap as RealMapK } from './realmap';
 import Svg, { Circle as SvgCircle, Line as SvgLine } from 'react-native-svg';
@@ -72,7 +72,7 @@ export function Check({ on, onPress }: { on: boolean; onPress?: () => void }) {
 
 /** Opção grande (Aberto / Com aprovação, Multicaixa / Referência…). */
 export function Choice({ t, s, on, onPress, icon, style }: { t: string; s?: string; on: boolean; onPress: () => void; icon?: IconName; style?: object }) {
-  const { fg, line, sub, dk } = useInk();
+  const { fg, line, sub, dk } = useInk(),modern=useCompetitionDesign();
   return (
     <Press
       feedback="select"
@@ -80,7 +80,7 @@ export function Choice({ t, s, on, onPress, icon, style }: { t: string; s?: stri
       accessibilityRole="radio"
       accessibilityState={{ selected: on }}
       // .opts: contorno de 1 px areia escura; escolhido com 2 px grafite e fundo branco.
-      style={({ hovered }) => [{ flex: 1, padding: on ? 10 : 11, gap: 3, borderWidth: on ? 2 : 1, borderColor: on ? (dk ? C.accent : fg) : hovered ? fg : dk ? line : C.lineStrong, backgroundColor: on ? (dk ? C.dk2 : '#fff') : 'transparent', flexDirection: icon ? 'row' : 'column', alignItems: icon ? 'center' : 'stretch' }, style]}
+      style={({ hovered }) => [{ flex: 1, padding: on ? 10 : 11, gap: 3, borderWidth: on ? 2 : 1, borderColor: on ? (dk ? C.accent : fg) : hovered ? fg : dk ? line : C.lineStrong, backgroundColor: on ? (dk ? C.dk2 : '#fff') : 'transparent', flexDirection: icon ? 'row' : 'column', alignItems: icon ? 'center' : 'stretch' },modern&&{borderRadius:16,minHeight:52,padding:12,gap:6},style]}
     >
       {icon ? <Icon name={icon} size={20} color={dk ? C.paper : C.ink} /> : null}
       <View style={{ flex: icon ? 1 : undefined, gap: 3, marginLeft: icon ? 10 : 0 }}>
@@ -123,10 +123,10 @@ export function Pot({ label = 'Bolsa para o vencedor', value, of, paid, total }:
 
 /** Linha de atleta com cara, nome, estado e acção. */
 export function Person({ name, sub, color, photo, me, status, tone, right, first, onPress }: { name: string; sub?: string; color?: string; photo?: string | null; me?: boolean; status?: string; tone?: 'g' | 'a' | 'r' | 'm' | 'o'; right?: React.ReactNode; first?: boolean; onPress?: () => void }) {
-  const { line, sub: subC } = useInk();
+  const { line, sub: subC,dk } = useInk(),modern=useCompetitionDesign();
   const body = (
-    <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 8, borderTopWidth: first ? 0 : 1, borderColor: line }}>
-      {photo ? <Face uri={photo} name={name} size={34} /> : <View style={{ width: 34, height: 34, backgroundColor: me ? C.accent : color ?? C.sand, alignItems: 'center', justifyContent: 'center' }}><Text style={[T.mini, { letterSpacing: 0.4, fontSize: 11, color: me ? C.ink : color ? C.paper : C.ink }]}>{ini(name)}</Text></View>}
+    <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical:modern?10:8,borderTopWidth:first?0:1,borderColor:line,...(modern?{borderWidth:1,borderRadius:15,marginBottom:7,paddingHorizontal:10,backgroundColor:dk?C.dk2:C.sand}:{}) }}>
+      {photo ? <Face uri={photo} name={name} size={34} /> : <View style={{ width:34,height:34,borderRadius:modern?17:0,backgroundColor:me?C.accent : color ?? C.sand, alignItems: 'center', justifyContent: 'center' }}><Text style={[T.mini, { letterSpacing: 0.4, fontSize: 11, color: me ? C.ink : color ? C.paper : C.ink }]}>{ini(name)}</Text></View>}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Txt style={T.bodyStrong} numberOfLines={1}>
           {name}
@@ -546,9 +546,9 @@ export function InkHero({ eyebrow, title, sub, children, back }: { eyebrow: stri
 
 /** Rótulo e valor em grelha (resumos de configuração). */
 export function Summary({ rows }: { rows: [string, string][] }) {
-  const { line, sub } = useInk();
+  const { line, sub,dk } = useInk(),modern=useCompetitionDesign();
   return (
-    <View>
+    <View style={modern?{borderWidth:1,borderColor:line,borderRadius:18,paddingHorizontal:14,paddingVertical:6,backgroundColor:dk?C.dk2:C.sand}:undefined}>
       {rows.map(([k, v], i) => (
         <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: line }}>
           <Text style={[T.body, { color: sub }]}>{k}</Text>

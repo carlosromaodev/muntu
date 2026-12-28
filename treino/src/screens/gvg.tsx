@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { C, T } from '../theme';
+import { InviteCandidatePicker } from './game-invite-picker';
 import { haptic } from '../motion';
 import { sound } from '../sound';
 import { LiveDot, Metric } from '../activity';
@@ -148,6 +149,7 @@ function Criar() {
   const create = async () => {
     setErr(null);
     if (!myG) return setErr('Precisas de ser admin de um grupo.');
+    if(rivais.length>nGroups-1) return setErr('Retira os grupos a mais antes de publicar.');
     const d = new Date(days[dia]!);
     const [h, m] = hora.split(':').map((x) => Number(x) || 0);
     d.setHours(h ?? 7, m ?? 0, 0, 0);
@@ -193,7 +195,7 @@ function Criar() {
       </Screen>
     );
   }
-  const next = step < 4 ? <Btn label={['Escolher formato', 'Modalidade', 'Percurso', 'Rever e publicar'][step]!} disabled={step === 0 && (nome.trim().length < 3 || !myG)} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar grupos" onPress={create} />;
+  const next = step < 4 ? <Btn label={['Escolher formato', 'Modalidade', 'Percurso', 'Rever e publicar'][step]!} disabled={(step === 0 && (nome.trim().length < 3 || !myG)) || (step === 1 && rivais.length > nGroups-1)} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar grupos" onPress={create} />;
   return (
     <Screen back={step ? () => setStep(step - 1) : true} eyebrow={['Novo desafio entre grupos', 'Quantos grupos e como se cruzam', 'Como se compete', 'Partida, pontos e meta', 'Revê antes de enviar'][step]} title={STEPS[step]} footer={next}>
       <StepsBar steps={STEPS} at={step} />
@@ -224,11 +226,9 @@ function Criar() {
               <Chips options={['3', '5', '8']} value={[[3, 5, 8].indexOf(porGrupo)]} onChange={(x) => setPorGrupo([3, 5, 8][x[0] ?? 1]!)} />
             </View>
           </Two>
-          <Lab>{`Convidar grupos · ${rivais.length} de ${nGroups - 1}`}</Lab>
-          {(disc.data ?? []).concat((mine.data ?? []).filter((g) => g.id !== myG)).slice(0, 20).map((g: any, i: number) => (
-            <Row key={g.id} first={i === 0} left={<Check on={rivais.includes(g.id)} onPress={() => setRivais(rivais.includes(g.id) ? rivais.filter((x) => x !== g.id) : rivais.length < nGroups - 1 ? [...rivais, g.id] : rivais)} />} title={g.nome} sub={`${g.membros} membros`} onPress={() => setRivais(rivais.includes(g.id) ? rivais.filter((x) => x !== g.id) : rivais.length < nGroups - 1 ? [...rivais, g.id] : rivais)} />
-          ))}
-          {disc.data && !disc.data.length ? <P>Ainda não há outros grupos abertos. Podes convidar depois.</P> : null}
+          <InviteCandidatePicker title="Convidar grupos" subtitle="Seleciona os rivais de equipa antes de publicar." unit="grupo" placeholder="Procurar grupos" max={nGroups-1}
+            people={[...(disc.data??[]),...(mine.data??[])].filter(g=>g.id!==myG).map((g:any)=>({id:g.id,nome:g.nome,cor:g.cor,foto:g.foto??g.logo,sub:`${g.membros??0} membros`}))}
+            value={rivais} onChange={setRivais} loading={disc.loading||mine.loading} error={!!disc.error} retry={disc.reload} empty="Ainda não há outros grupos abertos."/>
         </>
       ) : step === 2 ? (
         MODES.map((m, i) => <Row key={m.k} first={i === 0} left={<Check on={mode === i} onPress={() => setMode(i)} />} title={m.t} sub={`${m.s} Ganha: ${m.w}.`} onPress={() => setMode(i)} right={<Mini label="Ver" onPress={() => setSee(i)} />} />)
@@ -413,19 +413,25 @@ export function GvgConvidarScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const disc = useApi<any[]>('/grupos/descobrir');
   const mine = useApi<MyGroup[]>('/grupos');
+  const room = useRoom(id,0,'gvg');
   const [sel, setSel] = useState<string[]>([]);
-  const send = async () => {
-    await api(`/salas/${id}/convidar-grupos`, { method: 'POST', body: { grupos: sel } }).catch(() => {});
-    haptic('success');
-    router.back();
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState<string|null>(null);
+  const send=async()=>{
+    if (busy||!sel.length) return;
+    setBusy(true);setErr(null);
+    try{
+      await api(`/salas/${id}/convidar-grupos`,{method:'POST',body:{grupos:sel}});
+      haptic('success');router.back();
+    }catch(e){setErr((e as Error).message);}finally{setBusy(false);}
   };
-  const all = [...(disc.data ?? []), ...(mine.data ?? [])];
-  return (
-    <Screen back eyebrow="Grupo vs Grupo" title="Convidar grupos" footer={<Btn label={`Convidar ${sel.length}`} disabled={!sel.length} onPress={send} />}>
-      {all.map((g: any, i: number) => <Row key={g.id} first={i === 0} left={<Check on={sel.includes(g.id)} onPress={() => setSel(sel.includes(g.id) ? sel.filter((x) => x !== g.id) : [...sel, g.id])} />} title={g.nome} sub={`${g.membros} membros`} onPress={() => setSel(sel.includes(g.id) ? sel.filter((x) => x !== g.id) : [...sel, g.id])} />)}
-      {disc.data && !all.length ? <Empty title="Sem grupos para convidar" /> : null}
-    </Screen>
-  );
+  const invited=room.data?teamsOf(room.data).map(g=>g.id):[];
+  const all=[...(disc.data??[]),...(mine.data??[])].filter(g=>!invited.includes(g.id));
+  return <Screen back eyebrow="Grupo vs Grupo" title="Convidar grupos" footer={<Btn label={busy?'A enviar…':`Convidar ${sel.length}`} disabled={!sel.length||busy||!room.data} onPress={send}/>}>
+    {room.error?<Problem error={room.error} onRetry={room.reload}/>:null}
+    <InviteCandidatePicker title="Grupos disponíveis" subtitle="Os grupos já convidados não voltam a aparecer." unit="grupo" placeholder="Procurar grupos" max={32} people={all.map((g:any)=>({id:g.id,nome:g.nome,cor:g.cor,foto:g.foto??g.logo,sub:`${g.membros??0} membros`}))} value={sel} onChange={setSel} loading={disc.loading||mine.loading||room.loading} error={!!disc.error} retry={disc.reload} empty="Sem grupos para convidar."/>
+    {err?<Problem error={err}/>:null}
+  </Screen>;
 }
 
 /* ═════════════ GV14 · Gestão da equipa ═════════════ */
@@ -462,8 +468,7 @@ export function GvgEquipaScreen() {
         return <Person key={m.atletaId} first={i === 0} name={m.eu ? 'Tu' : m.nome} color={m.cor} me={m.eu} sub={`${m.papel === 'participante' ? 'titular' : m.papel}${m.papel === 'piloto' && cop ? ` · copiloto: ${first(cop.nome)}` : m.papel === 'copiloto' && pilot ? ` do ${first(pilot.nome)}` : ''}`} status={s} tone={tone} onPress={() => setRole(m.atletaId, roles[(roles.indexOf(m.papel) + 1) % roles.length]!)} />;
       })}
       <P>Toca num atleta para mudar a função: titular, piloto, copiloto ou reserva.</P>
-      {outside.length ? <Lab>Convidar do grupo</Lab> : null}
-      {outside.map((m: any, i: number) => <Row key={m.atletaId} first={i === 0} left={<Check on={sel.includes(m.atletaId)} onPress={() => setSel(sel.includes(m.atletaId) ? sel.filter((x) => x !== m.atletaId) : [...sel, m.atletaId])} />} title={m.nome} onPress={() => setSel(sel.includes(m.atletaId) ? sel.filter((x) => x !== m.atletaId) : [...sel, m.atletaId])} />)}
+      {outside.length || gm.loading || gm.error ? <InviteCandidatePicker title="Convidar do grupo" subtitle="Seleciona atletas para a tua equipa." people={outside.map((m:any)=>({id:m.atletaId,nome:m.nome,cor:m.cor,foto:m.foto,sub:m.papel}))} value={sel} onChange={setSel} loading={gm.loading} error={!!gm.error} retry={gm.reload} empty="Todos os atletas já fazem parte da equipa."/> : null}
       {sel.length ? <Mini label={`Convidar ${sel.length}`} filled onPress={invite} /> : null}
     </Screen>
   );

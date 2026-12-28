@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, useReducedMotion, withSpring } from 'react-native-reanimated';
 import { useHomeRunUI } from './lib/home-run-ui';
+import {useCommunityUI} from './lib/community-ui';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { Icon, IconName } from './brand';
@@ -27,7 +28,8 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const path = usePathname();
   const ins = useSafeAreaInsets();
   useDockSystemBar();
-  const hidden = useHomeRunUI(x => x.active || x.preparing) && !active && path === '/inicio';
+  const homeBusy=useHomeRunUI(x=>x.active||x.preparing),chatOpen=useCommunityUI(x=>x.chatOpen);
+  const hidden = !active&&((path==='/inicio'&&homeBusy)||(path==='/comunidade'&&chatOpen));
   const reduce = useReducedMotion();
   const visible = useSharedValue(hidden ? 0 : 1);
   useEffect(() => { visible.value = reduce ? Number(!hidden) : withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible]);

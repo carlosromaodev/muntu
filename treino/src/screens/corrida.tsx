@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { C, T } from '../theme';
+import { GamePeoplePicker as PeoplePicker } from './game-invite-picker';
 import { haptic } from '../motion';
 import { sound, preloadSounds } from '../sound';
 import { Icon, type IconName } from '../brand';
@@ -9,7 +10,7 @@ import { ActivityControls, LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
 import type { TerritoryFC } from '../realmap.types';
 import { Back, Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Stats, Toggle, Two, Txt, Up } from '../ui';
-import { Choices, Countdown, Done, IconBox, kz, LiveLine, MEMBER_STATE, PeoplePicker, Person, Pot, Pulse, SegSimple, ShareScreen, ShareTiles, StepsBar, Summary } from '../kit';
+import { Choices, Countdown, Done, IconBox, kz, LiveLine, MEMBER_STATE, Person, Pot, Pulse, SegSimple, ShareScreen, ShareTiles, StepsBar, Summary } from '../kit';
 import { useFit } from '../responsive';
 import { useHere } from './tabs';
 import { api, uuidv7, useSession } from '../lib/api';
@@ -570,17 +571,21 @@ export function SalaConvidarScreen() {
   const q = useRoom(id);
   const [quem, setQuem] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [inviteError,setInviteError]=useState<string|null>(null);
   const r = q.data;
   const send = async () => {
-    setBusy(true);
-    await api(`/salas/${id}/convidar`, { method: 'POST', body: { atletas: quem } }).catch(() => {});
-    haptic('success');
-    router.back();
+    if (busy || !quem.length) return;
+    setBusy(true);setInviteError(null);
+    try {
+      await api(`/salas/${id}/convidar`, { method: 'POST', body: { atletas: quem } });
+      haptic('success');router.back();
+    } catch (e) {setInviteError((e as Error).message);} finally {setBusy(false);}
   };
   return (
-    <Screen back eyebrow={r?.titulo ?? 'Sala'} title="Convidar" footer={<Btn label={busy ? 'A enviar…' : `Enviar ${quem.length} convite${quem.length === 1 ? '' : 's'}`} disabled={!quem.length || busy} onPress={send} />}>
+    <Screen back eyebrow={r?.titulo ?? 'Sala'} title="Convidar" footer={<Btn label={busy ? 'A enviar…' : `Enviar ${quem.length} convite${quem.length === 1 ? '' : 's'}`} disabled={!quem.length || busy || !r} onPress={send} />}>
       <ShareTiles text={r ? `Entra na sala ${r.titulo} no MUNTU RUN` : ''} />
       <PeoplePicker value={quem} onChange={setQuem} />
+      {inviteError?<Problem error={inviteError}/>:null}
     </Screen>
   );
 }

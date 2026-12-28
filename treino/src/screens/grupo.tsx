@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { C, T } from '../theme';
 import { haptic } from '../motion';
 import { Icon } from '../brand';
@@ -171,36 +171,7 @@ function PedidoEntrada({ id, g, reload }: { id: string; g: any; reload: () => vo
 /* ═════════════ GR2 · Chat do grupo ═════════════ */
 export function GrupoChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const g = useApi<any>(`/grupos/${id}`);
-  const m = useMessages(`grupo:${id}`);
-  const [plus, setPlus] = useState(false);
-  const send = async (texto: string, tipo = 'texto', dados: Record<string, unknown> = {}) => {
-    await sendMessage(`grupo:${id}`, { texto, tipo, dados }).catch(() => {});
-    m.reload();
-  };
-  const items: Msg[] = (m.data ?? []).map((x) => ({ ...x }));
-  return (
-    <Screen back eyebrow={g.data ? `${g.data.membros} membros` : 'Chat'} title={g.data?.nome ?? 'Chat'} scroll={false} flush>
-      <KAV>
-        {m.error ? <View style={{ padding: 16 }}><Problem error={m.error} onRetry={m.reload} /></View> : <MessageList items={items} />}
-        {plus ? (
-          <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}>
-            <ActionTiles
-              items={[
-                { icon: 'calendar', t: 'Corrida', href: `/corrida-grupo?criar=1&grupo=${id}` },
-                { icon: 'gift', t: 'Cobrança', href: `/grupo-cobrar?id=${id}` },
-                { icon: 'warn', t: 'Alerta', href: `/grupo-alerta?id=${id}`, tone: 'red' },
-                { icon: 'flag', t: 'Desafio', href: '/gvg' },
-              ]}
-            />
-          </View>
-        ) : null}
-        <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: C.line }}>
-          <Composer onPlus={() => setPlus(!plus)} onSend={(t) => send(t)} />
-        </View>
-      </KAV>
-    </Screen>
-  );
+  return <Redirect href={{ pathname: '/comunidade', params: typeof id === 'string' && id ? { grupo: id } : {} }} />;
 }
 
 /* ═════════════ GR3 · Alerta ao grupo ═════════════ */

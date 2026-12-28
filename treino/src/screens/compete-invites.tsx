@@ -12,7 +12,7 @@ import {initials} from './group-visual';
 import {PayFlow} from '../pay';
 import {QR,shareText} from '../kit';
 import {when} from '../lib/fmt';
-const eligible=['desafio','foge','despique-vivo','gvg'];
+const eligible=['desafio','foge','despique-vivo','gvg','sombra-dupla'];
 export function useCompetitionInvites(active:boolean){
  const q=useApi<RoomSummary[]>(active?'/salas':null);
  const rooms=(Array.isArray(q.data)?q.data:[]).filter(r=>eligible.includes(r.tipo)&&r.estado==='aberta');
@@ -39,7 +39,7 @@ export function InviteDetail({id,onDone}:{id:string;onDone:()=>void}){
  const perform=async(fn:()=>Promise<void>)=>{if(busy)return;setBusy(true);setError('');try{await fn();}catch(e){setError(e instanceof Error?e.message:'Não foi possível concluir.');}finally{setBusy(false);}};
  if(!r)return <View style={s.empty}><Text style={s.title}>{q.error?'Convite indisponível':'A abrir convite…'}</Text>{q.error?<Action label="Tentar de novo" onPress={q.reload}/>:null}</View>;
  const owner=r.membros.find(m=>m.papel==='organizador'),fee=Number(r.dados.entradaKz??0),paid=r.eu&&['pago','pronto'].includes(r.eu.estado),accepted=r.eu&&['aceite','inscrito'].includes(r.eu.estado),manage=r.gerir&&r.donoId===r.membros.find(m=>m.eu)?.atletaId;
- const standard=r.tipo==='desafio',enter=()=>router.push((standard?'/desafio/sala':r.tipo==='foge'?'/foge':r.tipo==='gvg'?'/gvg':'/despique-vivo')+'?id='+id as never);
+ const standard=r.tipo==='desafio',enter=()=>router.push((standard?'/desafio/sala':r.tipo==='foge'?'/foge':r.tipo==='gvg'?'/gvg':r.tipo==='sombra-dupla'?'/sombra/desafio':'/despique-vivo')+'?id='+id as never);
  const accept=()=>{if(paid||accepted&&!fee){enter();return;} if(!standard){enter();return;}if(fee>0){setPay(true);return;}void perform(async()=>{await joinRoom(id);q.reload();onDone();enter();});};
  const state=(v:string)=>({convidado:'À espera',aceite:'Aceitou',inscrito:'Inscrito',pago:'Pago',pronto:'Pronto',recusado:'Recusou',pedido:'Pedido'} as Record<string,string>)[v]??v;
  return <>
@@ -51,7 +51,7 @@ export function InviteDetail({id,onDone}:{id:string;onDone:()=>void}){
    {link?<><View style={s.row}><Action label="Copiar link" icon="link" onPress={()=>void Clipboard.setStringAsync(link)}/><Action label={showQR?"Ocultar QR":"Mostrar QR"} onPress={()=>setShowQR(v=>!v)}/></View>{showQR?<View style={{alignItems:"center",backgroundColor:C.paper,borderRadius:16,padding:12}}><QR text={link} size={146}/></View>:null}</>:null}
    {error?<Text accessibilityRole="alert" style={{color:C.badDk,...T.small}}>{error}</Text>:null}
   </ScrollView>
-  {manage?<View style={s.row}><Action label="Cancelar desafio" onPress={()=>router.push(('/organizar/cancelar?id='+id) as never)}/><Action label="Abrir sala" primary onPress={enter}/></View>:<>{r.eu?.estado==='convidado'&&standard?<View style={s.row}><Action label="Recusar" disabled={busy} onPress={()=>void perform(async()=>{await leaveRoom(id,true);onDone();})}/><Action label="Contrapropor" disabled={busy} onPress={()=>router.push(('/desafio/contraproposta?id='+id) as never)}/></View>:null}<Action label={paid||accepted&&!fee?'Abrir sala':!standard?'Ver regras e responder':fee?'Aceitar e pagar':'Aceitar convite'} primary disabled={busy||r.estado!=='aberta'||!r.eu} onPress={accept}/></>}
+  {manage?standard?<View style={s.row}><Action label="Cancelar desafio" onPress={()=>router.push(('/organizar/cancelar?id='+id) as never)}/><Action label="Abrir sala" primary onPress={enter}/></View>:<Action label="Gerir partida" primary onPress={enter}/>:<>{r.eu?.estado==='convidado'&&standard?<View style={s.row}><Action label="Recusar" disabled={busy} onPress={()=>void perform(async()=>{await leaveRoom(id,true);onDone();})}/><Action label="Contrapropor" disabled={busy} onPress={()=>router.push(('/desafio/contraproposta?id='+id) as never)}/></View>:null}<Action label={paid||accepted&&!fee?'Abrir sala':!standard?'Ver regras e responder':fee?'Aceitar e pagar':'Aceitar convite'} primary disabled={busy||r.estado!=='aberta'||!r.eu} onPress={accept}/></>}
   <PayFlow open={pay} target={{para:'sala',alvo:id}} titulo={r.titulo} onClose={()=>setPay(false)} onPaid={()=>{setPay(false);q.reload();onDone();enter();}}/>
  </>;
 }

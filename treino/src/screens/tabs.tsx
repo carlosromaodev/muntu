@@ -104,51 +104,7 @@ export function TreinarScreen() {
 export { CompetirScreen } from "./compete-map";
 
 /* ═════════════ N4 · Comunidade ═════════════ */
-export function ComunidadeScreen() {
-  const groups = useApi<any[]>('/grupos');
-  const home = useApi<any>('/eu/inicio', { refocus: false });
-  const unread = home.data?.avisosPorLer ?? 0;
-  const msgs = useApi<{ porLer: number }>('/conversas/por-ler');
-  return (
-    <Screen eyebrow="Amigos, grupos e eventos" title="Comunidade">
-      <Up>
-        <Grid>
-          <BigTile icon="list" t="Feed" s="O que os amigos fizeram" href="/feed" />
-          <BigTile icon="message" t="Mensagens" s={msgs.data?.porLer ? `${msgs.data.porLer} por ler` : 'Conversas e grupos'} href="/mensagens" tone="ink" badge={msgs.data?.porLer ? String(msgs.data.porLer) : undefined} />
-          <BigTile icon="community" t="Amigos" s="Seguir e desafiar" href="/atleta" />
-          <BigTile icon="calendar" t="Eventos" s="Corridas da cidade" href="/eventos" />
-          <BigTile icon="bell" t="Notificações" s={unread ? `${unread} por ler` : 'Tudo lido'} href="/notificacoes" />
-          <BigTile icon="pin" t="Perto de ti" s="Percursos próximos" href="/perto" tone="orange" />
-        </Grid>
-      </Up>
-      <Up delay={80}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Lab>Os teus grupos</Lab>
-          <Mini label="Explorar grupos ›" href="/grupos-explorar" />
-        </View>
-        {groups.data ? (
-          groups.data.length ? (
-            groups.data.map((g, i) => <IconRow key={g.id} first={i === 0} icon="community" t={g.nome} s={`${g.membros} membro${g.membros === 1 ? '' : 's'}${g.estado !== 'activo' ? ' · pedido pendente' : ''}`} href={`/grupo?id=${g.id}`} right={g.estado !== 'activo' ? <St t="Pendente" tone="a" /> : undefined} />)
-          ) : (
-            <Empty title="Ainda não estás num grupo" sub="Os grupos combinam corridas, dividem inscrições e têm chat." action={<Two><Btn2 label="Explorar grupos" href="/grupos-explorar" /><Btn label="Criar grupo" href="/grupo-novo" /></Two>} />
-          )
-        ) : groups.error ? (
-          <Problem error={groups.error} onRetry={groups.reload} />
-        ) : (
-          <Loading />
-        )}
-      </Up>
-      <Up delay={140}>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Btn2 label="Convidar por QR" href="/convidar" style={{ flex: 1 }} />
-          <View style={{ flex: 1 }}>
-            <Btn label="Criar grupo" href="/grupo-novo" />
-          </View>
-        </View>
-      </Up>
-    </Screen>
-  );
-}
+export { CommunityWorkspace as ComunidadeScreen } from "./community-workspace";
 
 /* ═════════════ N5 · Perfil ═════════════ */
 export function PerfilScreen() {

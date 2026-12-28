@@ -18,8 +18,9 @@ export function MapWorkspace({mode,visible}:{mode:'home'|'compete';visible:boole
  const loc=useMapLocation(visible&&!activeRun);
  const home=useHomeScene(visible&&mode==='home',loc,frameHeight,Math.min(width,640),height,visible);
  const compete=useCompeteScene(visible&&mode==='compete',loc,frameHeight,width,height);
- const params=useGlobalSearchParams<{convite?:string}>(),seenInvite=useRef<string|null>(null);
+ const params=useGlobalSearchParams<{convite?:string;painel?:string}>(),seenInvite=useRef<string|null>(null),seenPanel=useRef<string|null>(null);
  useEffect(()=>{if(!params.convite){seenInvite.current=null;return;}if(visible&&mode==='compete'&&params.convite!==seenInvite.current&&/^[0-9a-f-]{36}$/i.test(params.convite)){seenInvite.current=params.convite;compete.openInvite(params.convite);}},[params.convite,visible,mode]);
+ useEffect(()=>{if(!params.painel){seenPanel.current=null;return;}if(visible&&mode==='compete'&&params.painel!==seenPanel.current){seenPanel.current=params.painel;if(params.painel==='convites')compete.showInvites();else if(params.painel==='jogos')compete.catalog();}},[params.painel,visible,mode]);
  const scene=mode==='home'?home:compete;
  // Keep the geographic viewport through a context change. Only GPS recenter,
  // a selected point, or live activity can request a camera movement.

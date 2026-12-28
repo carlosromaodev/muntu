@@ -16,6 +16,8 @@ import {useHomeRunUI} from '../lib/home-run-ui';
 
 type Game='despique'|'foge'|'revezamento'|'race'|'sombra'|'territorio'|'gvg'|'marcas'|'rankings';
 type Where='presencial'|'distancia';
+type CatalogGroup='jogos'|'equipas'|'provas';
+const GROUPS:{id:CatalogGroup;label:string;games:Game[];hint:string}[]=[{id:'jogos',label:'Jogos',games:['despique','foge','sombra'],hint:'Disputa uma corrida ou desafia a tua marca.'},{id:'equipas',label:'Equipas',games:['revezamento','gvg','territorio'],hint:'Corre em equipa ou conquista a cidade.'},{id:'provas',label:'Provas',games:['race','marcas','rankings'],hint:'Compete por resultados, marcas e prémios.'}];
 type Stage='compact'|'catalog'|'game'|'events'|'event'|'invites'|'invite';
 type Mode={id:Game;title:string;icon:IconName;tag:string;accent:string;bg:string;line:string;caption:string;description:string};
 const MODES:Mode[]=[
@@ -70,6 +72,8 @@ function SectionHead({mode,title,subtitle,onBack,onClose}:{mode?:Mode|null;title
 }
 export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocation>,frameHeight:number,deviceWidth:number,height:number){
  const width=Math.min(deviceWidth,640);
+ const [category,setCategory]=useState<CatalogGroup>('jogos'),[despiqueKind,setDespiqueKind]=useState<'corrida'|'percurso'>('corrida');
+ const currentGroup=GROUPS.find(g=>g.id===category)!;
  const [stage,setStage]=useState<Stage>('catalog'),[modeId,setModeId]=useState<Game|null>(null),[where,setWhere]=useState<Where>('presencial'),[selected,setSelected]=useState<PublicEvent|null>(null),[cluster,setCluster]=useState<PublicEvent[]>([]),[listTitle,setListTitle]=useState('Desafios neste ponto'),[focus,setFocus]=useState<LL|null>(null),[fit,setFit]=useState<LL[]|undefined>(),[collapseSignal,setCollapseSignal]=useState(0);
  const coord=`lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
  const [inviteId,setInviteId]=useState<string|null>(null);
@@ -106,7 +110,7 @@ export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocat
  const hideTop=()=>setCollapseSignal(x=>x+1);
  const catalog=()=>{setModeId(null);setSelected(null);setCluster([]);setFit(undefined);setStage('catalog');hideTop();};
  const collapse=()=>{setStage('compact');hideTop();};
- const game=(id:Game)=>{haptic('select');setModeId(id);setWhere('presencial');setSelected(null);setStage('game');hideTop();
+ const game=(id:Game)=>{haptic('select');setModeId(id);setCategory(GROUPS.find(g=>g.games.includes(id))?.id??'jogos');setWhere('presencial');setDespiqueKind('corrida');setSelected(null);setStage('game');hideTop();
    const ps=all.filter(e=>gameOf(e)===id&&e.onde!=='distancia').map(point).filter((p):p is LL=>!!p).slice(0,5);
    setFit(ps.length>0&&loc.here?[loc.here,...ps]:ps.length>1?ps:undefined);
  };
@@ -130,13 +134,13 @@ export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocat
    ]
  };
  const usable=frameHeight||height-60, maxH=Math.max(210,usable-148);
- const compactH=76, targetHeight=Math.min(maxH,stage==='compact'?compactH:stage==='catalog'?366:stage==='invite'?480:stage==='invites'?390:stage==='event'?278:stage==='events'?300:modeId==='despique'?372:344);
+ const compactH=76, targetHeight=Math.min(maxH,stage==='compact'?compactH:stage==='catalog'?416:stage==='invite'?480:stage==='invites'?390:stage==='event'?278:stage==='events'?300:modeId==='despique'?372:344);
  const maxWidth=Math.min(width-32,440),compactWidth=Math.min(maxWidth,mode?300:288);
  const reduced=useReducedMotion();
  const clickCompact=()=>{hideTop();setStage(modeId?'game':'catalog');};
  const goTerritory=()=>{useHomeRunUI.getState().requestPrepare('territorio');router.navigate('/inicio');};
  const physical=modeId==='despique'||modeId==='foge'||modeId==='revezamento';
- const gameCreate=()=>{if(modeId==='despique')navigate('/desafio?jogo=corrida&onde='+where);else if(modeId==='foge')navigate('/desafio?jogo=foge&onde=presencial');else if(modeId==='revezamento')navigate('/desafio?jogo=revezamento&onde=presencial');};
+ const gameCreate=()=>{if(modeId==='despique')navigate('/desafio?direct=1&jogo='+despiqueKind+'&onde='+where);else if(modeId==='foge')navigate('/desafio?direct=1&jogo=foge&onde=presencial');else if(modeId==='revezamento')navigate('/desafio?direct=1&jogo=revezamento&onde=presencial');};
  const territoryArea=home.data?.territorio?.km2;
  const rank=ranks.data?.eu?.posicao;
  const historyMode=modeId==='race'?races:modeId==='gvg'?groups:modeId==='marcas'?brands:null;
@@ -156,11 +160,12 @@ export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocat
         </Pressable>:stage==='catalog'?<>
           <SectionHead title="Escolhe o teu jogo" subtitle="MUNTU · COMPETIR" onClose={collapse}/>
           <Pressable testID="compete-invitations" accessibilityRole="button" onPress={showInvites} style={[s.row,{minHeight:44}]}><Icon name="flag" size={18} color={C.accent}/><Text style={[s.name,s.fill]}>Convites{invites.received.length?" · "+invites.received.length+" por responder":""}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>
-          <ScrollView showsVerticalScrollIndicator={false} style={s.fill} contentContainerStyle={s.grid}>
-            {MODES.map(m=><Pressable key={m.id} testID={'compete-mode-'+m.id} accessibilityRole="button" accessibilityLabel={m.title} onPress={()=>game(m.id)} style={({pressed})=>[s.tile,pressed&&{backgroundColor:m.bg}]}>
-              <View style={[s.tileGlyph,{backgroundColor:m.bg}]}><Icon name={m.icon} size={21} color={m.accent}/></View><Text style={s.tileTitle} numberOfLines={2} adjustsFontSizeToFit>{m.title}</Text>
-            </Pressable>)}
-          </ScrollView><Text style={s.hint} numberOfLines={1}>Escolhe um jogo ou toca num desafio no mapa.</Text>
+          <View style={s.categoryBar}>{GROUPS.map(g=><Pressable key={g.id} testID={'compete-category-'+g.id} accessibilityRole="button" accessibilityState={{selected:g.id===category}} onPress={()=>{haptic('select');setCategory(g.id);}} style={[s.category,g.id===category&&s.categoryActive]}><Text style={[s.categoryText,{color:g.id===category?C.ink:C.dkMuted}]} numberOfLines={1}>{g.label}</Text></Pressable>)}</View>
+          <ScrollView showsVerticalScrollIndicator={false} style={s.fill} contentContainerStyle={{gap:9,paddingBottom:3}} key={category}>
+            {currentGroup.games.map((id,i)=>{const m=modeFor(id);return <Animated.View key={m.id} entering={reduced?undefined:FadeInDown.duration(220).delay(i*35)}><Pressable testID={'compete-mode-'+m.id} accessibilityRole="button" accessibilityLabel={m.title} onPress={()=>game(m.id)} style={({pressed})=>[s.catalogCard,pressed&&{borderColor:m.line,backgroundColor:m.bg}]}>
+              <View style={[s.catalogGlyph,{backgroundColor:m.bg}]}><Icon name={m.icon} size={26} color={m.accent}/></View><View style={s.fill}><Text style={s.catalogTitle}>{m.title}</Text><Text style={s.catalogCaption} numberOfLines={2}>{m.caption}</Text></View><View style={s.catalogArrow}><Icon name="chevron" color={m.accent} size={18}/></View>
+            </Pressable></Animated.View>})}
+          </ScrollView>
         </>:stage==='invites'?<>
           <SectionHead title="Convites" subtitle="MUNTU · COMPETIR" onBack={back} onClose={collapse}/>
           <InviteList query={invites} onOpen={openInvite}/>
@@ -186,6 +191,9 @@ export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocat
           <ScrollView style={s.fill} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:9,paddingBottom:3}}>
             <View style={[s.description,{borderColor:mode.line,backgroundColor:mode.bg}]}><Icon name={mode.icon} size={24} color={mode.accent}/><Text style={[s.body,s.fill]}>{mode.description}</Text></View>
             {modeId==='despique'?<View style={s.segment}>{(['presencial','distancia'] as const).map(v=><Pressable key={v} testID={'compete-where-'+v} accessibilityRole="button" accessibilityState={{selected:where===v}} onPress={()=>chooseWhere(v)} style={[s.segmentButton,where===v&&s.segmentOn]}><Icon name={v==='presencial'?'pin':'globe'} color={where===v?C.ink:C.dkMuted} size={16}/><Text style={[s.name,{color:where===v?C.ink:C.dkMuted}]}>{v==='presencial'?'Presencial':'À distância'}</Text></Pressable>)}</View>:null}
+            {modeId==='despique'?<View style={s.segment}>{(['corrida','percurso'] as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:despiqueKind===v}} onPress={()=>setDespiqueKind(v)} style={[s.segmentButton,despiqueKind===v&&s.segmentOn]}><Text style={[s.name,{color:despiqueKind===v?C.ink:C.dkMuted}]}>{v==='corrida'?'Corrida':'Percurso'}</Text></Pressable>)}</View>:null}
+            {modeId==='foge'||modeId==='revezamento'?<Pressable accessibilityRole="button" onPress={()=>navigate(modeId==='foge'?'/foge':'/despique-vivo')} style={s.row}><Icon name="play" size={20} color={mode.accent}/><View style={s.fill}><Text style={s.name}>Partidas e organização ao vivo</Text><Text style={s.small}>Salas, equipas e resultados</Text></View><Icon name="chevron" color={C.dkMuted} size={17}/></Pressable>:null}
+            {modeId==='sombra'?<Pressable accessibilityRole="button" onPress={()=>navigate('/sombra')} style={s.row}><Icon name="community" size={20} color={mode.accent}/><View style={s.fill}><Text style={s.name}>Sombra entre amigos</Text><Text style={s.small}>Convites e desafios de marca</Text></View><Icon name="chevron" color={C.dkMuted} size={17}/></Pressable>:null}
             {physical?<>
               <View style={s.rowHead}><Text style={s.lab}>{modeId==='despique'&&where==='distancia'?'DESAFIOS À DISTÂNCIA':'DESAFIOS NESTA ZONA'}</Text><Text style={s.small}>{open.data?compactCount(shown.length):open.error?'Indisponível':'A procurar…'}</Text></View>
               {openRows.map(e=><EventRow key={e.id} event={e} onPress={()=>selectEvent(e)}/>)}
@@ -197,11 +205,12 @@ export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocat
           {physical?<View style={s.actions}><PressAction label="Ver abertos" icon="list" onPress={()=>{setCluster(shown);setListTitle(where==='distancia'?'Desafios à distância':'Desafios nesta zona');setStage('events');hideTop();}}/><PressAction label={modeId==='foge'?'Criar Foge!':modeId==='revezamento'?'Criar revezamento':'Criar despique'} primary icon="plus" onPress={gameCreate}/></View>:modeId==='race'?<View style={s.actions}><PressAction label="Ver provas" onPress={()=>navigate('/race')} /><PressAction label="Criar Race" icon="plus" primary onPress={()=>navigate('/race?criar=1')}/></View>:modeId==='sombra'?<PressAction label="Escolher sombra" icon="ghost" primary onPress={()=>navigate('/shadow')}/>:modeId==='territorio'?<View style={s.actions}><PressAction label="Regras" onPress={()=>navigate('/territorio/regras')}/><PressAction label="Conquistar" icon="territory" primary onPress={goTerritory}/></View>:modeId==='gvg'?<View style={s.actions}><PressAction label="Ver liga" onPress={()=>navigate('/gvg/liga')}/><PressAction label="Desafiar grupo" icon="community" primary onPress={()=>navigate('/gvg')}/></View>:modeId==='marcas'?<PressAction label="Ver desafios de marca" icon="gift" primary onPress={()=>navigate('/patrocinado')}/>:<PressAction label="Abrir rankings" primary icon="trophy" onPress={()=>navigate('/rankings')}/>}
         </>:null}
       </Animated.View>;
- return {map,notice,top,utility,content,width:stage==='compact'?compactWidth:maxWidth,height:targetHeight,radius:stage==='compact'?compactH/2:28,running:false,openInvite};
+ return {map,notice,top,utility,content,width:stage==='compact'?compactWidth:maxWidth,height:targetHeight,radius:stage==='compact'?compactH/2:28,running:false,openInvite,showInvites,catalog};
 }
 const s=StyleSheet.create({
  frame:{flex:1,backgroundColor:C.sand},top:{position:'absolute',top:12,left:16,right:16,alignItems:'center',gap:8},location:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:5,borderRadius:16,minHeight:28,maxWidth:'100%',paddingHorizontal:10,backgroundColor:C.paper,borderWidth:1,borderColor:C.line},locationText:{...type(11,400),color:C.ink,flexShrink:1},bottom:{position:'absolute',bottom:23,left:16,right:16,alignItems:'center',gap:10},floating:{alignSelf:'stretch',flexDirection:'row',alignItems:'center',justifyContent:'space-between'},legend:{flexDirection:'row',gap:7,alignItems:'center',backgroundColor:C.paper,borderRadius:21,paddingHorizontal:12,minHeight:37,borderWidth:1,borderColor:C.line},legendDot:{width:8,height:8,borderRadius:4},locate:{width:46,height:46,borderRadius:23,backgroundColor:C.paper,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  island:{backgroundColor:C.ink,overflow:'hidden',alignSelf:'center',shadowColor:C.ink,shadowOpacity:.24,shadowRadius:16,shadowOffset:{width:0,height:6},elevation:8},inner:{padding:14,gap:10},compact:{height:76,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:11},head:{flexDirection:'row',alignItems:'center',gap:9},fill:{flex:1,minWidth:0},mark:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center'},circle:{width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2},heading:{...type(16,500),color:C.paper},lab:{...T.tab,color:C.dkMuted,letterSpacing:.6},body:{...T.p,color:C.paper},small:{...type(11),color:C.dkMuted},name:{...type(13,500),color:C.paper},hint:{...type(10),color:C.dkMuted,textAlign:'center'},grid:{flexDirection:'row',flexWrap:'wrap',gap:6},tile:{width:'31.55%',flexGrow:1,minHeight:64,borderRadius:16,backgroundColor:C.dk2,borderWidth:1,borderColor:C.dkLine,alignItems:'center',justifyContent:'center',gap:4,paddingVertical:5,paddingHorizontal:3},tileGlyph:{width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center'},tileTitle:{...type(11,500),color:C.paper,textAlign:'center'},
+ categoryBar:{flexDirection:"row",backgroundColor:C.dk2,borderRadius:24,padding:4,gap:4},category:{flex:1,minHeight:36,justifyContent:"center",alignItems:"center",borderRadius:20,paddingHorizontal:3},categoryActive:{backgroundColor:C.paper},categoryText:{...type(11,500)},catalogCard:{flexDirection:"row",gap:12,padding:10,minHeight:66,alignItems:"center",backgroundColor:C.dk2,borderWidth:1,borderColor:C.dkLine,borderRadius:20},catalogGlyph:{height:44,width:44,borderRadius:22,alignItems:"center",justifyContent:"center"},catalogTitle:{...type(15,500),color:C.paper},catalogCaption:{...type(11),color:C.dkMuted,marginTop:3},catalogArrow:{width:34,height:34,borderRadius:17,backgroundColor:C.dk3,alignItems:"center",justifyContent:"center"},
  description:{padding:10,borderWidth:1,borderRadius:17,flexDirection:'row',alignItems:'center',gap:9},row:{flexDirection:'row',alignItems:'center',gap:9,minHeight:52,borderRadius:14,borderWidth:1,borderColor:C.dkLine,padding:8},smallGlyph:{width:33,height:33,borderRadius:16,alignItems:'center',justifyContent:'center'},rowHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:5},segment:{flexDirection:'row',backgroundColor:C.dk2,borderRadius:20,padding:3,gap:4},segmentButton:{flex:1,minHeight:38,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,borderRadius:19},segmentOn:{backgroundColor:C.paper},metrics:{flexDirection:'row',gap:6},metric:{flex:1,minWidth:0,backgroundColor:C.dk2,borderRadius:13,padding:9,gap:4},metricValue:{...type(18,300),color:C.paper,fontVariant:['tabular-nums']},actions:{flexDirection:'row',gap:7},action:{flex:1,minHeight:46,paddingHorizontal:8,borderRadius:24,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:5,borderWidth:1,borderColor:C.dkLine},primary:{backgroundColor:C.accent,borderColor:C.accent},actionText:{...type(12,500),textAlign:'center'}
 });
 

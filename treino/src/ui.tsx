@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, PressableProps, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewStyle } from 'react-native';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming, withSpring, FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { router } from 'expo-router';
+import { router,usePathname } from 'expo-router';
+import {Icon,Mark} from './brand';
+import {competitionRoute} from './lib/competition-routes';
 import { StatusBar } from 'expo-status-bar';
 import { C, GUTTER, T } from './theme';
 import { DUR, haptic, HapticKind, RM, timing } from './motion';
@@ -11,6 +13,9 @@ import { useFit } from './responsive';
 /* ───────────── modo escuro (em actividade) ───────────── */
 
 const DarkCtx = createContext(false);
+const IslandCtx = createContext(false);
+const CompetitionDesignCtx=createContext(false);
+export const useCompetitionDesign=()=>useContext(CompetitionDesignCtx);
 export const useDark = () => useContext(DarkCtx);
 /** Força o modo escuro num bloco (cartões grafite dentro de telas claras). */
 export const Dark = ({ children }: { children: React.ReactNode }) => <DarkCtx.Provider value>{children}</DarkCtx.Provider>;
@@ -116,11 +121,42 @@ type ScreenProps = {
   /** Passo do registo (0 Conta · 1 Perfil · 2 Acessos · 3 Amigos · 4 Pronto). */
   step?: number;
 };
+/** Same brand/control shape on every competitive detail. Footer content is
+ * the original screen's own actions and retains all validation and callbacks. */
+function CompetitionActionIsland({title,route,footer,live,back,bottom}:{title?:string;route:NonNullable<ReturnType<typeof competitionRoute>>;footer?:React.ReactNode;live:boolean;back?:boolean|(()=>void);bottom:number}){
+  const [expanded,setExpanded]=useState(false),reduce=useReducedMotion(),p=useSharedValue(0);
+  const [measured,setMeasured]=useState(0);
+  useEffect(()=>{setExpanded(false);},[route.route]);
+  useEffect(()=>{p.value=reduce?Number(expanded):withSpring(Number(expanded),{stiffness:260,damping:27,mass:.85,overshootClamping:true});},[expanded,reduce,p]);
+  const extra=useAnimatedStyle(()=>({height:p.value*measured,opacity:p.value}));
+  const goBack=()=>typeof back==='function'?back():router.canGoBack()?router.back():router.replace('/competir');
+  const go=(path:string)=>{setExpanded(false);router.navigate(path as never);};
+  return <DarkCtx.Provider value={true}><IslandCtx.Provider value={true}>
+    <Animated.View testID="competition-detail-island" entering={reduce?undefined:FadeInDown.duration(200)} style={{marginHorizontal:16,marginTop:8,marginBottom:bottom+10,padding:12,gap:10,borderRadius:26,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.20,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:7}}>
+      {!live?<View style={{flexDirection:'row',alignItems:'center',gap:10}}>
+        <View style={{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.accent}}><Mark size={24} color={C.ink}/></View>
+        <View style={{flex:1,minWidth:0}}><Text style={[T.tab,{color:route.accent,letterSpacing:.6}]} numberOfLines={1}>{route.label.toUpperCase()} · MUNTU</Text><Text style={[T.bodyStrong,{color:C.paper}]} numberOfLines={1}>{title&&title!=='…'?title:'Centro de comando'}</Text></View>
+        <Press accessibilityLabel="Voltar" onPress={goBack} style={{width:42,height:42,borderRadius:21,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2}}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" color={C.paper} size={20}/></View></Press>
+        <Press testID="competition-detail-options" accessibilityLabel={expanded?'Recolher opções':'Expandir opções de competição'} accessibilityState={{expanded}} onPress={()=>setExpanded(v=>!v)} style={{width:42,height:42,borderRadius:21,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2}}><Icon name={expanded?'down':'up'} color={C.paper} size={20}/></Press>
+      </View>:null}
+      {!live?<Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[{overflow:'hidden'},extra]}>
+        <View onLayout={e=>setMeasured(Math.ceil(e.nativeEvent.layout.height))} style={{position:'absolute',top:0,left:0,right:0,gap:8,paddingBottom:2}}>
+          <Press onPress={()=>go('/competir?painel=jogos')} style={{flexDirection:'row',alignItems:'center',minHeight:44,paddingHorizontal:12,borderRadius:18,backgroundColor:C.dk2,gap:10}}><Icon name="compete" color={C.accent} size={21}/><Text style={[T.bodyStrong,{color:C.paper,flex:1}]}>Todos os jogos</Text><Icon name="chevron" color={C.dkMuted} size={18}/></Press>
+          <Press onPress={()=>go('/competir?painel=convites')} style={{flexDirection:'row',alignItems:'center',minHeight:44,paddingHorizontal:12,borderRadius:18,backgroundColor:C.dk2,gap:10}}><Icon name="flag" color={C.accent} size={21}/><Text style={[T.bodyStrong,{color:C.paper,flex:1}]}>Os teus convites</Text><Icon name="chevron" color={C.dkMuted} size={18}/></Press>
+        </View>
+      </Animated.View>:null}
+      {footer?<View style={{gap:8}}>{footer}</View>:null}
+    </Animated.View>
+  </IslandCtx.Provider></DarkCtx.Provider>;
+}
 export function Screen({ dark = false, eyebrow, title, back, right, footer, children, scroll = true, flush = false, bare = false, step }: ScreenProps) {
   const ins = useSafeAreaInsets();
+  const path=usePathname(),route=competitionRoute(path);
+  // Do not introduce navigation into a live recorder, a spectator's map,
+  // or a dedicated messaging surface. Existing in-game action footers stay.
+  const contextual=!!route&&!route.chat&&(!route.live&&(!bare||!!footer)||!!footer);
   const bg = dark ? C.ink : C.paper;
   const line = dark ? C.dkLine : C.line;
-  // A barra de passos do registo fica no corpo, logo abaixo da linha do cabeçalho (como no desenho).
   const body = (
     <View style={[!flush && { paddingHorizontal: GUTTER, paddingVertical: 14, gap: 12 }]}>
       {step !== undefined ? <View style={flush ? { paddingHorizontal: GUTTER, paddingTop: 14, paddingBottom: 12 } : null}><Steps at={step} /></View> : null}
@@ -128,13 +164,19 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
     </View>
   );
   return (
-    <DarkCtx.Provider value={dark}>
+    <DarkCtx.Provider value={dark}><CompetitionDesignCtx.Provider value={contextual&&!route?.live}>
       <View style={{ flex: 1, backgroundColor: bg, paddingTop: ins.top }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
-        {/* Em tablets e no navegador a coluna fica com a largura de um telemóvel grande, centrada. */}
         <View style={{ flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center' }}>
         {!bare && (title || eyebrow) ? (
-          <View style={[s.hd, { borderColor: line }]}>
+          contextual&&!route?.live?<View style={{paddingHorizontal:16,paddingTop:9,paddingBottom:12,gap:11,borderBottomWidth:1,borderColor:line}}>
+            <View style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:40}}>
+              {back?<Press accessibilityLabel="Voltar" onPress={typeof back==='function'?back:()=>router.canGoBack()?router.back():router.replace('/competir')} style={{width:39,height:39,borderRadius:20,backgroundColor:dark?C.dk2:C.sand,alignItems:'center',justifyContent:'center'}}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" color={dark?C.paper:C.ink} size={20}/></View></Press>:null}
+              <View style={{flex:1,minWidth:0}}><Text style={[T.tab,{color:dark?route?.accent:C.muted,letterSpacing:.8}]} numberOfLines={1}>MUNTU RUN / {route?.label.toUpperCase()}</Text>{eyebrow?<Text style={[T.small,{color:dark?C.dkMuted:C.muted}]} numberOfLines={2}>{eyebrow}</Text>:null}</View>
+              {right}
+            </View>
+            {title?<Text style={{...T.h3,color:dark?C.paper:C.ink,fontSize:26,lineHeight:31}}>{title}</Text>:null}
+          </View>:<View style={[s.hd, { borderColor: line }]}>
             <View style={s.eb}>
               {back ? <Back onPress={typeof back === 'function' ? back : undefined} /> : null}
               {eyebrow ? <Lab style={{ flex: 1 }}>{eyebrow}</Lab> : <View style={{ flex: 1 }} />}
@@ -144,16 +186,16 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
           </View>
         ) : null}
         {scroll ? (
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false}>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {body}
           </ScrollView>
         ) : (
           <View style={[{ flex: 1 }, !flush && { paddingHorizontal: GUTTER, paddingVertical: 14, gap: 12 }]}>{children}</View>
         )}
-        {footer ? <View style={[s.ft, { borderColor: line, paddingBottom: 12 + (bare ? ins.bottom : 0) }]}>{footer}</View> : null}
+        {contextual&&route?<CompetitionActionIsland route={route} title={title} footer={footer} live={route.live} back={back} bottom={route.tabbed?0:ins.bottom}/>:footer ? <View style={[s.ft, { borderColor: line, paddingBottom: 12 + (bare ? ins.bottom : 0) }]}>{footer}</View> : null}
         </View>
       </View>
-    </DarkCtx.Provider>
+    </CompetitionDesignCtx.Provider></DarkCtx.Provider>
   );
 }
 
@@ -215,7 +257,7 @@ export function Back({ onPress }: { onPress?: () => void }) {
 
 /** Botão principal (.pb): grafite no papel, laranja no escuro. */
 export function Btn({ label, onPress, href, disabled, danger }: { label: string; onPress?: () => void; href?: string; disabled?: boolean; /** Vermelho (cancelar e devolver, apagar conta). */ danger?: boolean }) {
-  const dk = useDark();
+  const dk = useDark(), localIsland=useContext(IslandCtx),modern=useCompetitionDesign(),island=localIsland||modern;
   const { onLayout, fit } = useLineFit(label);
   return (
     <Press
@@ -224,12 +266,12 @@ export function Btn({ label, onPress, href, disabled, danger }: { label: string;
       href={href}
       disabled={disabled}
       style={({ hovered }) => [
-        s.pb,
+        s.pb, island&&{borderRadius:25,paddingHorizontal:13},
         { backgroundColor: danger ? (hovered ? '#8f1c13' : C.bad) : dk ? (hovered ? C.accentHover : C.accent) : hovered ? C.earth : C.ink },
         disabled && { opacity: 0.4 },
       ]}
     >
-      <Text style={[T.btn, fit, { color: dk && !danger ? C.ink : C.paper }]} numberOfLines={1}>
+      <Text style={[T.btn,island&&{letterSpacing:.15,textTransform:"none"},fit,{ color: dk && !danger ? C.ink : C.paper }]} numberOfLines={1}>
         {label}
       </Text>
     </Press>
@@ -237,12 +279,12 @@ export function Btn({ label, onPress, href, disabled, danger }: { label: string;
 }
 /** Botão secundário (.sbn): contorno. */
 export function Btn2({ label, onPress, href, style }: { label: string; onPress?: () => void; href?: string; style?: StyleProp<ViewStyle> }) {
-  const { fg } = useInk();
+  const { fg,dk } = useInk(),localIsland=useContext(IslandCtx),modern=useCompetitionDesign(),island=localIsland||modern;
   const { onLayout, fit } = useLineFit(label);
   return (
-    <Press onLayout={onLayout} onPress={onPress} href={href} style={({ hovered }) => [s.sbn, { borderColor: fg }, hovered && { backgroundColor: C.ink }, style]}>
+    <Press onLayout={onLayout} onPress={onPress} href={href} style={({ hovered }) => [s.sbn,island&&{borderRadius:25,paddingHorizontal:13},{ borderColor:island?(dk?C.dkLine:C.lineStrong):fg }, hovered && { backgroundColor: island&&dk?C.dk2:C.ink }, style]}>
       {({ hovered }) => (
-        <Text style={[T.btn, fit, { color: hovered ? C.paper : fg }]} numberOfLines={1}>
+        <Text style={[T.btn,island&&{letterSpacing:.15,textTransform:"none"},fit,{ color: hovered ? C.paper : fg }]} numberOfLines={1}>
           {label}
         </Text>
       )}
@@ -300,10 +342,10 @@ export const Two = ({ children, ratio }: { children: React.ReactNode; ratio?: [n
 
 /** Cartão de areia (.cr) ou laranja (.or). */
 export function Card({ children, tone = 'sand', href, onPress, style }: { children: React.ReactNode; tone?: 'sand' | 'orange' | 'ink'; href?: string; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
-  const { card } = useInk();
+  const { card,dk } = useInk(),modern=useCompetitionDesign();
   const base = tone === 'orange' ? C.accent : tone === 'ink' ? C.ink : card;
   const hover = tone === 'orange' ? C.accentHover : tone === 'ink' ? C.dk2 : card === C.sand ? C.sandHover : C.dk3;
-  const content = (hov: boolean) => [tone === 'orange' ? s.or : s.cr, { backgroundColor: hov ? hover : base }, style];
+  const content = (hov: boolean) => [tone === 'orange' ? s.or : s.cr, { backgroundColor: hov ? hover : base },modern&&{borderRadius:18,borderWidth:1,borderColor:tone==='orange'?C.accent:tone==='ink'||dk?C.dkLine:C.line,padding:14,gap:11}, style];
   const inner = tone === 'orange' ? <DarkCtx.Provider value={false}><OrangeCtx.Provider value>{children}</OrangeCtx.Provider></DarkCtx.Provider> : tone === 'ink' ? <DarkCtx.Provider value>{children}</DarkCtx.Provider> : children;
   if (!href && !onPress) return <View style={content(false)}>{inner}</View>;
   return (
@@ -317,10 +359,10 @@ export const useOnOrange = () => useContext(OrangeCtx);
 
 /** Iniciais num quadrado (.av); "me" em laranja. */
 export function Av({ t, me, color, size = 34 }: { t: string; me?: boolean; color?: string; size?: number }) {
-  const { av, fg } = useInk();
+  const { av, fg } = useInk(),modern=useCompetitionDesign();
   const bg = me ? C.accent : color ?? av;
   return (
-    <View style={{ width: size, height: size, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+    <View style={{ width: size, height: size,borderRadius:modern?size/2:0, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
       <Text style={[T.mini, { letterSpacing: 0.4, fontSize: 11, color: me ? C.ink : color ? C.paper : fg }]}>{t}</Text>
     </View>
   );
@@ -352,9 +394,9 @@ export function Face({ uri, name, color, size = 44, ring }: { uri?: string | nul
 
 /** Linha de lista (.r). */
 export function Row({ left, title, sub, right, href, onPress, first }: { left?: React.ReactNode; title: string; sub?: string; right?: React.ReactNode; href?: string; onPress?: () => void; first?: boolean }) {
-  const { line, sub: subC, dk } = useInk();
+  const { line, sub: subC, dk } = useInk(),modern=useCompetitionDesign();
   const body = (hov: boolean) => (
-    <View style={[s.r, { borderColor: line }, first && { borderTopWidth: 0 }, hov && { backgroundColor: dk ? C.dk2 : '#f4f1ea' }]}>
+    <View style={[s.r, { borderColor: line }, first && { borderTopWidth: 0 },modern&&{borderWidth:1,borderColor:line,borderRadius:16,padding:12,marginBottom:7,backgroundColor:dk?C.dk2:C.sand}, hov && { backgroundColor: dk ? C.dk2 : '#f4f1ea' }]}>
       {left}
       <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
         <Txt style={T.bodyStrong} numberOfLines={1}>
@@ -406,10 +448,10 @@ export function St({ t, tone = 'm' }: { t: string; tone?: 'g' | 'a' | 'r' | 'm' 
 
 /** Aviso (.note). */
 export function Note({ children, tone = 'k' }: { children: React.ReactNode; tone?: 'g' | 'a' | 'r' | 'k' }) {
-  const dk = useDark();
+  const dk = useDark(),modern=useCompetitionDesign();
   const m = { g: [C.okBg, C.ok], a: [C.warnBg, C.warn], r: [C.badBg, C.bad], k: [dk ? C.dk2 : C.ink, C.paper] }[tone];
   return (
-    <View style={{ backgroundColor: m[0], paddingVertical: 11, paddingHorizontal: 14 }}>
+    <View style={{ backgroundColor:m[0],paddingVertical:11,paddingHorizontal:14,borderRadius:modern?14:0 }}>
       <Text style={[T.p, { fontFamily: 'Outfit_500Medium', color: m[1] }]}>{children}</Text>
     </View>
   );
@@ -485,12 +527,12 @@ export function Big({ n, unit, size = 56, color, count = true }: { n: string; un
 
 /** Quadros de estatística (.stats). */
 export function Stats({ items }: { items: [string, string][] }) {
-  const { card, sub } = useInk();
+  const { card, sub } = useInk(),modern=useCompetitionDesign();
   const w = useCellW(items.length || 1);
   return (
     <View style={{ flexDirection: 'row', gap: 4 }}>
       {items.map(([v, k]) => (
-        <View key={k} style={{ flex: 1, backgroundColor: card, padding: 11, gap: 4, minWidth: 0 }}>
+        <View key={k} style={{ flex: 1, backgroundColor: card, padding: 11, gap: 4, minWidth: 0,borderRadius:modern?14:0 }}>
           <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 21, lineHeight: 22, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
             {v}
           </Txt>
@@ -557,17 +599,17 @@ function SparkBar({ pct, delay, color }: { pct: number; delay: number; color: st
 
 /** Selector segmentado (.seg) com o fundo a deslizar. */
 export function Seg({ options, value, onChange }: { options: string[]; value: number; onChange: (i: number) => void }) {
-  const { dk } = useInk();
+  const { dk } = useInk(),modern=useCompetitionDesign();
   const [w, setW] = useState(0);
   const x = useSharedValue(0);
   const cell = w ? (w - 8 - (options.length - 1) * 4) / options.length : 0;
   useEffect(() => {
-    x.value = withTiming(value * (cell + 4), timing(DUR.seg));
-  }, [value, cell, x]);
+    x.value = modern?withSpring(value*(cell+4),{stiffness:280,damping:29,mass:.85,overshootClamping:true}):withTiming(value * (cell + 4), timing(DUR.seg));
+  }, [value, cell, x,modern]);
   const a = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', gap: 4, padding: 4, backgroundColor: dk ? C.dk2 : C.sand }}>
-      {cell > 0 ? <Animated.View style={[{ position: 'absolute', top: 4, left: 4, height: 32, width: cell, backgroundColor: dk ? C.accent : C.paper }, a]} /> : null}
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ flexDirection: 'row', gap: 4,padding:4,borderRadius:modern?24:0,backgroundColor: dk ? C.dk2 : C.sand }}>
+      {cell > 0 ? <Animated.View style={[{ position: 'absolute', top: 4, left: 4, height:modern?38:32,width:cell,borderRadius:modern?20:0,backgroundColor:dk?C.accent:C.paper }, a]} /> : null}
       {options.map((o, i) => (
         <Pressable
           key={o}
@@ -577,9 +619,9 @@ export function Seg({ options, value, onChange }: { options: string[]; value: nu
             haptic('select');
             onChange(i);
           }}
-          style={{ flex: 1, height: 32, alignItems: 'center', justifyContent: 'center' }}
+          style={{ flex:1,height:modern?38:32,alignItems:'center',justifyContent:'center' }}
         >
-          <Text style={[T.chip, { letterSpacing: 1.2, color: dk && i === value ? C.ink : dk ? C.paper : C.ink }]} numberOfLines={1}>
+          <Text style={[T.chip, { letterSpacing:modern?.2:1.2, color: dk && i === value ? C.ink : dk ? C.paper : C.ink }]} numberOfLines={1}>
             {o}
           </Text>
         </Pressable>
@@ -717,7 +759,7 @@ const s = StyleSheet.create({
 
 /** Campo de texto com a etiqueta do desenho (.fld) e o traço por baixo. */
 export function Input({ label, hint, style, big, ...p }: TextInputProps & { label: string; hint?: string; big?: boolean }) {
-  const { fg, sub } = useInk();
+  const { fg, sub,dk } = useInk(),modern=useCompetitionDesign();
   const [focus, setFocus] = useState(false);
   return (
     <View style={{ gap: 6 }}>
@@ -727,7 +769,7 @@ export function Input({ label, hint, style, big, ...p }: TextInputProps & { labe
         {...p}
         onFocus={(e) => (setFocus(true), p.onFocus?.(e))}
         onBlur={(e) => (setFocus(false), p.onBlur?.(e))}
-        style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { minHeight: big ? 56 : 40, borderBottomWidth: focus ? 2 : 1, borderColor: focus ? C.accent : fg, fontFamily: big ? 'Outfit_300Light' : 'Outfit_400Regular', fontSize: big ? 34 : 16, letterSpacing: big ? 6 : 0, color: fg, paddingVertical: 4 }, style]}
+        style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { minHeight: big ? 56 : 40, borderBottomWidth: focus ? 2 : 1, borderColor: focus ? C.accent : fg, fontFamily: big ? 'Outfit_300Light' : 'Outfit_400Regular', fontSize: big ? 34 : 16, letterSpacing: big ? 6 : 0, color: fg,paddingVertical:4},modern&&{minHeight:big?58:48,borderWidth:1,borderColor:focus?C.accent:dk?C.dkLine:C.line,borderRadius:15,paddingHorizontal:12,backgroundColor:dk?C.dk2:C.sand},style]}
       />
       {hint ? <Text style={[T.small, { color: sub }]}>{hint}</Text> : null}
     </View>

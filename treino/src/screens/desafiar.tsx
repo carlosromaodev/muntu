@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Platform, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { create } from 'zustand';
 import * as Clipboard from 'expo-clipboard';
@@ -21,6 +21,7 @@ import { isRunParticipant, joinRoom, leaveRoom, patchMember, patchRoom, sendMess
 import { dayMonth, dur, first, hhmm, initials, km, pace, weekday } from '../lib/fmt';
 import { toLL, LUANDA } from '../lib/geo';
 import { askAccess, contactList } from '../lib/access';
+import { InviteEmpty, InviteMethods, InviteRow, InviteSearch, InviteSection, InviteSelection, normalizeInviteName } from './game-invite-picker';
 
 /* ═════════════ Motor comum dos desafios: Jogo → Quem → Onde → Regras → Entrada → Rever ═════════════ */
 
@@ -148,15 +149,30 @@ function Rule({ t, s, v, on }: { t: string; s?: string; v: boolean; on: (v: bool
 
 /* ═════════════ CP3 / CP3D · Escolhe o jogo ═════════════ */
 export function JogoScreen() {
-  const p = useLocalSearchParams<{ contra?: string; onde?: string; jogo?: string }>();
+  const p = useLocalSearchParams<{ contra?: string; onde?: string; jogo?: string; direct?: string }>();
   const { d, set, reset } = useDesafio();
   const contra = useApi<any>(p.contra ? `/atletas/${p.contra}/perfil` : null);
+  const jogo = typeof p.jogo === 'string' && Object.prototype.hasOwnProperty.call(GAME, p.jogo) ? p.jogo as Jogo : null;
+  const onde = p.onde === 'distancia' ? 'distancia' : 'presencial';
+  const direct = p.direct === '1' && !p.contra && !!jogo && (p.onde === 'distancia' || p.onde === 'presencial')
+    && (!['foge','revezamento'].includes(jogo) || onde === 'presencial') && (jogo !== 'sombra' || onde === 'distancia');
+  const redirect = useRef(false);
   useEffect(() => {
-    reset({ onde: p.onde === 'distancia' ? 'distancia' : 'presencial', contra: p.contra ?? null, jogo: typeof p.jogo === 'string' && Object.prototype.hasOwnProperty.call(GAME, p.jogo) ? p.jogo as Jogo : 'corrida' });
-  }, [p.contra, p.onde, p.jogo]);
+    if (direct && jogo) {
+      if (redirect.current) return;
+      redirect.current = true;
+      const formato = allowed({ ...BLANK, jogo, onde })[0]!;
+      reset({ onde, jogo, formato, ganha: jogo === 'sombra' ? 'marca' : 'tempo' });
+      router.replace(jogo === 'foge' ? '/desafio/foge-jogadores' : '/desafio/quem');
+    } else {
+      redirect.current = false;
+      reset({ onde, contra: p.contra ?? null, jogo: jogo ?? 'corrida' });
+    }
+  }, [p.contra, onde, jogo, direct]);
   useEffect(() => {
     if (contra.data) set({ pessoas: [{ id: contra.data.id, nome: contra.data.nome, cor: contra.data.cor, foto: contra.data.foto, sub: 'Do perfil dele' }], formato: 'duelo' });
   }, [contra.data?.id]);
+  if (direct) return <Screen back eyebrow="Competir" title="Novo jogo"><Loading /></Screen>;
   const dist = d.onde === 'distancia';
   const games: { j: Jogo | 'gvg'; s: string; f: string; novo?: boolean }[] = dist
     ? [
@@ -218,7 +234,6 @@ export function JogoScreen() {
 /* ═════════════ CP1 / CP1D · Quem ═════════════ */
 export function QuemScreen() {
   const { d, set } = useDesafio();
-  const me = useApi<any>('/eu', { refocus: false });
   const f = FORMATS[d.formato];
   const need = f.n[0] - 1;
   const max = f.n[1] - 1;
@@ -230,7 +245,7 @@ export function QuemScreen() {
       footer={
         <View style={{ gap: 6 }}>
           {n < need ? <Note tone="a">{`Faltam ${need - n} ${need - n === 1 ? 'pessoa' : 'pessoas'} (podes convidar por link depois).`}</Note> : null}
-          <Btn label="Continuar · Onde" onPress={() => router.push('/desafio/onde')} />
+          <Btn label="Continuar · Onde" disabled={n>max} onPress={() => router.push('/desafio/onde')} />
         </View>
       }
     >
@@ -251,22 +266,12 @@ export function QuemScreen() {
         ))}
         <Choice t="Grupo vs Grupo" s="Entre grupos · liga" on={false} onPress={() => router.push('/gvg?criar=1')} style={{ flexBasis: '47%' }} />
       </View>
-      <Lab>{`Participantes · ${n + 1} de ${f.n[1] === f.n[0] ? f.n[0] : `${f.n[0]}–${f.n[1]}`}`}</Lab>
-      <View>
-      <Person first name={me.data?.nome ?? 'Tu'} sub={dist ? `${me.data?.cidade ?? 'Luanda'} · tu` : 'Tu · organizas'} color={me.data?.cor} photo={me.data?.foto} me right={<St t="Tu" tone="m" />} />
-      {d.pessoas.map((x) => (
-        <Person key={x.id} name={x.nome} sub={x.sub} color={x.cor} photo={x.foto} right={<Mini label={dist ? 'Trocar' : 'Tirar'} onPress={() => set({ pessoas: d.pessoas.filter((y) => y.id !== x.id) })} />} />
-      ))}
-      {d.sms.map((t) => (
-        <Person key={t} name={t.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')} sub="Por SMS · ainda sem MUNTU RUN" right={<Mini label="Tirar" onPress={() => set({ sms: d.sms.filter((x) => x !== t) })} />} />
-      ))}
-      </View>
-      {n < max ? (
-        <Two>
-          <IconBtn2 icon="plus" label="Amigos MUNTU RUN" href="/desafio/amigos" />
-          <IconBtn2 icon="link" label="Lugar por link" onPress={() => router.push('/desafio/onde')} />
-        </Two>
-      ) : null}
+      <InviteSection title="Participantes" subtitle={`${n + 1} de ${f.n[1] === f.n[0] ? f.n[0] : `${f.n[0]}–${f.n[1]}`} · tu organizas`}>
+        <InviteSelection selected={[...d.pessoas, ...d.sms.map(t => ({ id: 'sms:'+t, nome: t, sub: 'Por SMS' }))]} max={max} onRemove={id => id.startsWith('sms:') ? set({ sms: d.sms.filter(t => t !== id.slice(4)) }) : set({ pessoas: d.pessoas.filter(x => x.id !== id) })}/>
+        <Text style={{ color: C.dkMuted, ...T.small }}>O convite só é enviado quando publicares o desafio.</Text>
+        {n < max ? <InviteMethods options={[{label:'Amigos',icon:'community'},{label:'Telefone',icon:'phone'}]} value={-1} onChange={i => router.push(i ? '/desafio/amigos?sms=1' : '/desafio/amigos')}/> : null}
+      </InviteSection>
+      {n < max ? <Btn2 label="Reservar lugar por link" onPress={() => router.push('/desafio/onde')} /> : null}
     </Screen>
   );
 }
@@ -274,10 +279,9 @@ export function QuemScreen() {
 /* ═════════════ CP1F · Foge!: jogadores e convites ═════════════ */
 export function FogeJogadoresScreen() {
   const { d, set } = useDesafio();
-  const me = useApi<any>('/eu', { refocus: false });
   const n = d.foge.jogadores;
   return (
-    <Screen eyebrow="Foge! · nova partida · presencial" title="Jogadores" back footer={<Btn label="Continuar · Onde" onPress={() => router.push('/desafio/onde')} />}>
+    <Screen eyebrow="Foge! · nova partida · presencial" title="Jogadores" back footer={<Btn label="Continuar · Onde" disabled={players(d)>n} onPress={() => router.push('/desafio/onde')} />}>
       <StepsBar steps={STEPS} at={1} />
       <Lab>Quantos jogam</Lab>
       <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -286,23 +290,11 @@ export function FogeJogadoresScreen() {
         ))}
       </View>
       <P>{`${n} jogadores: 1 foge, ${n - 1} perseguem. Quem foge primeiro é sorteado na sala.`}</P>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-        <Lab>Jogadores</Lab>
-        <Lab>{`${players(d)} de ${n}`}</Lab>
-      </View>
-      <Person first name={me.data?.nome ?? 'Tu'} sub="Tu · organizas" color={me.data?.cor} photo={me.data?.foto} me />
-      {d.pessoas.map((x) => (
-        <Person key={x.id} name={x.nome} sub={x.sub ?? 'Segues'} color={x.cor} photo={x.foto} right={<Mini label="Tirar" onPress={() => set({ pessoas: d.pessoas.filter((y) => y.id !== x.id) })} />} />
-      ))}
-      {d.sms.map((t) => (
-        <Person key={t} name={t} sub="Por SMS · ainda sem MUNTU RUN" status="Convidado" right={<Mini label="Tirar" onPress={() => set({ sms: d.sms.filter((x) => x !== t) })} />} />
-      ))}
-      {players(d) < n ? (
-        <Two>
-          <Btn2 label="Quem sigo" href="/desafio/amigos" />
-          <Btn2 label="Por SMS" href="/desafio/amigos?sms=1" />
-        </Two>
-      ) : null}
+      <InviteSection title="Jogadores" subtitle={`${players(d)} de ${n} · tu organizas`}>
+        <InviteSelection selected={[...d.pessoas, ...d.sms.map(t => ({id:'sms:'+t,nome:t,sub:'Por SMS'}))]} max={n-1} onRemove={id => id.startsWith('sms:') ? set({sms:d.sms.filter(t=>t!==id.slice(4))}) : set({pessoas:d.pessoas.filter(x=>x.id!==id)})}/>
+        {players(d)<n ? <InviteMethods options={[{label:'Amigos',icon:'community'},{label:'Telefone',icon:'phone'}]} value={-1} onChange={i=>router.push(i?'/desafio/amigos?sms=1':'/desafio/amigos')}/> : null}
+        <Text style={{color:C.dkMuted,...T.small}}>O convite só é enviado quando publicares a partida.</Text>
+      </InviteSection>
     </Screen>
   );
 }
@@ -314,94 +306,62 @@ export function AmigosScreen() {
   const [q, setQ] = useState('');
   const [tab, setTab] = useState(p.sms ? 3 : 0);
   const [picked, setPicked] = useState<Pessoa[]>(d.pessoas);
+  const [smsDraft,setSmsDraft] = useState(d.sms);
+  const [phone,setPhone] = useState('');
+  const [loadContacts,setLoadContacts] = useState(false);
   const [contacts, setContacts] = useState<{ nome: string; tel: string; muntu?: any }[] | null>(null);
   const [cErr, setCErr] = useState<string | null>(null);
-  const max = (d.jogo === 'foge' ? d.foge.jogadores : FORMATS[d.formato].n[1]) - 1 - d.sms.length;
+  const capacity = (d.jogo === 'foge' ? d.foge.jogadores : FORMATS[d.formato].n[1]) - 1;
+  const total = picked.length + smsDraft.length;
+  const me = useSession(x => x.userId);
+  const myPhone = useSession(x => x.telefone);
   const list = useApi<any[]>(tab === 0 ? `/atletas?q=${encodeURIComponent(q.trim())}` : null);
-  const follow = useApi<any>(tab === 1 ? `/atletas/${useSession.getState().userId}/seguidores?lista=seguidores` : null);
+  const follow = useApi<any>(tab === 1 && me ? `/atletas/${me}/seguidores?lista=seguidores` : null);
   const groups = useApi<any[]>(tab === 2 ? '/grupos' : null, { refocus: false });
   const gid = groups.data?.find((g) => g.estado === 'activo')?.id;
   const members = useApi<any[]>(tab === 2 && gid ? `/grupos/${gid}/membros` : null);
-  const me = useSession((x) => x.userId);
   useEffect(() => {
-    if (tab !== 3 || contacts) return;
+    if (tab !== 3 || contacts || !loadContacts) return;
+    let alive = true;
     (async () => {
       try {
-        if ((await askAccess('contactos')) !== 'granted') throw new Error('Sem acesso aos contactos. Permite em Definições do telemóvel.');
+        if ((await askAccess('contactos')) !== 'granted') throw new Error('Sem acesso aos contactos. Também podes escrever o número.');
         const all = await contactList();
-        const found = await api<any[]>('/atletas/contactos', { method: 'POST', body: { telefones: all.map((x) => x.tel) } }).catch(() => []);
-        setContacts(all.slice(0, 200).map((x) => ({ ...x, muntu: found.find((f: any) => f.telefone === x.tel) })));
-      } catch (e) {
-        setCErr((e as Error).message);
-        setContacts([]);
-      }
+        const found = await api<any[]>('/atletas/contactos', { method: 'POST', body: { telefones: all.map(x => x.tel) } }).catch(() => []);
+        if (alive) setContacts(all.slice(0,200).map(x => ({...x,muntu:found.find((f:any) => f.telefone===x.tel)})));
+      } catch(e){ if(alive){setCErr((e as Error).message);setContacts([]);} }
     })();
-  }, [tab]);
-  const norm = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const raw: Pessoa[] =
-    tab === 1
-      ? (follow.data?.lista ?? []).map((x: any) => ({ id: x.atletaId, nome: x.nome, cor: x.cor, foto: x.foto, sub: x.sub }))
-      : tab === 2
-        ? (members.data ?? []).filter((m) => m.atletaId !== me).map((m) => ({ id: m.atletaId, nome: m.nome, cor: m.cor, foto: m.foto, sub: m.papel === 'membro' ? 'Do teu grupo' : m.papel }))
-        : (list.data ?? []).filter((a) => q.trim() || a.segues || a.segueTe).map((a) => ({ id: a.id, nome: a.nome, cor: a.cor, foto: a.foto, sub: a.utilizador ? `@${a.utilizador}` : a.segueTe ? 'Segue-te' : '' }));
-  const people = raw.filter((x) => !picked.some((y) => y.id === x.id) && (!q.trim() || norm(x.nome).includes(norm(q)))).slice(0, 20);
-  const toggle = (x: Pessoa) => setPicked((v) => (v.some((y) => y.id === x.id) ? v.filter((y) => y.id !== x.id) : v.length >= max ? v : [...v, x]));
-  // Linha com o visto à esquerda (.r com caixa de 20 px), avatar quadrado e o nome.
-  const row = (x: Pessoa, on: boolean) => (
-    <Press key={x.id} onPress={() => toggle(x)} scaleTo={1} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
-      <Check on={on} onPress={() => toggle(x)} />
-      <Av t={initials(x.nome)} color={x.cor} />
-      <View style={{ flex: 1, gap: 2 }}>
-        <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 14 }}>{x.nome}</Txt>
-        {x.sub ? <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.muted }}>{x.sub}</Text> : null}
+    return () => { alive=false; };
+  }, [tab,contacts,loadContacts]);
+  const raw: Pessoa[] = tab===1 ? (follow.data?.lista??[]).map((x:any)=>({id:x.atletaId,nome:x.nome,cor:x.cor,foto:x.foto,sub:x.sub})) : tab===2 ? (members.data??[]).map((m:any)=>({id:m.atletaId,nome:m.nome,cor:m.cor,foto:m.foto,sub:m.papel==='membro'?'Do teu grupo':m.papel})) : (list.data??[]).filter(a=>q.trim()||a.segues||a.segueTe).map(a=>({id:a.id,nome:a.nome,cor:a.cor,foto:a.foto,sub:a.utilizador?'@'+a.utilizador:a.segueTe?'Segue-te':''}));
+  const people = Array.from(new Map(raw.filter(x=>x.id!==me && (!q.trim()||normalizeInviteName(x.nome+' '+(x.sub??'')).includes(normalizeInviteName(q)))).map(x=>[x.id,x])).values()).slice(0,30);
+  const toggle=(x:Pessoa)=>setPicked(v=>v.some(y=>y.id===x.id)?v.filter(y=>y.id!==x.id):v.length+smsDraft.length>=capacity?v:[...v,x]);
+  const smsNumber=phone.replace(/\D/g,'').replace(/^(00)?244/,'');
+  const addNumber=(tel:string)=>setSmsDraft(v=>v.includes(tel)?v.filter(t=>t!==tel):picked.length+v.length>=capacity||tel===myPhone||!/^9\d{8}$/.test(tel)?v:[...v,tel]);
+  const selected=[...picked,...smsDraft.map(t=>({id:'sms:'+t,nome:contacts?.find(c=>c.tel===t)?.nome??t,sub:'Por SMS · convite pendente'}))];
+  const remove = (id:string) => id.startsWith('sms:') ? setSmsDraft(v=>v.filter(t=>t!==id.slice(4))) : setPicked(v=>v.filter(x=>x.id!==id));
+  const issue=tab===0?list.error:tab===1?follow.error:members.error;
+  const loading=tab===0?list.loading:tab===1?follow.loading:groups.loading||members.loading;
+  return <Screen back eyebrow={`${GAME[d.jogo].t} · ${Math.max(0,capacity-total)} lugares livres`} title="Convidar" footer={<Btn label={total? `Confirmar ${total} convite${total===1?'':'s'}` : 'Confirmar seleção'} disabled={total>capacity} onPress={()=>{ set({pessoas:picked,sms:smsDraft}); router.back(); }}/>} >
+    <InviteSection title="Escolhe com quem jogar" subtitle="Nada será enviado até publicares o jogo.">
+      <InviteMethods options={[{label:'Amigos',icon:'community'},{label:'Seguidores',icon:'profile'},{label:'Grupo',icon:'club'},{label:'Telefone',icon:'phone'}]} value={tab} onChange={i=>{setQ('');setTab(i);}}/>
+      <InviteSelection selected={selected} max={capacity} onRemove={remove}/>
+      {tab===3?<><View style={{backgroundColor:C.dk2,borderRadius:18,padding:12,gap:8,borderWidth:1,borderColor:C.dkLine}}>
+        <Text style={{...T.small,color:C.dkMuted}}>Número angolano · +244</Text>
+        <View style={{flexDirection:'row',gap:8,alignItems:'center'}}>
+          <TextInput accessibilityLabel="Número de telefone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="9XX XXX XXX" placeholderTextColor={C.dkMuted} maxLength={20} style={{flex:1,minWidth:0,minHeight:46,color:C.paper,fontFamily:'Outfit_400Regular',fontSize:16}}/>
+          <Pressable accessibilityRole="button" accessibilityLabel="Adicionar número" disabled={!/^9\d{8}$/.test(smsNumber)||smsNumber===myPhone||total>=capacity||smsDraft.includes(smsNumber)} onPress={()=>{haptic('select');addNumber(smsNumber);setPhone('');}} style={({pressed})=>({width:44,height:44,borderRadius:22,alignItems:'center',justifyContent:'center',backgroundColor:C.accent,opacity:pressed ? .7 : (!/^9\d{8}$/.test(smsNumber)||smsNumber===myPhone||total>=capacity||smsDraft.includes(smsNumber)) ? .4 : 1})}><Icon name="plus" color={C.ink} size={22}/></Pressable>
+        </View>
+        <Text style={{...T.small,color:C.dkMuted}}>Se o número tiver conta MUNTU, recebe na aplicação; os demais recebem o link por SMS, ao publicar.</Text>
       </View>
-    </Press>
-  );
-  return (
-    <Screen back eyebrow={`${FORMATS[d.formato].t} · faltam ${Math.max(0, max - picked.length)} lugares`} title="Amigos" footer={<Btn label={picked.length ? `Adicionar ${picked.length}` : 'Voltar'} onPress={() => (set({ pessoas: picked }), router.back())} />}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, height: 44, paddingHorizontal: 14, backgroundColor: C.sand }}>
-        <Icon name="search" size={16} color={C.muted} />
-        <TextInput value={q} onChangeText={setQ} placeholder="Nome ou @utilizador" placeholderTextColor={C.muted} style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { flex: 1, fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }]} />
-      </View>
-      <Seg options={['Amigos', 'Seguidores', 'Grupo', 'Contactos']} value={tab} onChange={setTab} />
-      {picked.length ? (
-        <View>
-          <Lab>{`Escolhidos · ${picked.length} de ${max}`}</Lab>
-          <View style={{ height: 12 }} />
-          {picked.map((x) => row(x, true))}
-        </View>
-      ) : null}
-      {tab === 3 ? (
-        <View>
-          <Lab>Dos teus contactos</Lab>
-          <View style={{ height: 12 }} />
-          {cErr ? <Note tone="a">{cErr}</Note> : !contacts ? <Loading /> : null}
-          {(contacts ?? []).filter((c) => !q.trim() || norm(c.nome).includes(norm(q))).slice(0, 40).map((c) =>
-            c.muntu ? (
-              row({ id: c.muntu.id, nome: c.muntu.nome, cor: c.muntu.cor, foto: c.muntu.foto, sub: 'Nos teus contactos' }, picked.some((y) => y.id === c.muntu.id))
-            ) : (
-              <View key={c.tel} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
-                <Av t={initials(c.nome)} color="#9a958a" />
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 14 }}>{c.nome}</Txt>
-                  <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.muted }}>Contacto · ainda sem MUNTU RUN</Text>
-                </View>
-                {d.sms.includes(c.tel) ? <St t="Vai por SMS" tone="g" /> : <Mini label="Enviar SMS" onPress={() => set({ sms: [...d.sms, c.tel] })} />}
-              </View>
-            ),
-          )}
-        </View>
-      ) : (
-        <View>
-          <Lab>Sugestões</Lab>
-          <View style={{ height: 12 }} />
-          {people.map((x) => row(x, false))}
-          {!people.length ? <P>{list.loading || follow.loading || members.loading ? 'A procurar…' : tab === 2 && !gid ? 'Ainda não estás num grupo.' : 'Ninguém com esse nome.'}</P> : null}
-        </View>
-      )}
-      <P>Quem não tem MUNTU RUN recebe o link do convite por SMS.</P>
-    </Screen>
-  );
+      {loadContacts?<InviteSearch value={q} onChange={setQ} placeholder="Procurar nos contactos"/>:<Pressable accessibilityRole="button" accessibilityLabel="Consultar agenda" onPress={()=>setLoadContacts(true)} style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:9,minHeight:48,borderRadius:24,borderWidth:1,borderColor:C.dkLine}}><Icon name="contacts" size={20} color={C.paper}/><Text style={{...T.small,color:C.paper}}>Consultar agenda</Text></Pressable>}
+      {cErr?<Text style={{...T.small,color:C.warnDk}}>{cErr}</Text>:loadContacts&&!contacts?<InviteEmpty message="A procurar nos contactos…"/>:null}
+      {(contacts??[]).filter(c=>c.tel!==myPhone&&c.muntu?.id!==me&&(!q.trim()||normalizeInviteName(c.nome+' '+c.tel).includes(normalizeInviteName(q)))).slice(0,40).map(c=>c.muntu?<InviteRow key={c.tel} person={{id:c.muntu.id,nome:c.muntu.nome,cor:c.muntu.cor,foto:c.muntu.foto,sub:'Nos teus contactos'}} selected={picked.some(x=>x.id===c.muntu.id)} disabled={!picked.some(x=>x.id===c.muntu.id)&&total>=capacity} onPress={()=>toggle({id:c.muntu.id,nome:c.muntu.nome,cor:c.muntu.cor,foto:c.muntu.foto,sub:'Nos teus contactos'})}/>:<InviteRow key={c.tel} person={{id:'sms:'+c.tel,nome:c.nome,sub:'Convite por SMS'}} selected={smsDraft.includes(c.tel)} disabled={!smsDraft.includes(c.tel)&&total>=capacity} onPress={()=>addNumber(c.tel)}/>)}</>:<>
+      <InviteSearch value={q} onChange={setQ}/>
+      {issue?<InviteEmpty message="Não foi possível carregar." onRetry={tab===0?list.reload:tab===1?follow.reload:members.reload}/>:people.length?people.map(x=><InviteRow key={x.id} person={x} selected={picked.some(y=>y.id===x.id)} disabled={!picked.some(y=>y.id===x.id)&&total>=capacity} onPress={()=>toggle(x)}/>):<InviteEmpty message={loading?'A procurar…':tab===2&&!gid?'Ainda não estás num grupo.':'Ninguém com esse nome.'}/>}
+      </>}
+    </InviteSection>
+  </Screen>;
 }
 
 /* ═════════════ CP4 / CP4D · Onde e quando ═════════════ */

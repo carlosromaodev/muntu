@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Text, TextInput, View, Platform } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { C, T } from '../theme';
 import { haptic } from '../motion';
 import { Icon } from '../brand';
@@ -57,8 +57,7 @@ export function PublicacoesScreen() {
 /* ═════════════ PF3 · Mensagens ═════════════ */
 export function MensagensScreen() {
   const { com } = useLocalSearchParams<{ com?: string }>();
-  if (com) return <Conversa com={com} />;
-  return <Conversas />;
+  return <Redirect href={{ pathname: '/comunidade', params: typeof com === 'string' && com ? { com } : { section: 'messages' } }} />;
 }
 function Conversas() {
   const list = useApi<any[]>('/conversas');
@@ -458,28 +457,7 @@ export function AcordoScreen() {
 /* ═════════════ PF7 · Chat de uma sala (marca, despique, Foge!, corrida em grupo) ═════════════ */
 export function SalaChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const r = useRoom(id);
-  const m = useMessages(`sala:${id}`);
-  const accept = async (_: Msg, a: string) => {
-    if (a === 'Aceitar' && r.data) {
-      const me = r.data.membros.find((x) => x.eu);
-      if (me) await patchMember(id, me.atletaId, { estado: 'pronto' }).catch(() => {});
-      await sendMessage(`sala:${id}`, { texto: 'Aceito.' }).catch(() => {});
-      m.reload();
-      r.reload();
-    }
-  };
-  const items: Msg[] = (m.data ?? []).map((x: any) => (x.tipo === 'proposta' && !r.data?.gerir && r.data?.estado === 'aberta' ? { ...x, dados: { ...x.dados, accoes: ['Aceitar'] } } : x));
-  return (
-    <Screen back eyebrow={r.data ? `${r.data.dados.marca ?? r.data.titulo} · ${r.data.membros.length} na sala` : 'Chat'} title={r.data?.dados.marca ?? r.data?.titulo ?? 'Chat'} scroll={false} flush>
-      <KAV>
-        {m.error ? <View style={{ padding: 16 }}><Problem error={m.error} /></View> : <MessageList items={items} onAction={accept} />}
-        <View style={{ paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: C.line }}>
-          <Composer onSend={async (t) => (await sendMessage(`sala:${id}`, { texto: t }).catch(() => {}), m.reload())} />
-        </View>
-      </KAV>
-    </Screen>
-  );
+  return <Redirect href={{ pathname: '/comunidade', params: typeof id === 'string' && id ? { sala: id } : {} }} />;
 }
 
 /* ═════════════ PF8 · Pagamento recebido ═════════════ */

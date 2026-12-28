@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts, Outfit_300Light, Outfit_400Regular, Outfit_500Medium, Outfit_600SemiBold } from '@expo-google-fonts/outfit';
 import { C } from '../src/theme';
+import {competitionRoute} from '../src/lib/competition-routes';
 import { FrameCtx, MAX_W } from '../src/responsive';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -39,13 +40,13 @@ export default function Layout() {
           <View style={{ flex: 1, width: frame.width, overflow: 'hidden' }}>
           {ready ? (
             <Stack
-              screenOptions={{
+              screenOptions={({route})=>({
                 headerShown: false,
                 contentStyle: { backgroundColor: C.paper },
-                animation: Platform.OS === 'android' ? 'slide_from_right' : 'default',
+                animation: competitionRoute(route.name)&&!competitionRoute(route.name)?.live?'fade':Platform.OS === 'android' ? 'slide_from_right' : 'default',
                 gestureEnabled: true,
                 fullScreenGestureEnabled: true,
-              }}
+              })}
             >
               <Stack.Screen name="index" options={{ animation: 'none', contentStyle: { backgroundColor: '#fff' } }} />
               <Stack.Screen name="boas-vindas" options={{ animation: 'fade', gestureEnabled: false, navigationBarColor: C.ink }} />
