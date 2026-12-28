@@ -1,23 +1,22 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {AppState,BackHandler,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {router,useFocusEffect} from 'expo-router';
-import Animated,{FadeInDown,useAnimatedStyle,useReducedMotion,useSharedValue,withSpring} from 'react-native-reanimated';
+import Animated,{FadeInDown,useReducedMotion} from 'react-native-reanimated';
 import {C,T,type} from '../theme';
 import {Icon,Mark,type IconName} from '../brand';
-import {Screen} from '../ui';
 import {haptic} from '../motion';
-import {RealMap} from '../realmap';
 import type {RealMapProps,TerritoryFC} from '../realmap.types';
 import {useMapLocation} from '../lib/map-location';
 import {useApi} from '../lib/query';
 import {LUANDA,type LL} from '../lib/geo';
 import {dec,dur,when} from '../lib/fmt';
-import {NoticeIsland,type Notice,type IslandContext} from './home-notice-island';
+import {NoticeIsland,type IslandContext} from './home-notice-island';
+import {InviteList,InviteDetail,useCompetitionInvites} from './compete-invites';
 import {useHomeRunUI} from '../lib/home-run-ui';
 
 type Game='despique'|'foge'|'revezamento'|'race'|'sombra'|'territorio'|'gvg'|'marcas'|'rankings';
 type Where='presencial'|'distancia';
-type Stage='compact'|'catalog'|'game'|'events'|'event';
+type Stage='compact'|'catalog'|'game'|'events'|'event'|'invites'|'invite';
 type Mode={id:Game;title:string;icon:IconName;tag:string;accent:string;bg:string;line:string;caption:string;description:string};
 const MODES:Mode[]=[
  {id:'despique',title:'Despique',icon:'flag',tag:'1v1',accent:'#ec9a55',bg:'#743808',line:'#a45a25',caption:'Duelo e corrida',description:'Desafia amigos ou outros corredores. Ganha quem cumprir a meta de distância ou tempo.'},
@@ -35,7 +34,6 @@ type PublicEvent={id:string;tipo:string;titulo:string;jogo:string;formato?:strin
 type Hub={proximo?:PublicEvent|null;aoVivo:number;aoVivoId?:string|null;aoVivoTipo?:string|null;organizar:number;marcas:number};
 type Race={id:string;nome:string;distanciaM:number;estado:string;inscrito?:boolean;inscritos:number;segundosParaFechar?:number};
 type Room={id:string;titulo:string;estado:string;participantes:number;dados?:Record<string,unknown>};
-const spring={stiffness:280,damping:29,mass:.85,overshootClamping:true};
 const navigate=(route:string)=>{haptic('select');router.push(route as never);};
 function gameOf(e:PublicEvent):Game|null{
  if(e.tipo==='corrida-grupo')return null;
@@ -70,14 +68,17 @@ function SectionHead({mode,title,subtitle,onBack,onClose}:{mode?:Mode|null;title
   <Pressable accessibilityRole="button" accessibilityLabel="Recolher painel Competir" onPress={onClose} style={s.circle}><Icon name="down" size={19} color={C.paper}/></Pressable>
  </View>;
 }
-export function CompetirScreen(){
- const {width:deviceWidth,height}=useWindowDimensions(),width=Math.min(deviceWidth,640);
- const [frameHeight,setFrameHeight]=useState(0),[stage,setStage]=useState<Stage>('catalog'),[modeId,setModeId]=useState<Game|null>(null),[where,setWhere]=useState<Where>('presencial'),[selected,setSelected]=useState<PublicEvent|null>(null),[cluster,setCluster]=useState<PublicEvent[]>([]),[listTitle,setListTitle]=useState('Desafios neste ponto'),[focus,setFocus]=useState<LL|null>(null),[fit,setFit]=useState<LL[]|undefined>(),[collapseSignal,setCollapseSignal]=useState(0);
- const loc=useMapLocation(true),coord=`lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
- const hub=useApi<Hub>('/competir');
- const open=useApi<PublicEvent[]>(`/desafios/abertos?km=10&${coord}`);
- const notices=useApi<Notice[]>('/avisos');
- const home=useApi<{territorio:{km2:number;celulas:number};avisosPorLer:number}>('/eu/inicio',{refocus:false});
+export function useCompeteScene(active:boolean,loc:ReturnType<typeof useMapLocation>,frameHeight:number,deviceWidth:number,height:number){
+ const width=Math.min(deviceWidth,640);
+ const [stage,setStage]=useState<Stage>('catalog'),[modeId,setModeId]=useState<Game|null>(null),[where,setWhere]=useState<Where>('presencial'),[selected,setSelected]=useState<PublicEvent|null>(null),[cluster,setCluster]=useState<PublicEvent[]>([]),[listTitle,setListTitle]=useState('Desafios neste ponto'),[focus,setFocus]=useState<LL|null>(null),[fit,setFit]=useState<LL[]|undefined>(),[collapseSignal,setCollapseSignal]=useState(0);
+ const coord=`lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
+ const [inviteId,setInviteId]=useState<string|null>(null);
+ const invites=useCompetitionInvites(active);
+ const showInvites=()=>{setStage('invites');setInviteId(null);hideTop();invites.reload();};
+ const openInvite=(id:string)=>{setInviteId(id);setStage('invite');hideTop();};
+ const hub=useApi<Hub>(active?'/competir':null);
+ const open=useApi<PublicEvent[]>(active?`/desafios/abertos?km=10&${coord}`:null);
+ const home=useApi<{territorio:{km2:number;celulas:number};avisosPorLer:number}>(active?'/eu/inicio':null,{refocus:false});
  const place=useApi<{cidade?:string;zona?:string}>(`/lugar?${coord}`,{refocus:false});
  const territory=useApi<TerritoryFC>(modeId==='territorio'?`/territorio?${coord}`:null);
  const races=useApi<Race[]>(modeId==='race'?'/corridas':null);
@@ -98,12 +99,10 @@ export function CompetirScreen(){
    const e=g.events[0]!,m=modeFor(gameOf(e)??'despique');
    return{id:g.id,label:g.events.length>1?g.events.length+' desafios':e.titulo,tag:g.events.length>1?String(g.events.length):m.tag,color:m.bg,pos:g.pos,selected:g.events.some(e=>e.id===selected?.id)};
  }),[mapGroups,selected?.id]);
- const [initialFit,setInitialFit]=useState(false);
- useEffect(()=>{if(!initialFit&&loc.here&&all.length){const pp=all.map(point).filter((x):x is LL=>!!x).slice(0,5);if(pp.length){setFit([loc.here,...pp]);setInitialFit(true);}}},[all,loc.here,initialFit]);
  useFocusEffect(useCallback(()=>{
-   const timer=setInterval(()=>{if(AppState.currentState==='active'){hub.reload();open.reload();notices.reload();}},15000);return()=>clearInterval(timer);
- },[hub.reload,open.reload,notices.reload]));
- const onRead=(id?:string)=>{notices.setData(prev=>prev?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);notices.reload();home.reload();};
+   if(!active)return;
+   const timer=setInterval(()=>{if(AppState.currentState==='active'){hub.reload();open.reload();invites.reload();}},15000);return()=>clearInterval(timer);
+ },[active,hub.reload,open.reload,invites.reload]));
  const hideTop=()=>setCollapseSignal(x=>x+1);
  const catalog=()=>{setModeId(null);setSelected(null);setCluster([]);setFit(undefined);setStage('catalog');hideTop();};
  const collapse=()=>{setStage('compact');hideTop();};
@@ -113,9 +112,10 @@ export function CompetirScreen(){
  };
  const selectEvent=(e:PublicEvent)=>{haptic('select');setSelected(e);setModeId(gameOf(e));setWhere(e.onde==='distancia'?'distancia':'presencial');setFit(undefined);setFocus(point(e));setStage('event');hideTop();};
  const mapClick=(id:string)=>{const g=mapGroups.find(x=>x.id===id);if(!g)return;if(g.events.length===1){selectEvent(g.events[0]!);return;}haptic('select');setCluster(g.events);setListTitle('Desafios neste ponto');setFocus(g.pos);setStage('events');hideTop();};
+ useEffect(()=>{if(!active){setFocus(null);setFit(undefined);}},[active]);
  const chooseWhere=(w:Where)=>{setWhere(w);setFit(undefined);};
- const back=()=>{if(stage==='event'){setSelected(null);if(modeId)setStage('game');else catalog();}else if(stage==='events'){setCluster([]);if(modeId)setStage('game');else catalog();}else if(stage==='game')catalog();else if(stage==='catalog')collapse();};
- useFocusEffect(useCallback(()=>{if(stage==='compact')return;const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});return()=>sub.remove();},[stage,modeId]));
+ const back=()=>{if(stage==='invite'){showInvites();}else if(stage==='invites'){catalog();}else if(stage==='event'){setSelected(null);if(modeId)setStage('game');else catalog();}else if(stage==='events'){setCluster([]);if(modeId)setStage('game');else catalog();}else if(stage==='game')catalog();else if(stage==='catalog')collapse();};
+ useFocusEffect(useCallback(()=>{if(!active||stage==='compact')return;const sub=BackHandler.addEventListener('hardwareBackPress',()=>{back();return true;});return()=>sub.remove();},[active,stage,modeId]));
  const liveRoute=hub.data?.aoVivoId?((hub.data.aoVivoTipo==='gvg'?'/gvg/espectador':hub.data.aoVivoTipo==='despique-vivo'?'/despique-vivo/espectador':hub.data.aoVivoTipo==='corrida-grupo'?'/corrida-grupo':'/desafio/espectador')+'?id='+hub.data.aoVivoId):null;
  const context:IslandContext={
    eyebrow:mode?'MUNTU · COMPETIR':'MUNTU RUN',
@@ -123,17 +123,16 @@ export function CompetirScreen(){
    detail:hub.data?.proximo?hub.data.proximo.linha??hub.data.proximo.titulo:hub.data?.aoVivo?hub.data.aoVivo+' desafios ao vivo':'Os teus desafios, convites e organização.',
    bg:mode?.bg,line:mode?.line,icon:mode?.icon??'compete',
    actions:[
+    {label:'Convites'+(invites.received.length?' · '+invites.received.length:''),icon:'flag',onPress:showInvites},
     ...(hub.data?.proximo?[{label:'Próximo desafio',icon:'flag' as const,onPress:()=>selectEvent({...hub.data!.proximo!,next:true})}]:[]),
     {label:liveRoute?'Assistir ao vivo':'Sem desafios ao vivo',icon:'play',onPress:()=>liveRoute&&navigate(liveRoute),disabled:!liveRoute},
     {label:'A organizar'+(hub.data?.organizar?' · '+hub.data.organizar:''),icon:'calendar',onPress:()=>navigate('/organizar')},
    ]
  };
  const usable=frameHeight||height-60, maxH=Math.max(210,usable-148);
- const compactH=76, targetHeight=Math.min(maxH,stage==='compact'?compactH:stage==='catalog'?318:stage==='event'?278:stage==='events'?300:modeId==='despique'?372:344);
+ const compactH=76, targetHeight=Math.min(maxH,stage==='compact'?compactH:stage==='catalog'?366:stage==='invite'?480:stage==='invites'?390:stage==='event'?278:stage==='events'?300:modeId==='despique'?372:344);
  const maxWidth=Math.min(width-32,440),compactWidth=Math.min(maxWidth,mode?300:288);
- const reduced=useReducedMotion(),w=useSharedValue(compactWidth),h=useSharedValue(compactH),r=useSharedValue(compactH/2);
- useEffect(()=>{const ww=stage==='compact'?compactWidth:maxWidth;w.value=reduced?ww:withSpring(ww,spring);h.value=reduced?targetHeight:withSpring(targetHeight,spring);r.value=reduced?(stage==='compact'?compactH/2:28):withSpring(stage==='compact'?compactH/2:28,spring);},[stage,compactWidth,maxWidth,targetHeight,reduced,w,h,r]);
- const surface=useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:r.value}));
+ const reduced=useReducedMotion();
  const clickCompact=()=>{hideTop();setStage(modeId?'game':'catalog');};
  const goTerritory=()=>{useHomeRunUI.getState().requestPrepare('territorio');router.navigate('/inicio');};
  const physical=modeId==='despique'||modeId==='foge'||modeId==='revezamento';
@@ -143,27 +142,31 @@ export function CompetirScreen(){
  const historyMode=modeId==='race'?races:modeId==='gvg'?groups:modeId==='marcas'?brands:null;
  const openRows=physical?shown.slice(0,4):modeId==='sombra'?shown.slice(0,2):[];
  const labelPlace=loc.status==='permission'?'Ativa a localização':loc.status==='unavailable'?'GPS indisponível':place.data?.zona?`${place.data.cidade??'Luanda'} · ${place.data.zona}`:place.data?.cidade??'Explora o mapa';
- return <Screen bare flush scroll={false}><View testID="compete-map-frame" style={s.frame} onLayout={e=>setFrameHeight(e.nativeEvent.layout.height)}>
-  <RealMap height={frameHeight||height} center={LUANDA} zoom={14} style={StyleSheet.absoluteFill} me={loc.here} positionDot follow={focus??loc.camera} recenterKey={loc.recenterKey} fit={fit} bottomPadding={stage==='compact'?100:targetHeight+18} places={pins} territory={modeId==='territorio'?territory.data:null} territoryLabels interactive onRegion={p=>{setFit(undefined);loc.region(p);}} onPlace={mapClick}/>
-  <View pointerEvents="box-none" style={s.top}>
-    <NoticeIsland notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={width} frameHeight={frameHeight||height} running={false} onReload={notices.reload} onRead={onRead} reservedHeight={targetHeight} context={context} collapseSignal={collapseSignal} onExpandedChange={v=>{if(v)setStage('compact');}}/>
+ const map:RealMapProps={height:frameHeight||height,center:LUANDA,zoom:14,style:StyleSheet.absoluteFill,me:loc.here,positionDot:true,follow:focus??loc.camera,recenterKey:loc.recenterKey,fit,bottomPadding:stage==='compact'?100:targetHeight+18,places:pins,territory:modeId==='territorio'?territory.data:null,territoryLabels:true,interactive:true,onRegion:p=>{setFit(undefined);loc.region(p);},onPlace:mapClick};
+ const notice:Partial<React.ComponentProps<typeof NoticeIsland>>={reservedHeight:targetHeight,context,collapseSignal,onExpandedChange:v=>{if(v)setStage('compact');}};
+ const top=<>
     <Pressable accessibilityRole="button" accessibilityLabel="Centrar mapa na minha localização" onPress={()=>{setFocus(null);setFit(undefined);void loc.locate();}} style={s.location}><Icon name="pin" size={14}/><Text style={s.locationText} numberOfLines={1}>{labelPlace}</Text></Pressable>
     {open.error?<Pressable accessibilityRole="button" style={s.location} onPress={open.reload}><Icon name="warn" size={15}/><Text style={s.locationText}>Sem ligação · atualizar desafios</Text></Pressable>:null}
-  </View>
-  <View pointerEvents="box-none" style={s.bottom}>
-    {stage==='compact'?<View pointerEvents="box-none" style={s.floating}><View style={s.legend}><View style={[s.legendDot,{backgroundColor:mode?.accent??C.accent}]}/><Text style={s.locationText}>{open.loading&&!open.data?'A procurar desafios…':pins?.length?pins.length+(pins.length===1?' ponto no mapa':' pontos no mapa'):'Sem pontos nesta zona'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Localizar-me" onPress={()=>{setFocus(null);setFit(undefined);void loc.locate();}} style={s.locate}><Icon name="target" size={21}/></Pressable></View>:null}
-    <Animated.View testID="compete-command-island" style={[s.island,surface]}>
-      <Animated.View key={stage+':'+(modeId??'')+':'+(selected?.id??'')} entering={reduced?undefined:FadeInDown.duration(210)} style={[StyleSheet.absoluteFill,stage==='compact'?undefined:s.inner]}>
+ </>;
+ const utility=stage==='compact'?<View pointerEvents="box-none" style={s.floating}><View style={s.legend}><View style={[s.legendDot,{backgroundColor:mode?.accent??C.accent}]}/><Text style={s.locationText}>{open.loading&&!open.data?'A procurar desafios…':pins?.length?pins.length+(pins.length===1?' ponto no mapa':' pontos no mapa'):'Sem pontos nesta zona'}</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Localizar-me" onPress={()=>{setFocus(null);setFit(undefined);void loc.locate();}} style={s.locate}><Icon name="target" size={21}/></Pressable></View>:null;
+ const content=<Animated.View key={stage+':'+(modeId??'')+':'+(selected?.id??'')} entering={reduced?undefined:FadeInDown.duration(210)} style={[StyleSheet.absoluteFill,stage==='compact'?undefined:s.inner]}>
         {stage==='compact'?<Pressable testID="compete-open-games" accessibilityRole="button" accessibilityLabel="Escolher jogo" onPress={clickCompact} style={s.compact}>
           <View style={[s.mark,{backgroundColor:mode?.bg??C.accent}]}>{mode?<Icon name={mode.icon} color={mode.accent} size={24}/>:<Mark color={C.ink} size={29}/>}</View>
           <View style={s.fill}><Text style={s.heading}>{mode?mode.title:'Escolher jogo'}</Text><Text style={s.small} numberOfLines={1}>{mode?mode.caption:open.data?compactCount(all.length):'Descobre como competir'}</Text></View><Icon name="up" color={C.paper} size={21}/>
         </Pressable>:stage==='catalog'?<>
           <SectionHead title="Escolhe o teu jogo" subtitle="MUNTU · COMPETIR" onClose={collapse}/>
+          <Pressable testID="compete-invitations" accessibilityRole="button" onPress={showInvites} style={[s.row,{minHeight:44}]}><Icon name="flag" size={18} color={C.accent}/><Text style={[s.name,s.fill]}>Convites{invites.received.length?" · "+invites.received.length+" por responder":""}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>
           <ScrollView showsVerticalScrollIndicator={false} style={s.fill} contentContainerStyle={s.grid}>
             {MODES.map(m=><Pressable key={m.id} testID={'compete-mode-'+m.id} accessibilityRole="button" accessibilityLabel={m.title} onPress={()=>game(m.id)} style={({pressed})=>[s.tile,pressed&&{backgroundColor:m.bg}]}>
               <View style={[s.tileGlyph,{backgroundColor:m.bg}]}><Icon name={m.icon} size={21} color={m.accent}/></View><Text style={s.tileTitle} numberOfLines={2} adjustsFontSizeToFit>{m.title}</Text>
             </Pressable>)}
           </ScrollView><Text style={s.hint} numberOfLines={1}>Escolhe um jogo ou toca num desafio no mapa.</Text>
+        </>:stage==='invites'?<>
+          <SectionHead title="Convites" subtitle="MUNTU · COMPETIR" onBack={back} onClose={collapse}/>
+          <InviteList query={invites} onOpen={openInvite}/>
+        </>:stage==='invite'&&inviteId?<>
+          <SectionHead title="Convite" subtitle="MUNTU · COMPETIR" onBack={back} onClose={collapse}/>
+          <InviteDetail key={inviteId} id={inviteId} onDone={showInvites}/>
         </>:stage==='events'?<>
           <SectionHead title={listTitle} subtitle="MUNTU · MAPA" onBack={back} onClose={collapse}/>
           <ScrollView style={s.fill} contentContainerStyle={{gap:7}}>{cluster.length?cluster.map(e=><EventRow key={e.id} event={e} onPress={()=>selectEvent(e)}/>):<Text style={s.small}>Ainda não há desafios abertos para esta modalidade.</Text>}</ScrollView>
@@ -177,7 +180,7 @@ export function CompetirScreen(){
               <Metric value={selected.entradaKz!==undefined?(selected.entradaKz?selected.entradaKz.toLocaleString('pt-PT')+' Kz':'Grátis'):'—'} label="Entrada"/>
             </View>{selected.linha?<Text style={s.small}>{selected.linha}</Text>:null}
           </ScrollView>
-          <PressAction label={selected.next||selected.eu?'Abrir desafio':'Ver desafio e regras'} icon="flag" primary onPress={()=>navigate(eventLink(selected))}/>
+          <PressAction label={selected.next||selected.eu?'Abrir desafio':'Ver desafio e regras'} icon="flag" primary onPress={()=>selected.next&&selected.dono?openInvite(selected.id):navigate(eventLink(selected))}/>
         </>:mode?<>
           <SectionHead mode={mode} title={mode.title} subtitle={mode.caption.toUpperCase()} onBack={back} onClose={collapse}/>
           <ScrollView style={s.fill} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:9,paddingBottom:3}}>
@@ -193,13 +196,13 @@ export function CompetirScreen(){
           </ScrollView>
           {physical?<View style={s.actions}><PressAction label="Ver abertos" icon="list" onPress={()=>{setCluster(shown);setListTitle(where==='distancia'?'Desafios à distância':'Desafios nesta zona');setStage('events');hideTop();}}/><PressAction label={modeId==='foge'?'Criar Foge!':modeId==='revezamento'?'Criar revezamento':'Criar despique'} primary icon="plus" onPress={gameCreate}/></View>:modeId==='race'?<View style={s.actions}><PressAction label="Ver provas" onPress={()=>navigate('/race')} /><PressAction label="Criar Race" icon="plus" primary onPress={()=>navigate('/race?criar=1')}/></View>:modeId==='sombra'?<PressAction label="Escolher sombra" icon="ghost" primary onPress={()=>navigate('/shadow')}/>:modeId==='territorio'?<View style={s.actions}><PressAction label="Regras" onPress={()=>navigate('/territorio/regras')}/><PressAction label="Conquistar" icon="territory" primary onPress={goTerritory}/></View>:modeId==='gvg'?<View style={s.actions}><PressAction label="Ver liga" onPress={()=>navigate('/gvg/liga')}/><PressAction label="Desafiar grupo" icon="community" primary onPress={()=>navigate('/gvg')}/></View>:modeId==='marcas'?<PressAction label="Ver desafios de marca" icon="gift" primary onPress={()=>navigate('/patrocinado')}/>:<PressAction label="Abrir rankings" primary icon="trophy" onPress={()=>navigate('/rankings')}/>}
         </>:null}
-      </Animated.View>
-    </Animated.View>
-  </View>
- </View></Screen>;
+      </Animated.View>;
+ return {map,notice,top,utility,content,width:stage==='compact'?compactWidth:maxWidth,height:targetHeight,radius:stage==='compact'?compactH/2:28,running:false,openInvite};
 }
 const s=StyleSheet.create({
  frame:{flex:1,backgroundColor:C.sand},top:{position:'absolute',top:12,left:16,right:16,alignItems:'center',gap:8},location:{alignSelf:'center',flexDirection:'row',alignItems:'center',gap:5,borderRadius:16,minHeight:28,maxWidth:'100%',paddingHorizontal:10,backgroundColor:C.paper,borderWidth:1,borderColor:C.line},locationText:{...type(11,400),color:C.ink,flexShrink:1},bottom:{position:'absolute',bottom:23,left:16,right:16,alignItems:'center',gap:10},floating:{alignSelf:'stretch',flexDirection:'row',alignItems:'center',justifyContent:'space-between'},legend:{flexDirection:'row',gap:7,alignItems:'center',backgroundColor:C.paper,borderRadius:21,paddingHorizontal:12,minHeight:37,borderWidth:1,borderColor:C.line},legendDot:{width:8,height:8,borderRadius:4},locate:{width:46,height:46,borderRadius:23,backgroundColor:C.paper,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  island:{backgroundColor:C.ink,overflow:'hidden',alignSelf:'center',shadowColor:C.ink,shadowOpacity:.24,shadowRadius:16,shadowOffset:{width:0,height:6},elevation:8},inner:{padding:14,gap:10},compact:{height:76,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:11},head:{flexDirection:'row',alignItems:'center',gap:9},fill:{flex:1,minWidth:0},mark:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center'},circle:{width:40,height:40,borderRadius:20,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2},heading:{...type(16,500),color:C.paper},lab:{...T.tab,color:C.dkMuted,letterSpacing:.6},body:{...T.p,color:C.paper},small:{...type(11),color:C.dkMuted},name:{...type(13,500),color:C.paper},hint:{...type(10),color:C.dkMuted,textAlign:'center'},grid:{flexDirection:'row',flexWrap:'wrap',gap:6},tile:{width:'31.55%',flexGrow:1,minHeight:64,borderRadius:16,backgroundColor:C.dk2,borderWidth:1,borderColor:C.dkLine,alignItems:'center',justifyContent:'center',gap:4,paddingVertical:5,paddingHorizontal:3},tileGlyph:{width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center'},tileTitle:{...type(11,500),color:C.paper,textAlign:'center'},
  description:{padding:10,borderWidth:1,borderRadius:17,flexDirection:'row',alignItems:'center',gap:9},row:{flexDirection:'row',alignItems:'center',gap:9,minHeight:52,borderRadius:14,borderWidth:1,borderColor:C.dkLine,padding:8},smallGlyph:{width:33,height:33,borderRadius:16,alignItems:'center',justifyContent:'center'},rowHead:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:5},segment:{flexDirection:'row',backgroundColor:C.dk2,borderRadius:20,padding:3,gap:4},segmentButton:{flex:1,minHeight:38,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,borderRadius:19},segmentOn:{backgroundColor:C.paper},metrics:{flexDirection:'row',gap:6},metric:{flex:1,minWidth:0,backgroundColor:C.dk2,borderRadius:13,padding:9,gap:4},metricValue:{...type(18,300),color:C.paper,fontVariant:['tabular-nums']},actions:{flexDirection:'row',gap:7},action:{flex:1,minHeight:46,paddingHorizontal:8,borderRadius:24,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:5,borderWidth:1,borderColor:C.dkLine},primary:{backgroundColor:C.accent,borderColor:C.accent},actionText:{...type(12,500),textAlign:'center'}
 });
+
+export function CompetirScreen(){return null;}

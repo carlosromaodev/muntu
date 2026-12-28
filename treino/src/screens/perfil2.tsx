@@ -12,6 +12,7 @@ import { api, apiUrl, useSession } from '../lib/api';
 import { useAction, useApi } from '../lib/query';
 import { pickMedia } from '../lib/access';
 import { dayMonth, dur, first, hhmm, km, pace, when } from '../lib/fmt';
+import {NoticeAvatar,toneFor,relativeTime,destination,actionLabel,type Notice} from './home-notice-island';
 
 /* ═════════════ Perfil e publicações, perfil de outro atleta, patrocínios e notificações ═════════════ */
 
@@ -448,56 +449,31 @@ export function PropostaPatrocinioScreen() {
 
 /* ═════════════ NT1 · Notificações ═════════════ */
 export function NotificacoesScreen() {
-  const [tab, setTab] = useState(0);
-  const cats = [undefined, 'desafios', 'grupo', 'dinheiro'];
-  const q = useApi<any[]>(`/avisos${cats[tab] ? `?categoria=${cats[tab]}` : ''}`);
-  const list = q.data ?? [];
-  const unread = list.filter((n) => !n.lido).length;
-  const today = new Date().toDateString();
-  const open = async (n: any) => {
-    if (!n.lido) await api(`/avisos/${n.id}/lido`, { method: 'POST' }).catch(() => {});
-    if (n.link) router.push(n.link);
-    else q.reload();
-  };
-  const icon = (t: string) => (['dinheiro', 'cobranca', 'premio'].includes(t) ? (t === 'premio' ? 'trophy' : 'wallet') : ['sala', 'convite'].includes(t) ? 'flag' : ['grupo', 'pedido_grupo'].includes(t) ? 'community' : t === 'alerta' || t === 'contestacao' ? 'warn' : t === 'seguidor' ? 'profile' : ['aplauso', 'comentario'].includes(t) ? 'clap' : t === 'territorio' ? 'target' : 'bell');
-  const follow = async (n: any) => {
-    await api(`/atletas/${n.quem.atletaId}/seguir`, { method: 'POST' }).catch(() => {});
-    await api(`/avisos/${n.id}/lido`, { method: 'POST' }).catch(() => {});
-    q.reload();
-  };
-  // .r com .av (34 px): iniciais na cor de quem fez a acção, ou o ícone em areia; ponto laranja = por ler.
-  const row = (n: any) => (
-    <Press key={n.id} onPress={() => open(n)} scaleTo={1} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: C.line, backgroundColor: hovered ? '#f4f1ea' : 'transparent' })}>
-      {n.quem ? (
-        <View style={{ width: 34, height: 34, backgroundColor: n.quem.cor ?? C.accent, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, color: C.paper }}>{ini(n.quem.nome)}</Text>
-        </View>
-      ) : (
-        <View style={{ width: 34, height: 34, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name={icon(n.tipo) as any} size={18} />
-        </View>
-      )}
-      <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
-        <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 14 }} numberOfLines={1}>{n.titulo}</Txt>
-        <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.muted }} numberOfLines={1}>{n.texto || when(n.quando)}</Text>
-      </View>
-      {n.tipo === 'seguidor' && n.quem && !n.quem.segues ? <Mini label="Seguir" filled onPress={() => follow(n)} /> : !n.lido ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.accent }} /> : null}
-    </Press>
-  );
-  const week = Date.now() - 7 * 86_400_000;
-  const hoje = list.filter((n) => new Date(n.quando).toDateString() === today);
-  const semana = list.filter((n) => new Date(n.quando).toDateString() !== today && new Date(n.quando).getTime() >= week);
-  const antes = list.filter((n) => new Date(n.quando).getTime() < week);
-  const block = (t: string, xs: any[]) => (xs.length ? <View key={t}><Lab>{t}</Lab><View style={{ height: 12 }} />{xs.map(row)}</View> : null);
-  return (
-    <Screen back eyebrow={`${unread} por ler`} title="Notificações" right={<Mini label="Preferências" href="/avisos" />}>
-      <Seg options={['Tudo', 'Desafios', 'Grupo', 'Dinheiro']} value={tab} onChange={setTab} />
-      {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
-      {block('Hoje', hoje)}
-      {block('Esta semana', semana)}
-      {block('Antes', antes)}
-      {q.data && !list.length ? <Empty title="Sem notificações" sub="Convites, pagamentos e avisos do grupo aparecem aqui." /> : null}
-      {!q.data && !q.error ? <Loading /> : null}
-    </Screen>
-  );
+ const [tab,setTab]=useState(0),[busy,setBusy]=useState<string|null>(null),[error,setError]=useState('');
+ const q=useApi<Notice[]>('/avisos'),all=q.data??[],unread=all.filter(n=>!n.lido).length;
+ const list=all.filter(n=>tab===0||tab===1&&!n.lido||tab===2&&n.categoria==='desafios'||tab===3&&n.categoria==='grupo'||tab===4&&n.categoria==='dinheiro');
+ const mark=async(n?:Notice,open=false)=>{
+  if(busy)return;setBusy(n?.id??'all');setError('');
+  try{if(!n||!n.lido){await api(n?'/avisos/'+encodeURIComponent(n.id)+'/lido':'/avisos/lidos',{method:'POST'});q.setData(old=>old?.map(x=>!n||x.id===n.id?{...x,lido:true}:x)??null);}
+   const link=n&&destination(n);if(open&&link){const match=link.match(/^\/desafio\/convites?\?id=([0-9a-f-]{36})$/i);if(match)router.navigate(('/competir?convite='+match[1]) as never);else router.push(link as never);}
+  }catch(e){setError(e instanceof Error?e.message:'Não foi possível atualizar.');}
+  finally{setBusy(null);}
+ };
+ const follow=async(n:Notice)=>{if(busy||!n.quem)return;setBusy(n.id);setError('');try{await api('/atletas/'+encodeURIComponent(n.quem.atletaId)+'/seguir',{method:'POST'});if(!n.lido)await api('/avisos/'+encodeURIComponent(n.id)+'/lido',{method:'POST'});q.reload();}catch(e){setError(e instanceof Error?e.message:'Não foi possível seguir.');}finally{setBusy(null);}};
+ const today=new Date().toDateString(),week=Date.now()-7*86400000;
+ const blocks=[['Hoje',list.filter(n=>new Date(n.quando).toDateString()===today)],['Esta semana',list.filter(n=>new Date(n.quando).toDateString()!==today&&Date.parse(n.quando)>=week)],['Antes',list.filter(n=>Date.parse(n.quando)<week)]] as const;
+ return <Screen back eyebrow={unread?unread+' por ler':'Estás em dia'} title="Notificações" right={<Mini label="Preferências" href="/avisos"/>}>
+ <Seg options={['Tudo','Por ler','Desafios','Grupo','Dinheiro']} value={tab} onChange={setTab}/>
+ {unread>0?<Mini label="Marcar tudo como lido" onPress={()=>void mark()}/>:null}
+ {q.error?<Problem error={q.error} onRetry={q.reload}/>:null}
+ {error?<Note tone="r">{error}</Note>:null}
+ {blocks.map(([label,rows])=>rows.length?<View key={label} style={{gap:10}}><Lab>{label} · {rows.length}</Lab>{rows.map(n=>{
+ const tone=toneFor(n);
+ return <View key={n.id} style={{borderWidth:1,borderColor:n.lido?C.line:tone.line,backgroundColor:n.lido?C.paper:tone.bg,borderRadius:20,padding:13,gap:12}}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:10}}><NoticeAvatar n={n} size={44}/><View style={{flex:1,minWidth:0,gap:4}}><View style={{flexDirection:'row',alignItems:'center',gap:6}}><Text style={{...T.tab,flex:1,color:n.lido?C.muted:tone.accent}}>{tone.label}</Text><Text style={{...T.small,color:n.lido?C.muted:tone.muted}}>{relativeTime(n.quando)}</Text></View><Text style={{...T.bodyStrong,color:n.lido?C.ink:C.paper}}>{n.titulo}</Text>{n.texto?<Text style={{...T.small,color:n.lido?C.muted:tone.muted}}>{n.texto}</Text>:null}</View></View>
+  <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{n.tipo==='seguidor'&&n.quem&&!n.quem.segues?<Press accessibilityRole="button" onPress={()=>void follow(n)} style={{flexGrow:1,minHeight:42,borderRadius:22,backgroundColor:C.accent,alignItems:"center",justifyContent:"center",paddingHorizontal:12}}><Text style={{...T.small,color:C.ink}}>Seguir</Text></Press>:null}{destination(n)?<Press accessibilityRole="button" onPress={()=>void mark(n,true)} style={{flexGrow:1,minHeight:42,borderRadius:22,backgroundColor:n.lido?C.sand:tone.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:12}}><Text style={{...T.small,color:C.ink}}>{actionLabel(n)}</Text></Press>:null}{!n.lido?<Press accessibilityRole="button" onPress={()=>void mark(n)} style={{minHeight:42,flexGrow:1,borderRadius:22,borderWidth:1,borderColor:tone.line,alignItems:'center',justifyContent:'center',paddingHorizontal:12}}><Text style={{...T.small,color:tone.muted}}>Marcar como lido</Text></Press>:null}</View>
+ </View>})}</View>:null)}
+ {q.data&&!list.length?<Empty title="Sem notificações" sub="Os teus convites e novidades aparecem aqui."/>:null}
+ {!q.data&&!q.error?<Loading/>:null}
+ </Screen>;
 }

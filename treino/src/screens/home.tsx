@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState, useMemo } from 'react';
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
-import { useFocusEffect, useLocalSearchParams, router } from 'expo-router';
+import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useGlobalSearchParams, router } from 'expo-router';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, interpolate } from 'react-native-reanimated';
 import { Icon, Mark, type IconName } from '../brand';
 import { C, T } from '../theme';
-import { RealMap } from '../realmap';
+import type {RealMapProps} from '../realmap.types';
 import type { TerritoryFC } from '../realmap.types';
-import { Screen } from '../ui';
 import { haptic } from '../motion';
 import { useSession } from '../lib/api';
 import { useApi } from '../lib/query';
@@ -39,24 +38,18 @@ function RoundControl({ icon, label, onPress, badge }: { icon: IconName; label: 
 }
 
 /** Uma superfície que muda de forma, sem substituir o mapa. */
-function CommandIsland({ command, width, run, prepare, prepareHeight, open, children }: {command:HomeCommand;width:number;run:HomeRun;prepare:boolean;prepareHeight:number;open:()=>void;children:React.ReactNode}){
+function CommandContent({ command, width, run, prepare, prepareHeight, open, children }: {command:HomeCommand;width:number;run:HomeRun;prepare:boolean;prepareHeight:number;open:()=>void;children:React.ReactNode}){
   const reduce=useReducedMotion(), max=Math.max(200,Math.min(width-32,440));
-  const compact=Math.min(max,command.kind==='run'?288:command.kind==='first'?318:350);
   const base=command.kind==='defend'?82:76,active=run.mode!==null;
-  const runHeight=Math.min(352,Math.max(296,width*.78+42));
   const stage=active?2:prepare?1:0;
-  const w=useSharedValue(compact),h=useSharedValue(base),r=useSharedValue(base/2),p=useSharedValue(0);
+  const p=useSharedValue(0);
   useEffect(()=>{
-    w.value=reduce?(stage?max:compact):withSpring(stage?max:compact,spring);
-    h.value=reduce?(stage===2?runHeight:stage===1?prepareHeight:base):withSpring(stage===2?runHeight:stage===1?prepareHeight:base,spring);
-    r.value=reduce?(stage?28:base/2):withSpring(stage?28:base/2,spring);
     p.value=reduce?stage:withSpring(stage,spring);
-  },[stage,max,compact,runHeight,prepareHeight,base,reduce,w,h,r,p]);
-  const surface=useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:r.value}));
+  },[stage,reduce,p]);
   const homeFace=useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.45,1,2],[1,0,0,0]),transform:[{translateY:-8*Math.min(1,p.value)}]}));
   const prepFace=useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.45,1,1.55,2],[0,0,1,0,0]),transform:[{translateY:8*Math.abs(p.value-1)}]}));
   const runFace=useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,1,1.45,2],[0,0,0,1]),transform:[{translateY:8*(2-p.value)}]}));
-  return <Animated.View testID="home-command-island" style={[s.island,surface]}>
+  return <View style={StyleSheet.absoluteFill}>
    <Animated.View style={[StyleSheet.absoluteFill,homeFace]} pointerEvents={stage===0?'auto':'none'} accessibilityElementsHidden={stage!==0} importantForAccessibility={stage===0?'auto':'no-hide-descendants'}>
     <Pressable testID="home-primary-action" accessibilityRole="button" accessibilityLabel={command.label} onPress={()=>{haptic('select');open();}} style={[s.commandRow,{height:base}]}>
       <View style={s.commandIcon}>{command.kind==='defend'?<Icon name="shield" size={25} color={C.ink}/>:<Mark size={29} color={C.ink}/>}</View><View style={s.commandCopy}><Text style={s.commandTitle} numberOfLines={2}>{command.label}</Text><Text style={s.commandSub} numberOfLines={2}>{command.description}</Text></View><View style={s.expand}><Icon name="chevron" color={C.paper} size={20}/></View>
@@ -64,11 +57,9 @@ function CommandIsland({ command, width, run, prepare, prepareHeight, open, chil
    </Animated.View>
    <Animated.View style={[StyleSheet.absoluteFill,prepFace]} pointerEvents={stage===1?'auto':'none'} accessibilityElementsHidden={stage!==1} importantForAccessibility={stage===1?'auto':'no-hide-descendants'}>{prepare&&!active?children:null}</Animated.View>
    <Animated.View style={[StyleSheet.absoluteFill,runFace]} pointerEvents={active?'auto':'none'} accessibilityElementsHidden={!active} importantForAccessibility={active?'auto':'no-hide-descendants'}>{active&&<RunPanel run={run} width={max}/>}</Animated.View>
-  </Animated.View>;
+  </View>;
 }
-export function InicioScreen() {
-  const { width, height } = useWindowDimensions();
-  const [frameHeight, setFrameHeight] = useState(0);
+export function useHomeScene(active:boolean,loc:ReturnType<typeof useMapLocation>,frameHeight:number,width:number,height:number,visible:boolean) {
   const userId = useSession(x => x.userId);
   const hydrated=useSession(x=>x.hydrated);
   const token=useSession(x=>x.accessToken);
@@ -98,7 +89,6 @@ export function InicioScreen() {
   const surfaceMode = useSharedValue(0);
   useEffect(() => { surfaceMode.value = reduce ? Number(runningSurface) : withSpring(Number(runningSurface), spring); }, [runningSurface, reduce, surfaceMode]);
   const utilityStyle = useAnimatedStyle(() => ({ opacity: 1 - surfaceMode.value, height: 54 * (1 - surfaceMode.value), transform: [{translateY: 8 * surfaceMode.value}] }));
-  const loc = useMapLocation(!runningSurface);
   const coords = `lat=${loc.center.latitude.toFixed(3)}&lng=${loc.center.longitude.toFixed(3)}`;
   const territory = useApi<TerritoryFC>(`/territorio?${coords}`);
   const place = useApi<Place>(`/lugar?${coords}`, { refocus: false });
@@ -106,22 +96,22 @@ export function InicioScreen() {
   const request=useHomeRunUI(x=>x.request);
   const requestMode=useHomeRunUI(x=>x.requestMode);
   const seenRequest=useRef(0);
-  const params=useLocalSearchParams<{grupo?:string;codigo?:string}>();
+  const params=useGlobalSearchParams<{grupo?:string;codigo?:string}>();
   const seenCode=useRef<string|null>(null);
   const seenInvite=useRef<string|null>(null);
   const startPrepare=(territorial=false)=>{endDemo();setInviteCode(null);setDraftPeople([]);setMode('solo');setGroupRoutes(false);setDefend(territorial);setPick(-1);setAnchor(loc.here);setPrepare(true);};
   const openGroup=(id:string)=>{if(runningSurface)return;endDemo();setInviteCode(null);setMode('group');setGroupRoutes(false);setDefend(false);setPick(-1);setAnchor(loc.here);setPrepare(true);group.open(id);};
-  useFocusEffect(useCallback(()=>{if(request>seenRequest.current){seenRequest.current=request;if(!runningSurface&&!prepare)startPrepare(requestMode==="territorio");}},[request,requestMode,runningSurface,prepare]));
-  useEffect(()=>{const id=params.grupo;if(typeof id==='string'&&id!==seenInvite.current&&!runningSurface){seenInvite.current=id;openGroup(id);}},[params.grupo,runningSurface]);
+  useFocusEffect(useCallback(()=>{if(active&&request>seenRequest.current){seenRequest.current=request;if(!runningSurface&&!prepare)startPrepare(requestMode==="territorio");}},[active,request,requestMode,runningSurface,prepare]));
+  useEffect(()=>{const id=params.grupo;if(active&&typeof id==='string'&&id!==seenInvite.current&&!runningSurface){seenInvite.current=id;openGroup(id);}},[active,params.grupo,runningSurface]);
   useFocusEffect(useCallback(()=>{
     const v=params.codigo??pendingCode;
-    if(typeof v!=='string'||!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/i.test(v)||runningSurface||!hydrated)return;
+    if(!active||typeof v!=='string'||!/^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/i.test(v)||runningSurface||!hydrated)return;
     const code=v.toUpperCase();
     if(!token||!userId){if(seenCode.current!==code){seenCode.current=code;useHomeRunUI.getState().setPendingCode(code);router.push('/conta/numero?entrar=1');}return;}
     if(seenCode.current===code&&!pendingCode)return;
     seenCode.current=code;useHomeRunUI.getState().setPendingCode(null);
     endDemo();setInviteCode(code);setMode('group');setGroupRoutes(false);setDefend(false);setPrepare(true);setAnchor(loc.here);
-  },[params.codigo,pendingCode,runningSurface,hydrated,token,userId]));
+  },[active,params.codigo,pendingCode,runningSurface,hydrated,token,userId]));
   useEffect(()=>{useHomeRunUI.getState().setPreparing(prepare);return()=>useHomeRunUI.getState().setPreparing(false);},[prepare]);
   useEffect(()=>{if(prepare&&!anchor&&loc.here)setAnchor(loc.here);},[prepare,anchor,loc.here]);
   const sug=useSugestoes(prepare?anchor:null,target);
@@ -148,10 +138,10 @@ export function InicioScreen() {
   const prepareHeight=Math.min(mode==="solo"?365:demo?318:group.session?470:500,Math.max(250,(frameHeight||height)-165));
   const closePrep=async()=>{if(group.busy)return;if(group.id)group.leaveAfterRun();endDemo();setDraftPeople([]);setInviteCode(null);setPrepare(false);setGuide(null);setAnchor(null);};
   const beginPrepared=()=>{const route=options[pick];setGuide(route?toCoords(route):null);setPrepare(false);setAnchor(null);run.open(defend?'territorio':'livre');};
-  useFocusEffect(useCallback(()=>{if(!prepare)return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{void closePrep();return true;});return()=>back.remove();},[prepare,group.id,group.busy]));
+  useFocusEffect(useCallback(()=>{if(!active||!prepare)return;const back=BackHandler.addEventListener('hardwareBackPress',()=>{void closePrep();return true;});return()=>back.remove();},[active,prepare,group.id,group.busy]));
   // Atualiza a ameaça e os polígonos apenas quando a tela está visível.
   useFocusEffect(useCallback(() => {
-    if (runningSurface) return;
+    if (!active || runningSurface) return;
     let alive = true;
     void pendingCount().then(async n => {
       if (!alive) return;
@@ -161,20 +151,21 @@ export function InicioScreen() {
       }
     }).catch(() => { if (alive) setPending(null); });
     return () => { alive = false; };
-  }, [userId, home.reload, acts.reload, runningSurface]));
+  }, [active,userId, home.reload, acts.reload, runningSurface]));
   useFocusEffect(useCallback(() => {
-    if (runningSurface) return;
+    if (!active || runningSurface) return;
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') { home.reload(); territory.reload(); }
     }, 25_000);
     return () => clearInterval(timer);
-  }, [home.reload, territory.reload, runningSurface]));
+  }, [active,home.reload, territory.reload, runningSurface]));
   useFocusEffect(useCallback(() => {
+    if(!visible)return;
     const timer = setInterval(() => {
       if (AppState.currentState === 'active') notices.reload();
     }, 15_000);
     return () => clearInterval(timer);
-  }, [notices.reload]));
+  }, [visible,notices.reload]));
   useEffect(() => {
     if (!userId || notices.error) return;
     if (!notices.data) return;
@@ -184,6 +175,7 @@ export function InicioScreen() {
     notified.set(userId, seen);
     if (newest && !runningSurface && newest.entrega === 'push') void localNotify(newest.titulo, newest.texto || 'Abre o MUNTU RUN').catch(() => {});
   }, [userId, notices.data, notices.error, runningSurface]);
+  useEffect(()=>{if(active&&!runningSurface){home.reload();acts.reload();notices.reload();}},[active,runningSurface,home.reload,acts.reload,notices.reload]);
   const onNoticeRead = (id?: string) => {
     notices.setData(prev => prev?.map(n => (!id || n.id === id) ? {...n,lido:true} : n) ?? null);
     notices.reload();
@@ -193,31 +185,27 @@ export function InicioScreen() {
   const command = homeCommand(acts.error ? null : acts.data, notices.error ? null : notices.data, pending ?? -1, !offline);
   const locationText = loc.status === 'ready' ? (place.data?.zona ? `${place.data.cidade ?? 'Luanda'} · ${place.data.zona}` : 'Localização ativa') : loc.status === 'permission' ? 'Ativa a localização' : loc.status === 'unavailable' ? 'GPS indisponível · reencontrar' : 'A localizar-te…';
   const area = home.data ? `${dec(home.data.territorio.km2, 2)} km²` : '—';
-  return <Screen dark={runningSurface} bare scroll={false} flush>
-    <View style={s.frame} testID="home-map-frame" onLayout={e => setFrameHeight(e.nativeEvent.layout.height)}>
-      <RealMap dark={runningSurface} bottomPadding={runningSurface ? Math.min(352, Math.max(296, Math.min(width,640) * .78 + 42)) * .85 : prepare ? prepareHeight+23 : 0} height={frameHeight || height} style={StyleSheet.absoluteFill} center={LUANDA} zoom={14} me={runningSurface ? run.tr.pos ?? loc.here : loc.here} positionDot follow={runningSurface ? run.tr.pos ?? loc.camera : showPreview && options.length ? null : loc.camera} recenterKey={loc.recenterKey} territory={territory.data} start={runningSurface ? run.tr.startPoint : null} route={runningSurface ? run.tr.route : showPreview ? preview.route : prepare&&pick>=0&&options[pick]?toCoords(options[pick]!):undefined} routes={runningSurface&&guide?[{coords:guide,color:"#8a857a"}]:showPreview?preview.routes:undefined} fit={showPreview?(pick>=0&&options[pick]?toCoords(options[pick]!):preview.fit):undefined} peers={peers} territoryLabels interactive onRegion={loc.region} />
-      <View pointerEvents="box-none" style={s.overlayTop}>
-        <NoticeIsland notices={notices.data} unreadCount={notices.data ? notices.data.filter(n=>!n.lido).length : home.data?.avisosPorLer ?? 0} loading={notices.loading} error={!!notices.error} width={Math.min(width,640)} frameHeight={frameHeight || height} running={runningSurface} onReload={notices.reload} onRead={onNoticeRead} group={group.session} onOpenGroup={openGroup} reservedHeight={prepare?prepareHeight:undefined} onShareGroup={v=>void group.share(v)} groupError={group.error} groupBusy={group.busy} visual={visual} />
-        <View pointerEvents="none" style={[s.locationChip,runningSurface&&{backgroundColor:C.ink,borderColor:C.dkLine}]}>
+  const map:RealMapProps={dark:runningSurface,bottomPadding:runningSurface?Math.min(352,Math.max(296,Math.min(width,640)*.78+42))*.85:prepare?prepareHeight+23:0,height:frameHeight||height,style:StyleSheet.absoluteFill,center:LUANDA,zoom:14,me:runningSurface?run.tr.pos??loc.here:loc.here,positionDot:true,follow:runningSurface?run.tr.pos??loc.camera:showPreview&&options.length?null:loc.camera,recenterKey:loc.recenterKey,territory:territory.data,start:runningSurface?run.tr.startPoint:null,route:runningSurface?run.tr.route:showPreview?preview.route:prepare&&pick>=0&&options[pick]?toCoords(options[pick]!):undefined,routes:runningSurface&&guide?[{coords:guide,color:"#8a857a"}]:showPreview?preview.routes:undefined,fit:showPreview?(pick>=0&&options[pick]?toCoords(options[pick]!):preview.fit):undefined,peers,territoryLabels:true,interactive:true,onRegion:loc.region};
+  const notice:React.ComponentProps<typeof NoticeIsland>={notices:notices.data,unreadCount:notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0,loading:notices.loading,error:!!notices.error,width:Math.min(width,640),frameHeight:frameHeight||height,running:runningSurface,onReload:notices.reload,onRead:onNoticeRead,group:group.session,onOpenGroup:openGroup,reservedHeight:prepare?prepareHeight:undefined,onShareGroup:v=>void group.share(v),groupError:group.error,groupBusy:group.busy,visual};
+  const top=<>
+      <View pointerEvents="none" style={[s.locationChip,runningSurface&&{backgroundColor:C.ink,borderColor:C.dkLine}]}>
           {runningSurface ? <View style={s.gps}><View style={[s.gpsDot,{backgroundColor:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk}]} /><Text style={[T.tab,{color:run.tr.acc !== null && run.tr.acc <=25 ? C.okDk : C.warnDk,letterSpacing:.4}]}>{run.tr.acc === null ? 'GPS A PROCURAR' : 'GPS ±'+Math.round(run.tr.acc)+' M'}</Text></View> : <><Icon name="pin" size={13} color={C.ink}/><Text style={s.location} numberOfLines={1}>{locationText}</Text></>}
         </View>
         {!runningSurface && !prepare && (offline || home.error || territory.error) ? <Pressable accessibilityRole="button" onPress={() => { home.reload(); acts.reload(); notices.reload(); territory.reload(); }} style={s.info}>
           <Icon name="warn" size={16} color={C.ink} /><Text style={s.infoText}>{offline ? 'Sem rede · GPS disponível' : 'Dados indisponíveis · tentar de novo'}</Text>
         </Pressable> : null}
         {!runningSurface && !prepare && !!pending && <Pressable accessibilityRole="button" onPress={() => openRoute('/sincronizar')} style={s.info}><Icon name="clock" size={16} /><Text style={s.infoText}>{pending} corrida{pending > 1 ? 's' : ''} por sincronizar</Text></Pressable>}
-      </View>
-      <View pointerEvents="box-none" style={s.overlayBottom}>
-        <Animated.View pointerEvents={runningSurface||prepare ? "none" : "box-none"} accessibilityElementsHidden={runningSurface||prepare} importantForAccessibility={runningSurface||prepare ? "no-hide-descendants" : "auto"} style={[s.utilityRow, utilityStyle,prepare&&{display:"none"}]}>
+  </>;
+  const utility= <Animated.View pointerEvents={runningSurface||prepare ? "none" : "box-none"} accessibilityElementsHidden={runningSurface||prepare} importantForAccessibility={runningSurface||prepare ? "no-hide-descendants" : "auto"} style={[s.utilityRow, utilityStyle,prepare&&{display:"none"}]}>
           <Pressable onPress={() => openRoute('/territorio/meu')} accessibilityRole="button" accessibilityLabel="O teu território" style={s.territoryChip}>
             <View style={s.territoryGlyph}><Icon name="territory" size={22} color={C.ink} /></View>
             <View><Text style={s.territoryLabel}>O teu território</Text><Text style={s.territoryValue}>{area}</Text></View>
           </Pressable>
           <RoundControl icon="target" label="Localizar-me" onPress={loc.locate} />
-        </Animated.View>
-        <CommandIsland command={command} width={Math.min(width,640)} run={run} prepare={prepare} prepareHeight={prepareHeight} open={()=>startPrepare(command.kind==="defend")}><PreparePanel mode={mode} setMode={m=>{if(m==='solo'){endDemo();setDraftPeople([]);setInviteCode(null);}setMode(m);setGroupRoutes(false);}} showRoutes={groupRoutes} setShowRoutes={setGroupRoutes} target={target} setTarget={n=>{setTarget(n);setPick(-1);}} options={options} pick={pick} setPick={setPick} loading={sug.loading} error={!!sug.error} group={group} groupId={group.id} onClose={()=>void closePrep()} onStart={beginPrepared} locate={loc.locate} hasLocation={!!anchor} initialCode={inviteCode} onDraftPeople={setDraftPeople} onSimulate={simulate} demo={demo} onEndDemo={endDemo}/></CommandIsland>
-      </View>
-    </View>
-  </Screen>;
+        </Animated.View>;
+  const content=<CommandContent command={command} width={Math.min(width,640)} run={run} prepare={prepare} prepareHeight={prepareHeight} open={()=>startPrepare(command.kind==="defend")}><PreparePanel mode={mode} setMode={m=>{if(m==='solo'){endDemo();setDraftPeople([]);setInviteCode(null);}setMode(m);setGroupRoutes(false);}} showRoutes={groupRoutes} setShowRoutes={setGroupRoutes} target={target} setTarget={n=>{setTarget(n);setPick(-1);}} options={options} pick={pick} setPick={setPick} loading={sug.loading} error={!!sug.error} group={group} groupId={group.id} onClose={()=>void closePrep()} onStart={beginPrepared} locate={loc.locate} hasLocation={!!anchor} initialCode={inviteCode} onDraftPeople={setDraftPeople} onSimulate={simulate} demo={demo} onEndDemo={endDemo}/></CommandContent>;
+  const max=Math.max(200,Math.min(width-32,440)),base=command.kind==='defend'?82:76;
+  return {map,notice,top,utility,content,width:runningSurface||prepare?max:Math.min(max,command.kind==='run'?288:command.kind==='first'?318:350),height:runningSurface?Math.min(352,Math.max(296,width*.78+42)):prepare?prepareHeight:base,radius:runningSurface||prepare?28:base/2,running:runningSurface};
 }
 
 const s = StyleSheet.create({
@@ -254,3 +242,6 @@ const s = StyleSheet.create({
   shortcut: { flex: 1, backgroundColor: C.dk2, borderRadius: 14, minHeight: 46, justifyContent: 'center', alignItems: 'center', gap: 3 },
   shortcutText: { ...T.small, fontSize: 10, color: C.paper },
 });
+
+// A superfície é montada uma só vez pelo layout dos separadores.
+export function InicioScreen(){return null;}
