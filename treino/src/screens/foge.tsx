@@ -1,3 +1,4 @@
+import {integerKz,moneyError,clockParts,clockError} from '../lib/ux-rules';
 import { CompetitionRoomMap } from './competition-room-map';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
@@ -105,7 +106,7 @@ function Criar() {
   const [fmt, setFmt] = useState(1);
   const [durMin, setDurMin] = useState(15);
   const [vant, setVant] = useState(60);
-  const [valor, setValor] = useState('1500');
+  const [valor,setValor]=useState('0');
   const [pub, setPub] = useState(1);
   const [raio, setRaio] = useState(1100);
   const [centro, setCentro] = useState<LL | null>(null);
@@ -117,32 +118,33 @@ function Criar() {
   const [prox, setProx] = useState(100);
   const [pf, setPf] = useState(['silencio', 'falsa', 'invisivel']);
   const [pp, setPp] = useState(['radar', 'recuperar', 'coordenacao']);
-  const [dia, setDia] = useState(0);
+  const [dia, setDia] = useState(1);
   const [hora, setHora] = useState('16:00');
   const [quem, setQuem] = useState<string[]>([]);
   const [eu, setEu] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const c = centro ?? here ?? LUANDA;
-  const v = Number(valor.replace(/\D/g, '')) || 0;
+  const v = (integerKz(valor)??NaN);
   const [a, b] = FORMATS[fmt]!.split('×').map(Number) as [number, number];
   const n = a + b;
   const days = Array.from({ length: 8 }, (_, i) => new Date(Date.now() + i * 86_400_000));
   const toggle = (list: string[], set: (x: string[]) => void, k: string) => set(list.includes(k) ? list.filter((x) => x !== k) : list.length >= 3 ? list : [...list, k]);
   const create = async () => {
+    if(!clockParts(hora)||!Number.isFinite(v)||v<0){setErr('Confirma a hora e o valor da inscrição.');return;}
     setErr(null);
     const d = new Date(days[dia]!);
-    const [h, m] = hora.split(':').map((x) => Number(x) || 0);
-    d.setHours(h ?? 16, m ?? 0, 0, 0);
+    const [h,m]=clockParts(hora)??[0,0];
+    d.setHours(h,m,0,0);if(d.getTime()<=Date.now()){setErr('Escolhe uma hora futura.');return;}
     try {
       const r = await createRoom({ tipo: 'foge', titulo: nome.trim(), comeca: d.toISOString(), convidados: quem, visibilidade: pub ? 'convite' : 'publica', dados: { formato: FORMATS[fmt], fugitivos: a, perseguidores: b, duracaoMin: durMin, vantagemS: vant, valorKz: v, centro: [c.latitude, c.longitude], raioM: raio, atrasoS: atraso, proximidadeM: prox, pistas: { curvas, audio, auto, voz }, poderes: { fugitivo: pf, perseguidores: pp }, energia: 100, papelDono: ['organizador', 'fugitivo', 'perseguidor'][eu] } });
-      if (eu) await patchMember(r.id, useSession.getState().userId!, { papel: eu === 1 ? 'fugitivo' : 'perseguidor', estado: 'pago' }).catch(() => {});
+      if (eu) await patchMember(r.id, useSession.getState().userId!, { papel: eu === 1 ? 'fugitivo' : 'perseguidor', ...(v===0?{estado:'aceite'}:{}) }).catch(() => {});
       haptic('success');
       router.replace(`/foge?id=${r.id}`);
     } catch (e) {
       setErr((e as Error).message);
     }
   };
-  const footer = step < 4 ? <Btn label={['Zona de jogo', 'Pistas e alertas', 'Poderes', 'Rever'][step]!} disabled={step === 0 && nome.trim().length < 3} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar" onPress={create} />;
+  const footer = step < 4 ? <Btn label={['Zona de jogo', 'Pistas e alertas', 'Poderes', 'Rever'][step]!} disabled={step===0&&(nome.trim().length<3||!Number.isFinite(v)||v<0)} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar" onPress={create} />;
   return (
     <GameCreationMap map={{center:c,zoom:14,me:here,start:c,routes:[{coords:ring(c,raio),color:C.accent}],onRegion:step===1?setCentro:undefined}} back={step ? () => setStep(step - 1) : true} eyebrow={['Foge! · nova partida', 'Zona', 'O que os perseguidores recebem', 'Escolhe 3 para cada lado', 'Revê antes de publicar'][step]} title={['Criar partida', 'Zona', 'Pistas', 'Poderes', 'Publicar'][step]} footer={footer}>
       <StepsBar steps={['Geral', 'Zona', 'Pistas', 'Poderes', 'Publicar']} at={step} />
@@ -161,7 +163,7 @@ function Criar() {
               <Chips options={['30 s', '60 s', '90 s', '120 s']} value={[[30, 60, 90, 120].indexOf(vant)]} onChange={(x) => setVant([30, 60, 90, 120][x[0] ?? 1]!)} />
             </View>
           </Two>
-          <Input label="Inscrição (Kz)" value={valor} onChangeText={setValor} keyboardType="number-pad" />
+          <Input label="Inscrição (Kz)" validate={v=>moneyError(v)} value={valor} onChangeText={setValor} keyboardType="number-pad" />
           <SegSimple options={['Pública', 'Privada']} value={pub} onChange={setPub} />
           <Lab>O teu papel</Lab>
           <SegSimple options={['Só organizo', 'Fujo', 'Persigo']} value={eu} onChange={setEu} />
@@ -205,7 +207,7 @@ function Criar() {
         <>
           <Lab>Dia</Lab>
           <Chips options={days.map((d, i) => (i === 0 ? 'Hoje' : `${weekday(d).slice(0, 3)} ${d.getDate()}`))} value={[dia]} onChange={(x) => setDia(x[0] ?? 0)} />
-          <Input label="Hora" value={hora} onChangeText={setHora} maxLength={5} />
+          <Input label="Hora" validate={clockError} value={hora} onChangeText={setHora} maxLength={5} />
           <Summary rows={[['Inscrição', v ? `${kz(v)} por pessoa` : 'Grátis'], ['Jogadores', `${n} · ${a} fugitivo${a > 1 ? 's' : ''}, ${b} perseguidores`], ['Bolsa', v ? `${kz(v * n)} − 10% = ${kz(v * n * 0.9)}` : '–'], ['Prémio', 'Fugitivo se escapar · ou repartido pelos perseguidores'], ['Cancelamento', 'Devolução total até 2 h antes'], ['Fugitivo', pf.map((k) => powerOf(k).t).join(' · ')], ['Perseguidores', pp.map((k) => powerOf(k).t).join(' · ')]]} />
           <Lab>Convidar</Lab>
           <PeoplePicker value={quem} onChange={setQuem} max={n} />
@@ -458,7 +460,7 @@ function Live({ r }: { r: FG }) {
   const cooldown = Math.max(0, 45 - Math.round((now - lastPower) / 1000));
 
   if (tr.state === 'idle') {
-    return <Screen back eyebrow="Foge!" title="Localização">{tr.error ? <Problem error={tr.error} onRetry={() => tr.start()} /> : <Loading label="A ligar o GPS" />}</Screen>;
+    return <Screen back eyebrow="Foge!" title="Localização">{tr.error ? <Problem error={tr.error} onRetry={() => tr.start()} /> : <Loading label="A ligar o GPS" variant="work"/>}</Screen>;
   }
   if (fugStale && !fug) return <Pausa r={r} />;
   if (confirm) return <ConfirmPower p={confirm} energy={energy} onYes={() => use(confirm)} onNo={() => setConfirm(null)} />;

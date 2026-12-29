@@ -1,3 +1,4 @@
+import {integerKz,moneyError,canonicalIban,ibanError} from '../lib/ux-rules';
 import React, { useEffect, useState } from 'react';
 import { Text, TextInput, View, Platform } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -226,7 +227,7 @@ export function PagamentosScreen() {
   const save = async () => {
     setErr(null);
     try {
-      await api('/eu/pagamentos', { method: 'PUT', body: { iban, titular, banco: banco === null ? '' : BANKS[banco] } });
+      await api('/eu/pagamentos', { method: 'PUT', body: { iban:canonicalIban(iban), titular:titular.trim(), banco: banco === null ? '' : BANKS[banco] } });
       haptic('success');
       setOk(true);
       setTimeout(next, 500);
@@ -236,12 +237,12 @@ export function PagamentosScreen() {
   };
   const fmtIban = iban.replace(/\s/g, '').toUpperCase().replace(/(.{4})/g, '$1 ').trim();
   return (
-    <Screen back eyebrow={conta ? 'Opcional' : 'Perfil · pagamentos'} title="Receber prémios" step={conta ? 3 : undefined} footer={<Two><Btn2 label="Mais tarde" onPress={next} /><Btn label="Guardar" disabled={iban.replace(/\s/g, '').length < 25 || titular.trim().length < 3 || banco === null} onPress={save} /></Two>}>
+    <Screen back eyebrow={conta ? 'Opcional' : 'Perfil · pagamentos'} title="Receber prémios" step={conta ? 3 : undefined} footer={<Two><Btn2 label="Mais tarde" onPress={next} /><Btn label="Guardar" disabled={!!ibanError(iban) || titular.trim().length < 3 || banco === null} onPress={save} /></Two>}>
       <Up>
         <GroupMetric title="Conta de recebimento" value="IBAN" detail="Bolsas e prémios de marcas são transferidos para esta conta." icon="bank"/>
       </Up>
       <Up delay={60}>
-        <Input label="IBAN" value={fmtIban} onChangeText={(t) => setIban(t.replace(/\s/g, ''))} placeholder="AO06 ____ ____ ____ ____ ____ _" autoCapitalize="characters" maxLength={33} />
+        <Input label="IBAN" validate={ibanError} value={fmtIban} onChangeText={(t) => setIban(t.replace(/\s/g, ''))} placeholder="AO06 ____ ____ ____ ____ ____ _" autoCapitalize="characters" maxLength={33} />
       </Up>
       <Up delay={100}>
         <Input label="Titular" value={titular} onChangeText={setTitular} maxLength={80} />
@@ -344,9 +345,9 @@ export function ProporScreen() {
   const send = async () => {
     if(busy)return;setBusy(true);setErr(null);
     try {
-      const r = created?{id:created}:await createRoom({ tipo: 'proposta', titulo: o.trim(), convidados: [atleta], dados: { marca: marca.trim(), valorKz: Number(valor.replace(/\D/g, '')), entregas: entregas.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, feito: false })), responderAte: ate.trim(), transferencias: [] } });
+      const r = created?{id:created}:await createRoom({ tipo: 'proposta', titulo: o.trim(), convidados: [atleta], dados: { marca: marca.trim(), valorKz: integerKz(valor)??0, entregas: entregas.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, feito: false })), responderAte: ate.trim(), transferencias: [] } });
       setCreated(r.id);
-      await sendMessage(`sala:${r.id}`, { tipo: 'proposta', texto: o.trim(), dados: { detalhe: `${kz(Number(valor.replace(/\D/g, '')))} · ${marca.trim()}` } });
+      await sendMessage(`sala:${r.id}`, { tipo: 'proposta', texto: o.trim(), dados: { detalhe: `${kz(integerKz(valor)??0)} · ${marca.trim()}` } });
       haptic('success');
       router.replace(`/acordo?id=${r.id}`);
     } catch (e) {
@@ -354,13 +355,13 @@ export function ProporScreen() {
     }finally{setBusy(false);}
   };
   return (
-    <Screen back eyebrow={a.data ? `Para ${a.data.nome}` : 'Patrocínio'} title="Propor acordo" footer={<Btn label={busy?"A enviar…":created?"Enviar no chat":"Enviar proposta"} disabled={busy||!atleta||!a.data||marca.trim().length<2||o.trim().length<3||!Number(valor.replace(/\D/g,''))} onPress={send}/>}>
+    <Screen back eyebrow={a.data ? `Para ${a.data.nome}` : 'Patrocínio'} title="Propor acordo" footer={<Btn label={busy?"A enviar…":created?"Enviar no chat":"Enviar proposta"} disabled={busy||!atleta||!a.data||marca.trim().length<2||o.trim().length<3||!(integerKz(valor)??0)} onPress={send}/>}>
       <GroupMetric title="Proposta para" value={a.data?.nome??"Atleta"} detail="Combina condições e entregas antes de publicar." icon="gift"/>
       {created?<Note>O acordo já foi criado. Reenvia a mensagem ao chat sem duplicar o acordo.</Note>:null}
       <Input label="Marca" value={marca} onChangeText={setMarca} placeholder="SportZone Luanda" maxLength={40} />
       <Input label="O que propões" value={o} onChangeText={setO} placeholder="Camisola SportZone em 4 corridas" maxLength={80} />
       <Two>
-        <Input label="Valor" value={valor} onChangeText={setValor} keyboardType="number-pad" placeholder="120 000 Kz" />
+        <Input label="Valor" validate={v=>moneyError(v,1)} value={valor} onChangeText={setValor} keyboardType="number-pad" placeholder="120 000 Kz" />
         <Input label="Responder até" value={ate} onChangeText={setAte} placeholder="8 Nov" maxLength={20} />
       </Two>
       <Input label="Entregas (uma por linha)" value={entregas} onChangeText={setEntregas} multiline style={{ minHeight: 80 }} />

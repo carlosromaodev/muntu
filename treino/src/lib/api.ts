@@ -5,6 +5,8 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {DEMO_WORLD,DEMO_SESSION} from './demo-config';
 import {demoWorldRequest,DemoBlocked} from './demo-world';
+import {UX} from './ux-rules';
+import {boundedFetchText,DeadlineError} from './request-deadline';
 import {beginStatus,updateStatus,feedbackSpec} from './interaction-status';
 
 /**
@@ -78,24 +80,24 @@ export class ApiError extends Error {
   }
 }
 
-let refreshing: Promise<boolean> | null = null;
-async function refresh(): Promise<boolean> {
-  const rt = useSession.getState().refreshToken;
-  if (!rt) return false;
-  refreshing ??= (async () => {
-    try {
-      const r = await fetch(`${apiUrl()}/auth/renovar`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ refreshToken: rt }) });
-      if (!r.ok) return false;
-      const b = await r.json();
-      useSession.getState().set({ accessToken: b.accessToken, refreshToken: b.refreshToken });
-      return true;
-    } catch {
-      return false;
-    } finally {
-      setTimeout(() => (refreshing = null), 0);
-    }
-  })();
-  return refreshing;
+let refreshing:Promise<boolean>|null=null;
+/** Timer owns both response headers and response-body consumption. */
+async function fetchText(url:string,init:RequestInit,deadline:number,mutation=false){
+ try{return await boundedFetchText(url,init,deadline);}
+ catch(e){if(e instanceof DeadlineError)throw new ApiError('TEMPO_ESGOTADO',mutation?'O servidor não confirmou a operação a tempo. Consulta o estado antes de repetir.':'A resposta demorou demasiado. Tenta atualizar.',0);throw new ApiError('SEM_LIGACAO',mutation?'A ligação foi interrompida. Consulta o estado antes de repetir o pedido.':'Não foi possível contactar o MUNTU RUN. Confirma a rede e tenta novamente.',0);}
+}
+async function refresh(deadline:number):Promise<boolean>{
+ const session=useSession.getState(),rt=session.refreshToken;if(!rt)return false;
+ refreshing??=(async()=>{try{
+  const {response,body}=await fetchText(apiUrl()+'/auth/renovar',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({refreshToken:rt})},Math.min(deadline,Date.now()+10000));
+  if(response.status===401||response.status===403)return false;
+  if(!response.ok)throw new ApiError('RENOVACAO_INDISPONIVEL','Não foi possível renovar a sessão. Tenta novamente.',response.status);
+  const b=JSON.parse(body);
+  if(typeof b.accessToken!=='string'||typeof b.refreshToken!=='string')throw new ApiError('RESPOSTA_INVALIDA','A sessão não pôde ser validada.',response.status);
+  if(useSession.getState().refreshToken!==rt)return false;
+  useSession.getState().set({accessToken:b.accessToken,refreshToken:b.refreshToken});return true;
+ }finally{setTimeout(()=>{refreshing=null;},0);}})();
+ return refreshing;
 }
 
 /** Uma actividade legada nunca é convertida numa corrida. */
@@ -114,26 +116,11 @@ async function requestApi<T = any>(path: string, opts: { method?: 'GET' | 'POST'
       throw new ApiError('DESPORTO_INVALIDO', 'O MUNTU RUN só regista corridas.', 400);
     }
   }
-  const doFetch = async () => {
-    const ctl = new AbortController();
-    const to = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 15000);
-    const token = useSession.getState().accessToken;
-    try {
-      return await fetch(`${apiUrl()}${path}`, {
-        method: opts.method ?? 'GET',
-        headers: { ...(opts.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(opts.auth !== false && token ? { authorization: `Bearer ${token}` } : {}) },
-        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
-        signal: ctl.signal,
-      });
-    } catch {
-      throw new ApiError('SEM_LIGACAO', `Sem ligação a ${apiUrl().replace(/\/v1$/, '')}. Confirma a ligação à rede e o servidor do MUNTU RUN.`, 0);
-    } finally {
-      clearTimeout(to);
-    }
-  };
-  let r = await doFetch();
-  if (r.status === 401 && opts.auth !== false && (await refresh())) r = await doFetch();
-  const text = await r.text();
+  const method=opts.method??'GET',deadline=Date.now()+(opts.timeoutMs??UX.requestMs),authSession=useSession.getState().userId;
+  const doFetch=()=>{const token=useSession.getState().accessToken;return fetchText(apiUrl()+path,{method,headers:{...(opts.body!==undefined?{'content-type':'application/json'}:{}),...(opts.auth!==false&&token?{authorization:`Bearer ${token}`}:{})},body:opts.body!==undefined?JSON.stringify(opts.body):undefined},deadline,method!=='GET');};
+  let result=await doFetch();
+  if(result.response.status===401&&opts.auth!==false&&await refresh(deadline)&&useSession.getState().userId===authSession)result=await doFetch();
+  const r=result.response,text=result.body;
   let body: any = null;
   try {
     body = text ? JSON.parse(text) : null;
@@ -142,8 +129,8 @@ async function requestApi<T = any>(path: string, opts: { method?: 'GET' | 'POST'
     throw new ApiError('RESPOSTA_INVALIDA', `O servidor em ${apiUrl()} não respondeu como a API do MUNTU RUN (erro ${r.status}). Em Perfil · Servidor confirma o endereço.`, r.status);
   }
   if (!r.ok) {
-    if (r.status === 401 && opts.auth !== false) useSession.getState().clear();
-    throw new ApiError(body?.code ?? 'ERRO', body?.message ?? `Erro ${r.status}`, r.status, body?.details);
+    if (r.status === 401 && opts.auth !== false&&useSession.getState().userId===authSession) useSession.getState().clear();
+    throw new ApiError(typeof body?.code==='string'?body.code:'ERRO',typeof body?.message==='string'?body.message:`Erro ${r.status}`,r.status,body?.details);
   }
   // Também protege a aplicação quando se liga a uma versão anterior da API.
   if (!opts.method || opts.method === 'GET') {

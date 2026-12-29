@@ -1,3 +1,4 @@
+import {WorkFeedback} from '../ux-feedback';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Icon, type IconName } from '../brand';
@@ -45,7 +46,7 @@ export function RunPanel({ run, width }: { run: HomeRun; width: number }) {
        phase === 'countdown' ? <><Action label="Cancelar partida" onPress={run.close} /><View style={s.countdownInfo}><Text style={s.hint}>A corrida começa aqui</Text></View></> :
        phase === 'running' || phase === 'paused' ? <><Action label={run.laps ? `Volta ${run.laps}` : 'Volta'} onPress={run.lap} /><Action label={phase === 'running' ? 'Pausar' : 'Retomar'} primary onPress={run.toggle} /><Action label="Terminar" onPress={run.askFinish} /></> :
        phase === 'confirm' ? (discardPrompt ? <><Action label="Voltar" onPress={() => setDiscardPrompt(false)} /><Action label="Descartar corrida" onPress={run.discard} primary /></> : <><Action label="Voltar" onPress={run.cancelFinish} /><Action label="Guardar" primary onPress={run.finish} /><Action label="Descartar" onPress={() => setDiscardPrompt(true)} /></>) :
-       phase === 'saving' ? <View style={s.countdownInfo}><ActivityIndicator color={C.accent} /><Text style={s.hint}>A guardar a corrida…</Text></View> :
+       phase === 'saving' ? <WorkFeedback label="A guardar a corrida" variant="work" dark/> :
        phase === 'result' ? (run.retry ? <Action label="Tentar guardar novamente" primary onPress={run.retrySave} /> : <Action label="Voltar ao início" primary onPress={run.close} />) : null}
     </View>
   </View>;

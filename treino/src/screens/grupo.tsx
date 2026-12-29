@@ -1,3 +1,4 @@
+import {integerKz,moneyError} from '../lib/ux-rules';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
@@ -251,14 +252,14 @@ export function GrupoCobrarScreen() {
   const [quem, setQuem] = useState(0);
   const [escolhidos, setEscolhidos] = useState<string[]>([]);
   const [recebe, setRecebe] = useState('Multicaixa Express · conta do grupo');
-  const [sms, setSms] = useState(true);
+  const [sms,setSms]=useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const all = (members.data ?? []).filter((m) => m.atletaId !== me);
   const targets = quem === 2 ? escolhidos : all.map((m) => m.atletaId);
-  const v = Number(valor.replace(/\D/g, '')) || 0;
+  const v = integerKz(valor)??0;
   const send = async () => {
-    setBusy(true);
+    if(busy||integerKz(valor)===null||v<=0)return;setBusy(true);
     setErr(null);
     try {
       const titulo = `${para.trim()}${['', '', ''][tipo]}`;
@@ -278,7 +279,7 @@ export function GrupoCobrarScreen() {
       <SegSimple options={['Inscrição', 'Compra', 'Quota']} value={tipo} onChange={setTipo} />
       <Input label="Para quê" value={para} onChangeText={setPara} placeholder={['Meia Maratona de Luanda · 21 km', 'Camisolas do grupo', 'Quota de Novembro'][tipo]} maxLength={70} />
       <Two>
-        <Input label="Valor por membro" value={valor} onChangeText={setValor} keyboardType="number-pad" placeholder="8 000 Kz" />
+        <Input label="Valor por membro" validate={v=>moneyError(v)} value={valor} onChangeText={setValor} keyboardType="number-pad" placeholder="8 000 Kz" />
         <Input label="Até" value={ate} onChangeText={setAte} placeholder="15 Nov" maxLength={20} />
       </Two>
       <Lab>Quem paga</Lab>

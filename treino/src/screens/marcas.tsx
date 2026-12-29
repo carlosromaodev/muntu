@@ -1,3 +1,4 @@
+import {integerKz,moneyError,clockError} from '../lib/ux-rules';
 import React, { useMemo, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -190,7 +191,7 @@ export function MarcaProporScreen() {
   const [conta, setConta] = useState('');
   const [kit, setKit] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  const o = Number(orc.replace(/\D/g,''))||0;
+  const o = integerKz(orc)??0;
   const [busy,setBusy]=useState(false);
   const [review,setReview]=useState(false);
   const send = async () => {
@@ -222,7 +223,7 @@ export function MarcaProporScreen() {
       </Two>
       <Input label="Prémio" value={premio} onChangeText={setPremio} placeholder="1 ano de água + camisola" />
       <Input label="Kit no check-in (opcional)" value={kit} onChangeText={setKit} placeholder="Camisola e garrafa" />
-      <Input label="Orçamento (Kz)" value={orc} onChangeText={setOrc} keyboardType="number-pad" />
+      <Input label="Orçamento (Kz)" validate={v=>moneyError(v)} value={orc} onChangeText={setOrc} keyboardType="number-pad" />
       <Lab>Redes a promover</Lab>
       <Chips multi options={['Instagram', 'TikTok', 'Facebook', 'Site']} value={['Instagram', 'TikTok', 'Facebook', 'Site'].map((x, i) => (redes.includes(x) ? i : -1)).filter((i) => i >= 0)} onChange={(x) => setRedes(x.map((i) => ['Instagram', 'TikTok', 'Facebook', 'Site'][i]!))} />
       <Input label="Conta" value={conta} onChangeText={setConta} placeholder="@aguapura.ao" />
@@ -354,7 +355,7 @@ function CriarEvento({ grupo }: { grupo?: string }) {
     const [h, m] = hora.split(':').map((x) => Number(x) || 0);
     d.setHours(h ?? 6, m ?? 30, 0, 0);
     try {
-      const r = await createRoom({ tipo: 'evento', titulo: nome.trim(), comeca: d.toISOString(), grupoId: grupo, visibilidade: aberto ? 'publica' : grupo ? 'grupo' : 'convite', estado: 'aberta', dados: { local, categorias: cats.map((i) => DISTANCES[i]!), inscricao: ['gratis', 'paga', 'doacao'][insc], valorKz: insc ? Number(valor.replace(/\D/g, '')) || 0 : 0, vagas: Number(vagas) || 0, voluntarios: Number(vol) || 0, dorsal: 100 } });
+      const r = await createRoom({ tipo: 'evento', titulo: nome.trim(), comeca: d.toISOString(), grupoId: grupo, visibilidade: aberto ? 'publica' : grupo ? 'grupo' : 'convite', estado: 'aberta', dados: { local, categorias: cats.map((i) => DISTANCES[i]!), inscricao: ['gratis', 'paga', 'doacao'][insc], valorKz: insc ? integerKz(valor)??0 : 0, vagas: Number(vagas) || 0, voluntarios: Number(vol) || 0, dorsal: 100 } });
       haptic('success');
       router.replace(`/eventos?id=${r.id}`);
     } catch (e) {
@@ -362,7 +363,7 @@ function CriarEvento({ grupo }: { grupo?: string }) {
     }finally{setBusy(false);}
   };
   return (
-    <Screen back eyebrow="Gestão de comunidade" title="Novo evento" footer={<Btn label={busy?"A publicar…":review?"Confirmar evento":"Rever evento"} disabled={busy||nome.trim().length<3||!cats.length||!validClock(hora)||!local.trim()||!Number.isInteger(Number(vagas))||Number(vagas)<1||(insc!==0&&Number(valor)<=0)} onPress={()=>review?create():setReview(true)} />}>
+    <Screen back eyebrow="Gestão de comunidade" title="Novo evento" footer={<Btn label={busy?"A publicar…":review?"Confirmar evento":"Rever evento"} disabled={busy||nome.trim().length<3||!cats.length||!validClock(hora)||!local.trim()||!Number.isInteger(Number(vagas))||Number(vagas)<1||(insc!==0&&(integerKz(valor)??0)<=0)} onPress={()=>review?create():setReview(true)} />}>
       <OrgPanel label="GESTÃO DE COMUNIDADE" title="Uma corrida, uma equipa" detail="Escolhe a data, o local e as condições de participação." icon="calendar"/>
       {!validClock(hora)?<Note tone="r">Indica a hora em formato 24 h (ex.: 06:30).</Note>:null}
       {review?<Note tone="a">Revê os dados antes de confirmar publicação.</Note>:null}
@@ -370,14 +371,14 @@ function CriarEvento({ grupo }: { grupo?: string }) {
       <Lab>Data</Lab>
       <Chips options={days.filter((_, i) => i % 7 === 0 || i < 7).slice(0, 12).map((d) => `${weekday(d).slice(0, 3)} ${dayMonth(d)}`)} value={[Math.max(0, days.filter((_, i) => i % 7 === 0 || i < 7).findIndex((d) => d === days[dia]))]} onChange={(x) => setDia(days.indexOf(days.filter((_, i) => i % 7 === 0 || i < 7)[x[0] ?? 0]!))} />
       <Two>
-        <Input label="Hora" value={hora} onChangeText={setHora} maxLength={5} />
+        <Input label="Hora" validate={clockError} value={hora} onChangeText={setHora} maxLength={5} />
         <Input label="Local" value={local} onChangeText={setLocal} maxLength={40} />
       </Two>
       <Lab>Distâncias da corrida</Lab>
       <Chips multi options={DISTANCES} value={cats} onChange={setCats} />
       <Lab>Inscrição</Lab>
       <SegSimple options={['Grátis', 'Paga', 'Com doação']} value={insc} onChange={setInsc} />
-      {insc ? <Input label="Valor (Kz)" value={valor} onChangeText={setValor} keyboardType="number-pad" /> : null}
+      {insc ? <Input label="Valor (Kz)" validate={v=>moneyError(v)} value={valor} onChangeText={setValor} keyboardType="number-pad" /> : null}
       <Two>
         <Input label="Vagas" value={vagas} onChangeText={setVagas} keyboardType="number-pad" />
         <Input label="Voluntários" value={vol} onChangeText={setVol} keyboardType="number-pad" />

@@ -8,7 +8,7 @@ import {refreshFocusedQueries} from './lib/query';
  * instead of the OS's default circular progress symbol. */
 export function useBrandRefresh(reload:()=>Promise<unknown>=refreshFocusedQueries){
  const [refreshing,setRefreshing]=useState(false);
- const refresh=useCallback(async()=>{if(refreshing)return;setRefreshing(true);try{await Promise.allSettled([reload(),new Promise(resolve=>setTimeout(resolve,360))]);}finally{setRefreshing(false);}},[reload,refreshing]);
+ const refresh=useCallback(async()=>{if(refreshing)return;setRefreshing(true);try{await reload();}finally{setRefreshing(false);}},[reload,refreshing]);
  return {refreshing,control:<RefreshControl refreshing={refreshing} onRefresh={()=>void refresh()} tintColor="transparent" colors={['transparent']} progressBackgroundColor="transparent" progressViewOffset={10}/>,indicator:<BrandRefreshIndicator active={refreshing}/>};
 }
 function BrandRefreshIndicator({active}:{active:boolean}){

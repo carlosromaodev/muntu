@@ -1,3 +1,4 @@
+import {WorkFeedback} from './ux-feedback';
 import {useBrandRefresh} from './brand-refresh';
 import {islandWidth} from './lib/island-layout';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -84,17 +85,17 @@ export function Press({ style, children, feedback = 'tap', scaleTo = 0.97, onPre
         if (href) router.push(href as never);
         onPress?.(e);
       }}
-      onPressIn={() => {
-        setPressed(true);
+      onPressIn={(e) => {
+        setPressed(true);rest.onPressIn?.(e);
         if (scaleTo !== 1) s.value = withTiming(scaleTo, timing(DUR.press));
       }}
-      onPressOut={() => {
-        setPressed(false);
+      onPressOut={(e) => {
+        setPressed(false);rest.onPressOut?.(e);
         s.value = withTiming(1, timing(DUR.press));
       }}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      style={[typeof style === 'function' ? style(st) : style, anim]}
+      style={[typeof style === 'function' ? style(st) : style,pressed&&!rest.disabled&&{opacity:.86}, anim]}
     >
       {typeof children === 'function' ? children(st) : children}
     </APressable>
@@ -780,9 +781,11 @@ const s = StyleSheet.create({
 /* ───────────── entrada de texto e estados de dados ───────────── */
 
 /** Campo de texto com a etiqueta do desenho (.fld) e o traço por baixo. */
-export function Input({ label, hint, style, big, ...p }: TextInputProps & { label: string; hint?: string; big?: boolean }) {
+export function Input({ label, hint, style, big, validate, validateWhileTyping=false, ...p }: TextInputProps & { label:string;hint?:string;big?:boolean;validate?:(value:string)=>string|null;validateWhileTyping?:boolean }) {
   const { fg, sub,dk } = useInk(),modern=useCompetitionDesign();
-  const [focus, setFocus] = useState(false);
+  const [focus,setFocus]=useState(false),[touched,setTouched]=useState(false),[uncontrolled,setUncontrolled]=useState(p.defaultValue??'');
+  const value=p.value??uncontrolled,error=(touched||validateWhileTyping&&value.length>0)?validate?.(value):null;
+  const errorColor=dk?C.badDk:C.bad;
   return (
     <View style={{ gap: 6 }}>
       <Lab>{label}</Lab>
@@ -790,23 +793,20 @@ export function Input({ label, hint, style, big, ...p }: TextInputProps & { labe
         placeholderTextColor={C.faint}
         {...p}
         onFocus={(e) => (setFocus(true), p.onFocus?.(e))}
-        onBlur={(e) => (setFocus(false), p.onBlur?.(e))}
-        style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { minHeight: big ? 56 : 40, borderBottomWidth: focus ? 2 : 1, borderColor: focus ? C.accent : fg, fontFamily: big ? 'Outfit_300Light' : 'Outfit_400Regular', fontSize: big ? 34 : 16, letterSpacing: big ? 6 : 0, color: fg,paddingVertical:4},modern&&{minHeight:big?58:48,borderWidth:1,borderColor:focus?C.accent:dk?C.dkLine:C.line,borderRadius:15,paddingHorizontal:12,backgroundColor:dk?C.dk2:C.sand},style]}
+        onBlur={(e) => (setFocus(false),setTouched(true),p.onBlur?.(e))}
+        onChangeText={t=>{setUncontrolled(t);p.onChangeText?.(t);}}
+        accessibilityLabel={p.accessibilityLabel??label}
+        accessibilityHint={error??hint}
+        style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { minHeight: big ? 56 : 40, borderBottomWidth: focus ? 2 : 1, borderColor: focus ? C.accent : fg, fontFamily: big ? 'Outfit_300Light' : 'Outfit_400Regular', fontSize: big ? 34 : 16, letterSpacing: big ? 6 : 0, color: fg,paddingVertical:4},modern&&{minHeight:big?58:48,borderWidth:1,borderColor:focus?C.accent:dk?C.dkLine:C.line,borderRadius:15,paddingHorizontal:12,backgroundColor:dk?C.dk2:C.sand},style,error&&{borderColor:errorColor,borderWidth:1.5,borderRadius:12,paddingHorizontal:10}]}
       />
-      {hint ? <Text style={[T.small, { color: sub }]}>{hint}</Text> : null}
+      {error?<Text accessibilityLiveRegion="polite" style={[T.small,{color:errorColor}]}>{error}</Text>:hint?<Text style={[T.small,{color:sub}]}>{hint}</Text>:null}
     </View>
   );
 }
 
 /** A carregar. */
-export function Loading({ label = 'A carregar' }: { label?: string }) {
-  const { sub } = useInk();
-  return (
-    <View style={{ paddingVertical: 28, alignItems: 'center', gap: 10 }}>
-      <ActivityIndicator color={C.accent} />
-      <Text style={[T.lab, { color: sub }]}>{label}</Text>
-    </View>
-  );
+export function Loading({label='A carregar',variant='skeleton',startedAt,deadlineMs}:{label?:string;variant?:'skeleton'|'work';startedAt?:number|null;deadlineMs?:number}){
+ const {dk}=useInk();return <WorkFeedback label={label} variant={variant} dark={dk} startedAt={startedAt} deadlineMs={deadlineMs}/>;
 }
 
 /** Erro da API com "Tentar de novo". Servidor em baixo (EV5): diz que os dados estão seguros, o código e a hora. */
@@ -814,12 +814,13 @@ export function Problem({ error, onRetry, what }: { error: { message: string; st
   if (!error) return null;
   const msg = typeof error === 'string' ? error : error.message;
   const st = typeof error === 'string' ? undefined : error.status;
+  const timed=typeof error!=='string'&&error.code==='TEMPO_ESGOTADO';
   if (st !== undefined && (st >= 500 || st === 0)) {
     const now = new Date(Date.now() + 3_600_000);
     return (
       <View style={{ gap: 8, backgroundColor: C.sand, padding: 14 }}>
-        <Txt style={T.bodyStrong}>{st === 0 ? 'Sem rede' : `Não conseguimos abrir ${what ?? 'isto'}`}</Txt>
-        <Text style={[T.small, { color: C.muted }]}>{st === 0 ? msg : 'O servidor não respondeu. Os teus dados e pagamentos estão seguros.'}</Text>
+        <Txt style={T.bodyStrong}>{timed?'Tempo de espera excedido':st === 0 ? 'Sem ligação' : `Não conseguimos abrir ${what ?? 'isto'}`}</Txt>
+        <Text style={[T.small, { color: C.muted }]}>{st===0?msg:'O servidor não confirmou o estado do pedido. Tenta consultar de novo.'}</Text>
         <Text style={[T.tab, { color: C.faint }]}>{`${st ? `Erro ${st} · ` : ''}${String(now.getUTCHours()).padStart(2, '0')}:${String(now.getUTCMinutes()).padStart(2, '0')}`}</Text>
         {onRetry ? <Mini label="Tentar de novo" filled onPress={onRetry} /> : null}
       </View>

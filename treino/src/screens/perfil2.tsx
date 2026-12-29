@@ -1,3 +1,5 @@
+import {WorkSteps,WorkFeedback} from '../ux-feedback';
+import {lengthError,UX} from '../lib/ux-rules';
 import {useBrandRefresh} from '../brand-refresh';
 import {useFrame} from '../responsive';
 import {islandWidth,islandHeight} from '../lib/island-layout';
@@ -165,9 +167,9 @@ function Atleta({id}:{id:string}){
  const cover=useProfileCoverMotion(),overlay=usePaymentOverlay(s=>s.active),refresh=useBrandRefresh();
  const q=useApi<any>(`/atletas/${id}/perfil`),[dare,setDare]=useState(false),[more,setMore]=useState(false),[toast,setToast]=useState<string|null>(null);
  const follow=useAction(async()=>{
-  const on=!q.data?.relacao?.aSeguir;
-  await api(`/atletas/${id}/seguir`,{method:on?'POST':'DELETE'});haptic('select');
-  setToast(on?`Segues ${first(q.data.nome)}`:null);q.reload();
+  const previous=q.data;if(!previous)return;const on=!previous.relacao?.aSeguir;
+  q.setData((x:any)=>x?{...x,relacao:{...x.relacao,aSeguir:on},seguidores:typeof x.seguidores==='number'?Math.max(0,x.seguidores+(on?1:-1)):x.seguidores}:x);
+  try{await api(`/atletas/${id}/seguir`,{method:on?'POST':'DELETE'});haptic('select');setToast(on?`Segues ${first(previous.nome)}`:null);q.reload();}catch(e){q.setData(previous);throw e;}
  });
  const share=useAction(async()=>{const result=await shareMuntu('/atleta?id='+id,q.data.nome+' no MUNTU RUN'); if(result)setToast(result);});
  const p=q.data;
@@ -219,7 +221,7 @@ function MaisOpcoes({open,onClose,p,onDone}:{open:boolean;onClose:()=>void;p:any
   <RunnerTile label="Só amigos me escrevem" icon="message" desc="Restringir mensagens" onPress={()=>action.run('amigos')}/>
   <RunnerTile label="Bloquear" icon="lock" desc="Impedir contacto" onPress={()=>action.run('bloqueio')}/>
   <RunnerTile label="Denunciar" icon="shield" desc="Assédio, batota, conta falsa…" onPress={()=>{onClose();go(`/denunciar?id=${p.id}`);}}/>
-  {action.error?<Problem error={action.error}/>:null}{action.busy?<Loading label="A atualizar…"/>:null}
+  {action.error?<Problem error={action.error}/>:null}{action.busy?<Loading label="A atualizar…" variant="work" startedAt={action.startedAt}/>:null}
   <Btn2 label="Cancelar" onPress={onClose}/>
  </Sheet>;
 }
@@ -307,25 +309,29 @@ export function PublicarScreen() {
   const [act, setAct] = useState<string | null>(draft?.activityId??params.actividadeId??null);
   const [overlay, setOverlay] = useState(!draft);
   const [ends, setEnds] = useState(true);
-  const [vis, setVis] = useState(params.publico==='1'?0:1);
+  const [vis, setVis] = useState(1); // Explicitly opt into a public audience.
+  const [showRuns,setShowRuns]=useState(tipo===2||!!act),[publishStage,setPublishStage]=useState(0),[runLimit,setRunLimit]=useState(5);
   const acts = useApi<any[]>('/actividades');
   const allRuns=(acts.data ?? []).filter(a=>a.desporto==='corrida');
-  const runs=allRuns.filter((a,i)=>i<5||a.id===act);
+  const runs=allRuns.filter((a,i)=>i<runLimit||a.id===act);
   const valid=(!params.grupo||group.data?.eu?.estado==='activo')&&(tipo<2?!!file:tipo===2?!!act:!!legenda.trim());
   const pick = useAction(async () => {const picked=await pickMedia(tipo===1?'video':'foto');if(picked){setFile(picked);setOverlay(true)}});
   const pub = useAction(async () => {
+    setPublishStage(tipo<2?0:1);
     let m: any[] = [];
     if (tipo < 2 && file) {
-      const up = await api<any>('/media', { method: 'POST', body: { dados: file.dados }, timeoutMs: 120000 });
+      const up = await api<any>('/media', { method: 'POST', body: { dados: file.dados }, timeoutMs: UX.uploadMs });
       m = [{ url: up.url, tipo: up.tipo, duracaoS: file.duracaoS }];
     }
+    setPublishStage(1);
     const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: tipos[tipo], legenda:legenda.trim(), media: m, actividadeId: act ?? undefined, sobreposicao: file?.poster?false:overlay, esconderPontas: file?.poster?true:ends, visibilidade: params.grupo?'todos':['todos', 'seguidores', 'amigos'][vis],grupoId:params.grupo??undefined } });
+    setPublishStage(2);
     if(params.shareDraft)removeShareDraft(params.shareDraft);
     if(params.grupo){if(router.canGoBack())router.back();else router.replace(`/grupo?id=${params.grupo}`);}else router.replace(`/publicacao?id=${r.id}`);
   });
   return (
     <Screen back eyebrow={params.grupo?(group.data?.nome??"Comunidade do grupo"):"Comunidade"} title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || !valid} onPress={pub.run} /></View>}>
-      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida','Texto']} selected={tipo} onChange={(i) => {setTipo(i);setFile(i===0&&draft?{dados:draft.image,poster:true,width:draft.width,height:draft.height}:null);setOverlay(!(i===0&&draft))}} />
+      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida','Texto']} selected={tipo} onChange={(i) => {setTipo(i);setShowRuns(i===2||!!act);setFile(i===0&&draft?{dados:draft.image,poster:true,width:draft.width,height:draft.height}:null);setOverlay(!(i===0&&draft))}} />
       <P>{params.grupo?"Partilha um momento com os membros desta comunidade.":"Partilha um momento, uma marca ou a tua última corrida com a comunidade."}</P>{params.grupo&&group.error?<Problem error={group.error} onRetry={group.reload}/>:null}
       {params.shareDraft&&!draft&&!file?<Note tone="a">A imagem de partilha já não está disponível. Volta ao resultado para a recriar.</Note>:null}
       {tipo===0&&file?.poster?<View style={{gap:8}}><Image testID="composer-exact-share-image" accessibilityLabel="Imagem que será publicada" source={{uri:file.dados}} style={{width:'100%',aspectRatio:(file.width??1080)/(file.height??1350),borderRadius:20,backgroundColor:C.ink}} resizeMode="contain"/><Note tone="g">Esta é a imagem final. A publicação não vai cortar ou voltar a desenhar o cartaz.</Note><Btn2 label="Substituir por outra fotografia" onPress={pick.run}/></View>:tipo < 2 ? (
@@ -335,14 +341,16 @@ export function PublicarScreen() {
           <Text style={[T.mini, { color: C.paper, marginTop: 6 }]}>{pick.busy ? 'A abrir…' : file ? (tipo ? `Vídeo · ${file.duracaoS ? dur(file.duracaoS) : ''}` : 'Mudar foto') : tipo ? 'Escolher vídeo' : 'Escolher foto'}</Text>
         </Press>
       ) : null}
-      <Input label={tipo===3?'O que queres partilhar?':'Legenda'} value={legenda} onChangeText={t=>setLegenda(t.slice(0,500))} placeholder={tipo===3?'Partilha uma ideia ou um momento da corrida…':'Marginal ao nascer. Recorde dos 10 km.'} multiline />
-      {!file?.poster?<><View style={{gap:5}}><Text style={T.h3}>Ligar a uma corrida</Text><P>{tipo===2?'Escolhe a corrida que queres partilhar.':'Opcional: adiciona os dados de uma corrida à publicação.'}</P></View>
-      {acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : !acts.data ? <Loading /> : !runs.length ? <Empty title="Ainda sem corridas" sub="Grava uma corrida para a poderes partilhar." action={<Mini label="Nova corrida" href="/nova-corrida" />} /> : null}
+      <Input label={tipo===3?'O que queres partilhar?':'Legenda'} value={legenda} onChangeText={t=>setLegenda(t.slice(0,500))} placeholder={tipo===3?'Partilha uma ideia ou um momento da corrida…':'Marginal ao nascer. Recorde dos 10 km.'} validate={v=>tipo===3?lengthError(v,1,500):v.length>500?'Máximo de 500 caracteres.':null} hint={legenda.length+'/500 caracteres'} multiline />
+      {!file?.poster?<><Pressable accessibilityRole="button" accessibilityState={{expanded:showRuns||tipo===2}} onPress={()=>setShowRuns(v=>!v)} style={{gap:5,padding:14,borderRadius:20,backgroundColor:C.sand}}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}><Text style={T.bodyStrong}>Ligar a uma corrida</Text><Icon name={showRuns?'up':'down'} size={20}/></View><P>{tipo===2?'Escolhe a corrida que queres partilhar.':'Opcional · acrescentar os dados da corrida'}</P></Pressable>
+      {(showRuns||tipo===2)?<>{acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : !acts.data ? <Loading /> : !runs.length ? <Empty title="Ainda sem corridas" sub="Grava uma corrida para a poderes partilhar." action={<Mini label="Nova corrida" href="/nova-corrida" />} /> : null}
       {runs.map((a, i) => (
         <Pressable accessibilityRole="radio" accessibilityState={{checked:act===a.id}} key={a.id} onPress={()=>setAct(act===a.id?null:a.id)} style={{padding:13,backgroundColor:C.paper,borderRadius:19,borderColor:act===a.id?C.accent:C.line,borderWidth:1,flexDirection:'row',alignItems:'center',gap:10}}><View style={{width:42,height:42,borderRadius:21,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name="run" size={22}/></View><View style={{flex:1}}><Text style={T.bodyStrong}>{km(a.distanciaM,1)} km · {dur(a.tempoMovimentoS)}</Text><Text style={[T.small,{color:C.muted}]}>{when(a.inicio)} · {pace(a.distanciaM>0?a.tempoMovimentoS*1000/a.distanciaM:null)} /km</Text></View><Check on={act===a.id}/></Pressable>
       ))}
+      {allRuns.length>runLimit?<Btn2 label="Ver mais corridas" onPress={()=>setRunLimit(n=>n+5)}/>:null}
       {act && tipo < 2 ? <Toggle title="Mapa e ritmo por cima" sub={tipo === 1 ? 'Por cima do vídeo' : 'Por cima da foto'} value={overlay} onChange={setOverlay} /> : null}
-      {act ? <Toggle title="Esconder início e fim" sub="Os primeiros e últimos 200 m" value={ends} onChange={setEnds} /> : null}</>:<P>{act?'Corrida ligada aos dados do cartaz · início e fim ocultos.':'Resultado partilhado como imagem.'}</P>}
+      {act ? <Toggle title="Esconder início e fim" sub="Os primeiros e últimos 200 m" value={ends} onChange={setEnds} /> : null}</>:null}</>:<P>{act?'Corrida ligada aos dados do cartaz · início e fim ocultos.':'Resultado partilhado como imagem.'}</P>}
+      {pub.busy?<><WorkSteps steps={['Preparar os ficheiros','Registar publicação']} active={publishStage}/><WorkFeedback label={publishStage===0?'A enviar ficheiro':'A guardar publicação'} variant="work" startedAt={pub.startedAt} deadlineMs={publishStage===0?UX.uploadMs:undefined}/></>:null}
       {params.grupo?<View style={{gap:6,backgroundColor:C.sand,padding:15,borderRadius:20}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Icon name="community" color={C.earth} size={21}/><Text style={T.bodyStrong}>Só membros da comunidade</Text></View><P>A publicação aparece no mural de {group.data?.nome??'este grupo'}, não no teu perfil público.</P></View>:<View style={{gap:8,backgroundColor:C.paper,padding:16,borderRadius:24,borderWidth:1,borderColor:C.line}}><Text style={T.h3}>Quem pode ver?</Text><RunnerSegment items={['Público', 'Seguidores', 'Amigos']} selected={vis} onChange={setVis}/><P>{['Aparece no feed público de todos os atletas.','Só quem te segue pode ver.','Só os teus amigos MUNTU podem ver.'][vis]}</P></View>}
     </Screen>
   );

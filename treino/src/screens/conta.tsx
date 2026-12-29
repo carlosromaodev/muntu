@@ -1,3 +1,4 @@
+import {phoneDigits,validAOPhone,phoneHint,dateIso,usernameError,lengthError,normalizedUsername} from '../lib/ux-rules';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
@@ -23,7 +24,7 @@ import { LUANDA, type LL } from '../lib/geo';
 import { Check, Choice, ini } from '../kit';
 import { useTermos } from './definicoes';
 
-const fmtTel = (d: string) => d.replace(/^(\d{3})(\d{0,3})(\d{0,3}).*/, (_, a, b, c) => [a, b, c].filter(Boolean).join(' '));
+const fmtTel=(d:string)=>d.replace(/(\d{3})(?=\d)/g,'$1 ');
 
 /** Registration uses the branded Run surface, without exposing authenticated navigation. */
 function AccountScreen({children,title,eyebrow,back,footer,step,flush,bare}: React.ComponentProps<typeof Screen>) {
@@ -139,8 +140,8 @@ export function NumeroScreen() {
   const setTerms = useTermos((t) => t.set);
   const linking = useLigar((l) => !!l.token);
   const linkName = useLigar((l) => l.nome);
-  const digits = tel.replace(/\D/g, '').replace(/^244/, '');
-  const ok = /^9\d{8}$/.test(digits);
+  const digits=phoneDigits(tel),ok=validAOPhone(tel);
+  const [telTouched,setTelTouched]=useState(false);const telError=telTouched?phoneHint(tel,!focus):null;
   const sending = useRef(false);
   const send = async (number = digits) => {
     if (sending.current || !/^9\d{8}$/.test(number) || (mode === 0 && !terms)) return;
@@ -197,8 +198,8 @@ export function NumeroScreen() {
               <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }}>AO +244</Text>
             </View>
             <TextInput
-              value={fmtTel(digits)}
-              onChangeText={value => setTel(value.replace(/\D/g, '').replace(/^244/, '').slice(0, 9))}
+              value={validAOPhone(tel)?fmtTel(digits):tel}
+              onChangeText={value=>{setTelTouched(true);setTel(value);}}
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"
@@ -208,14 +209,14 @@ export function NumeroScreen() {
               returnKeyType="send"
               onSubmitEditing={() => { if (ok) void send(); }}
               onFocus={() => setFocus(true)}
-              onBlur={() => setFocus(false)}
+              onBlur={()=>{setFocus(false);setTelTouched(true);}}
               accessibilityLabel="Número de telemóvel"
               style={[
                 Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null,
-                { flex: 1, minWidth: 0, height: 52, borderRadius:16, borderWidth: 1.5, borderColor: focus ? C.accent : C.lineStrong, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 20, letterSpacing: 1, color: C.ink },
+                { flex: 1, minWidth: 0, height: 52, borderRadius:16, borderWidth: 1.5, borderColor:telError?C.bad:focus?C.accent:C.lineStrong, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 20, letterSpacing: 1, color: C.ink },
               ]}
             />
-          </View>
+          </View>{telError?<Text accessibilityLiveRegion="polite" style={[T.small,{color:C.bad}]}>{telError}</Text>:ok?<Text style={[T.small,{color:C.ok}]}>Número válido · Angola</Text>:<Text style={[T.small,{color:C.muted}]}>9 dígitos, sem o indicativo.</Text>}
         </View>
         {mode === 0 ? (
           <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
@@ -418,20 +419,16 @@ export function QuemEsScreen() {
     .slice(0, 2)
     .join('.')
     .replace(/[^a-z0-9._]/g, '');
-  const user = (d.utilizador || suggested).replace(/^@/, '');
-  useEffect(() => {
-    if (user.length < 3) return setFree(null);
-    const t = setTimeout(() => {
-      api<{ utilizador: string; livre: boolean; motivo: string | null; sugestao: string | null }>(`/utilizadores/${encodeURIComponent(user)}/livre`)
-        .then((r) => {
-          // Se o @ foi sugerido por nós e está ocupado, passa logo para o livre mais próximo.
-          if (!r.livre && r.sugestao && !d.utilizador) return setDraft({ utilizador: r.sugestao });
-          setFree(r);
-        })
-        .catch(() => setFree(null));
-    }, 350);
-    return () => clearTimeout(t);
-  }, [user]);
+  const user=normalizedUsername(d.utilizador||suggested);
+  const [checking,setChecking]=useState(false);
+  useEffect(()=>{
+    setFree(null);if(usernameError(user)){setChecking(false);return;}
+    let live=true;setChecking(true);
+    const t=setTimeout(()=>{api<{utilizador:string;livre:boolean;motivo:string|null;sugestao:string|null}>(`/utilizadores/${encodeURIComponent(user)}/livre`)
+     .then(r=>{if(live&&normalizedUsername(r.utilizador)===user)setFree(r);})
+     .catch(()=>{if(live)setFree(null);}).finally(()=>{if(live)setChecking(false);});},300);
+    return()=>{live=false;clearTimeout(t);};
+  },[user]);
   const photo = async (from: 'camara' | 'galeria') => {
     setErr(null);
     try {
@@ -448,12 +445,12 @@ export function QuemEsScreen() {
     const n = t.replace(/\D/g, '').slice(0, 8);
     setDraft({ nascimento: [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join('/') });
   };
-  const iso = (() => {
-    const m = d.nascimento.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-    return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
-  })();
-  const ok = d.nome.trim().length >= 2 && user.length >= 3 && free?.livre !== false && (!d.nascimento || !!iso);
+  const iso=dateIso(d.nascimento),cutoff=new Date();cutoff.setFullYear(cutoff.getFullYear()-16);
+  const birthError=(v:string)=>{if(!v.trim())return null;const date=dateIso(v);return !date?'Indica uma data válida (DD/MM/AAAA).':new Date(date)>cutoff?'É necessário ter pelo menos 16 anos.':null;};
+  const ok=!lengthError(d.nome,2,60)&&!usernameError(user)&&!checking&&free?.livre!==false&&!birthError(d.nascimento);
+  const saveLock=useRef(false);
   const save = async () => {
+    if(saveLock.current||!ok)return;saveLock.current=true;
     setBusy(true);
     setErr(null);
     try {
@@ -464,7 +461,7 @@ export function QuemEsScreen() {
       setErr((e as Error).message);
       haptic('warn');
     } finally {
-      setBusy(false);
+      saveLock.current=false;setBusy(false);
     }
   };
   return (
@@ -494,19 +491,20 @@ export function QuemEsScreen() {
         </View>
       </Up>
       <Up delay={60}>
-        <Input label="Nome" value={d.nome} onChangeText={(nome) => setDraft({ nome })} placeholder="Nome e apelido" autoCapitalize="words" autoComplete="name" maxLength={60} />
+        <Input label="Nome" validate={v=>lengthError(v,2,60)} value={d.nome} onChangeText={(nome) => setDraft({ nome })} placeholder="Nome e apelido" autoCapitalize="words" autoComplete="name" maxLength={60} />
       </Up>
       <Up delay={120} style={{ gap: 6 }}>
         <Input
-          label="Nome de utilizador"
+          label="Nome de utilizador" validate={usernameError}
           value={`@${user}`}
           onChangeText={(t) => setDraft({ utilizador: t.replace(/^@+/, '').toLowerCase().replace(/[^a-z0-9._]/g, '') || ' ' })}
           autoCapitalize="none"
           autoCorrect={false}
           maxLength={25}
         />
+        {checking?<Text style={[T.small,{color:C.muted}]}>A verificar disponibilidade…</Text>:null}
         {free && user.length >= 3 ? (
-          <Animated.View entering={FadeIn.duration(200)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-end', marginTop: -30, marginBottom: 12 }}>
+          <Animated.View entering={FadeIn.duration(200)} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', marginTop: 2, marginBottom: 3 }}>
             <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: free.livre ? C.ok : C.bad }} />
             <Text style={[T.lab, { color: free.livre ? C.ok : C.bad }]}>{free.livre ? 'Disponível' : 'Ocupado'}</Text>
           </Animated.View>
@@ -519,7 +517,7 @@ export function QuemEsScreen() {
       </Up>
       <Up delay={180}>
         <Two>
-          <Input label="Nascimento" value={d.nascimento} onChangeText={birth} placeholder="DD / MM / AAAA" keyboardType="number-pad" maxLength={10} />
+          <Input label="Nascimento" validate={birthError} value={d.nascimento} onChangeText={birth} placeholder="DD / MM / AAAA" keyboardType="number-pad" maxLength={10} />
           <Input label="Cidade" value={d.cidade} onChangeText={(cidade) => setDraft({ cidade })} placeholder="Luanda" autoCapitalize="words" maxLength={40} />
         </Two>
       </Up>

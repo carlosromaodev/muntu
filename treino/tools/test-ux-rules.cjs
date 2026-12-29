@@ -1,0 +1,17 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const root=path.resolve(__dirname,'..');const src=fs.readFileSync(path.join(root,'src/lib/ux-rules.ts'),'utf8'),m={exports:{}};
+new Function('module','exports',ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(m,m.exports);
+const u=m.exports;
+assert.equal(u.phoneDigits('+244 (923) 123-456'),'923123456');assert.equal(u.phoneDigits('00244 923 123 456'),'923123456');assert(u.validAOPhone('923 123 456'));assert(!u.validAOPhone('923abc123456'));assert(!u.validAOPhone('9231234567'));assert(u.phoneHint('923',true));assert.equal(u.phoneHint('923',false),null);
+assert.deepEqual(u.clockParts('6:30'),[6,30]);assert.equal(u.clockParts('24:00'),null);assert.equal(u.clockParts('06:75'),null);assert(u.ibanError('AO06'));
+assert.equal(u.dateIso('29/02/2024'),'2024-02-29');assert.equal(u.dateIso('29/02/2025'),null);assert.equal(u.dateIso('31/04/2026'),null);
+assert.equal(u.normalizedUsername(' @Carlos.Romao '),'carlos.romao');assert(u.usernameError('a!'));assert.equal(u.usernameError('carlo.s'),null);
+assert.equal(u.integerKz('3 500 Kz'),3500);assert.equal(u.integerKz('3.500'),3500);for(const v of ['-3500','35,00','1.2','1a00','Infinity'])assert.equal(u.integerKz(v),null);
+assert.equal(u.waitState(0),'immediate');assert.equal(u.waitState(180),'skeleton');assert.equal(u.waitState(1000),'working');assert.equal(u.waitState(8000),'long');assert(u.UX.feedbackMs<=100);
+const original={total:0,meu:false};assert.deepEqual(u.toggleCount(original),{total:1,meu:true});assert.deepEqual(u.toggleCount(u.toggleCount(original)),original);assert.deepEqual(u.toggleCount({total:0,meu:true}),{total:0,meu:false});
+const read=p=>fs.readFileSync(path.join(root,p),'utf8');
+assert(read('src/lib/query.ts').includes('activeKey.current===key'));assert(read('src/lib/query.ts').includes('if(lock.current)return'));
+assert(read('src/lib/request-deadline.ts').includes('await response.text()'));assert(read('src/lib/api.ts').includes('TEMPO_ESGOTADO'));
+assert(read('src/screens/perfil2.tsx').includes('useState(1); // Explicitly opt into a public audience.'));assert(read('src/screens/perfil2.tsx').includes('WorkSteps'));assert(read('src/screens/community-workspace.tsx').includes('localPending:true'));
+assert(read('src/screens/community-feed.tsx').includes('setClap(previous)'));
+console.log('PASS tolerant canonical input, strict money/date validation, immediate feedback budget, truthful wait stages, rollback, safe default, progress and pending message wiring');

@@ -13,9 +13,9 @@ export const EASE = Easing.bezier(0.2, 0.7, 0.2, 1);
 export const EASE_CAROUSEL = Easing.bezier(0.7, 0, 0.2, 1);
 export const EASE_IO = Easing.inOut(Easing.ease);
 
-export const RM = Platform.OS === 'web' ? ReduceMotion.Never : ReduceMotion.System;
+export const RM = ReduceMotion.System;
 
-export const DUR = { press: 110, color: 200, up: 500, seg: 220, bar: 600, fill: 800 } as const;
+export const DUR = { press: 80, color: 200, up: 500, seg: 220, bar: 600, fill: 800 } as const;
 
 export const timing = (duration: number = DUR.color, easing = EASE) => ({ duration, easing, reduceMotion: RM });
 

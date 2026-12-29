@@ -240,7 +240,7 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
     say({ chave: 'gps-fraco' }, { ttl: 10_000 });
   }, [running, tr.acc !== null && tr.acc > 40]);
 
-  if (saving) return <Screen dark bare><Loading label="A guardar a corrida…" /></Screen>;
+  if (saving) return <Screen dark bare><Loading label="A guardar a corrida…" variant="work"/></Screen>;
   if (tr.state === 'idle' && mode === 'shadow' && !shadow.data) {
     return <Screen dark back title="Sombra">{shadow.error ? <Problem error={shadow.error} onRetry={shadow.reload} /> : <Loading />}</Screen>;
   }

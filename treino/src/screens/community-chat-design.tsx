@@ -29,7 +29,7 @@ export function TextMessage({m,first,last,group}:{m:Msg;first:boolean;last:boole
   <View style={[a.bubble,m.eu?a.own:a.other,!first&&(m.eu?{borderTopRightRadius:8}:{borderTopLeftRadius:8}),!last&&(m.eu?{borderBottomRightRadius:9}:{borderBottomLeftRadius:9})]}>
    {first&&group&&!m.eu?<Text numberOfLines={1} style={t(11,600,C.earth)}>{m.nome}</Text>:null}
    <Text selectable style={[t(15,400,m.eu?C.paper:C.ink),{lineHeight:21}]}>{m.texto}</Text>
-   {last&&!!tm?<View style={a.time}><Text style={t(10,400,m.eu?C.dkMuted:C.muted)}>{tm}</Text>{m.eu?<Icon name="check" size={13} color="#e8bd93"/>:null}</View>:null}
+   {last&&!!tm?<View style={a.time}><Text style={t(10,400,m.eu?C.dkMuted:C.muted)}>{tm}</Text>{m.eu?<><Icon name={m.dados?.localPending?'clock':'check'} size={13} color="#e8bd93"/>{m.dados?.localPending?<Text style={t(10,400,C.dkMuted)}>A enviar</Text>:null}</>:null}</View>:null}
   </View>
  </View>;
 }

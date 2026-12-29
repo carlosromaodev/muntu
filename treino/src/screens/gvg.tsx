@@ -1,3 +1,4 @@
+import {integerKz,moneyError,clockParts,clockError} from '../lib/ux-rules';
 import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -117,7 +118,7 @@ function Criar() {
   const [dia, setDia] = useState(5);
   const [hora, setHora] = useState('07:00');
   const [local, setLocal] = useState('Talatona');
-  const [valor, setValor] = useState('2000');
+  const [valor,setValor]=useState('0');
   const [pub, setPub] = useState(1);
   const [fmt, setFmt] = useState(0);
   const [nGroups, setNGroups] = useState(2);
@@ -138,19 +139,20 @@ function Criar() {
   const days = Array.from({ length: 21 }, (_, i) => new Date(Date.now() + i * 86_400_000));
   const admins = (mine.data ?? []).filter((g) => g.papel !== 'membro' && g.estado === 'activo');
   const myG = meu ?? admins[0]?.id ?? null;
-  const v = Number(valor.replace(/\D/g, '')) || 0;
+  const v = (integerKz(valor)??NaN);
   const pace = (() => {
     const [m, s] = ritmo.split(':').map(Number);
     return (m ?? 5) * 60 + (s ?? 30);
   })();
   const config = [{ remoto, copilotoObrigatorio: copObrig }, { ritmoS: pace, margemS: margem }, { trocos: 2, pontos: [10, 8, 6], ultrapassagem: 3 }, { zonas: 4 }, { vantagemS: vantS }][mode];
   const create = async () => {
+    if(!clockParts(hora)||!Number.isFinite(v)||v<0){setErr('Confirma a hora e o valor da inscrição.');return;}
     setErr(null);
     if (!myG) return setErr('Precisas de ser admin de um grupo.');
     if(rivais.length>nGroups-1) return setErr('Retira os grupos a mais antes de publicar.');
     const d = new Date(days[dia]!);
-    const [h, m] = hora.split(':').map((x) => Number(x) || 0);
-    d.setHours(h ?? 7, m ?? 0, 0, 0);
+    const [h,m]=clockParts(hora)??[0,0];
+    d.setHours(h,m,0,0);if(d.getTime()<=Date.now()){setErr('Escolhe uma hora futura.');return;}
     try {
       const myGroup = admins.find((g) => g.id === myG)!;
       const r = await createRoom({ tipo: 'gvg', titulo: nome.trim(), comeca: d.toISOString(), visibilidade: pub ? 'convite' : 'publica', dados: { formato: FORMATS[fmt]!.t, grupos: [{ id: myG, nome: myGroup.nome, estado: 'aceite' }], porGrupo, local, modalidade: MODES[mode]!.k, config, distanciaM: distKm * 1000, checkpoints: cps, partida: here ? [here.latitude, here.longitude] : null, valorKz: v, quemPaga: quemPaga ? 'admin' : 'cada', versao: 1, versoes: [{ v: 1, em: new Date().toISOString(), por: 'organizador', t: 'Publicada pelo organizador' }], pontos: { posicao: [25, 18, 15, 12], checkpoint: 5, penalizacao: 10 }, ocorrencias: [], decisoes: {} } });
@@ -193,7 +195,7 @@ function Criar() {
       </GameCreationMap>
     );
   }
-  const next = step < 4 ? <Btn label={['Escolher formato', 'Modalidade', 'Percurso', 'Rever e publicar'][step]!} disabled={(step === 0 && (nome.trim().length < 3 || !myG)) || (step === 1 && rivais.length > nGroups-1)} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar grupos" onPress={create} />;
+  const next = step < 4 ? <Btn label={['Escolher formato', 'Modalidade', 'Percurso', 'Rever e publicar'][step]!} disabled={(step === 0 && (nome.trim().length<3||!myG||!clockParts(hora)||!Number.isFinite(v)||v<0)) || (step === 1 && rivais.length > nGroups-1)} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar grupos" onPress={create} />;
   return (
     <GameCreationMap map={{center:here??LUANDA,me:here,start:here}} back={step ? () => setStep(step - 1) : true} eyebrow={['Novo desafio entre grupos', 'Quantos grupos e como se cruzam', 'Como se compete', 'Partida, pontos e meta', 'Revê antes de enviar'][step]} title={STEPS[step]} footer={next}>
       <StepsBar steps={STEPS} at={step} />
@@ -205,10 +207,10 @@ function Criar() {
           <Lab>Dia</Lab>
           <Chips options={days.slice(0, 10).map((d, i) => (i === 0 ? 'Hoje' : `${weekday(d).slice(0, 3)} ${d.getDate()}`))} value={[dia]} onChange={(x) => setDia(x[0] ?? 0)} />
           <Two>
-            <Input label="Hora" value={hora} onChangeText={setHora} maxLength={5} />
+            <Input label="Hora" validate={clockError} value={hora} onChangeText={setHora} maxLength={5} />
             <Input label="Local" value={local} onChangeText={setLocal} maxLength={40} />
           </Two>
-          <Input label="Valor por pessoa (Kz)" value={valor} onChangeText={setValor} keyboardType="number-pad" />
+          <Input label="Valor por pessoa (Kz)" validate={v=>moneyError(v)} value={valor} onChangeText={setValor} keyboardType="number-pad" />
           <SegSimple options={['Público', 'Só convidados']} value={pub} onChange={setPub} />
         </>
       ) : step === 1 ? (

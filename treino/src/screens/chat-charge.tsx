@@ -1,3 +1,4 @@
+import {integerKz} from '../lib/ux-rules';
 import React,{useState,useContext,createContext} from 'react';
 import {View,Text,TextInput,Pressable,StyleSheet,ScrollView} from 'react-native';
 import {router} from 'expo-router';
@@ -18,7 +19,7 @@ const kinds:{id:Kind;label:string;note:string}[]=[
  {id:'quota',label:'Quota',note:'Mensalidade recorrente'}
 ];
 const label=(id:Kind)=>kinds.find(k=>k.id===id)?.label??'Cobrança';
-const money=(s:string)=>Number(s.replace(/[^0-9]/g,''));
+const money=(s:string)=>integerKz(s)??0;
 const text=(n:number,w:400|500|600=400,c:string=C.paper)=>({...type(n,w),color:c});
 export function GroupChargeComposer({id,onCreated,onCancel}:{id:string;onCreated:()=>void;onCancel:()=>void}){
  const [kind,setKind]=useState<Kind>('inscricao'),[title,setTitle]=useState(''),[amount,setAmount]=useState(''),[days,setDays]=useState(7),[supplier,setSupplier]=useState(''),[sizes,setSizes]=useState('S, M, L, XL'),[day,setDay]=useState('5'),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -34,7 +35,8 @@ export function GroupChargeComposer({id,onCreated,onCancel}:{id:string;onCreated
   <View style={s.row}><View style={{flex:1}}><Text style={text(17,600)}>Nova cobrança</Text><Text style={text(11,400,C.dkMuted)}>Define a finalidade antes de publicar.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Voltar às ações" onPress={onCancel}><Icon name="close" size={22} color={C.paper}/></Pressable></View>
   <ScrollView style={{flex:1,minHeight:0}} contentContainerStyle={{gap:9,paddingBottom:4}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{kinds.map(k=><Pressable key={k.id} accessibilityRole="button" accessibilityState={{selected:kind===k.id}} onPress={()=>{setKind(k.id);setError('');}} style={[s.kind,{borderColor:kind===k.id?C.accent:C.dk3,backgroundColor:kind===k.id?C.dk3:C.dk2}]}><Text style={text(13,600,kind===k.id?C.accent:C.paper)}>{k.label}</Text><Text numberOfLines={1} style={text(10,400,C.dkMuted)}>{k.note}</Text></Pressable>)}</View>
   {kind!=='quota'&&<TextInput accessibilityLabel="Finalidade da cobrança" placeholder={kind==='inscricao'?'Nome da corrida':kind==='meta'?'Objetivo da contribuição':'Nome do artigo'} placeholderTextColor={C.dkMuted} value={title} onChangeText={setTitle} maxLength={80} style={s.input}/>}
-  <TextInput accessibilityLabel="Valor em Kz" placeholder={kind==='meta'?'Meta total (Kz)':'Valor por pessoa (Kz)'} placeholderTextColor={C.dkMuted} value={amount} onChangeText={setAmount} keyboardType="number-pad" maxLength={10} style={s.input}/>
+  <TextInput accessibilityLabel="Valor em Kz" placeholder={kind==='meta'?'Meta total (Kz)':'Valor por pessoa (Kz)'} placeholderTextColor={C.dkMuted} value={amount} onChangeText={setAmount} keyboardType="number-pad" maxLength={14} style={[s.input,amount&&(!value||value<min||value>max)?{borderWidth:1,borderColor:C.badDk}:null]}/>
+  {amount&&(!value||value<min||value>max)?<Text accessibilityLiveRegion="polite" style={text(11,500,C.badDk)}>Indica um valor inteiro entre {kz(min)} e {kz(max)}.</Text>:null}
   {kind==='compra'&&<><TextInput accessibilityLabel="Fornecedor" placeholder="Fornecedor" placeholderTextColor={C.dkMuted} value={supplier} onChangeText={setSupplier} style={s.input}/><TextInput accessibilityLabel="Tamanhos" value={sizes} onChangeText={setSizes} style={s.input}/></>}
   {kind==='quota'?<TextInput accessibilityLabel="Dia de vencimento mensal" placeholder="Dia (1 a 28)" placeholderTextColor={C.dkMuted} value={day} onChangeText={setDay} keyboardType="number-pad" maxLength={2} style={s.input}/>:<View style={[s.row,{gap:6}]}><Text style={text(11,600,C.dkMuted)}>Prazo</Text>{[7,14,30].map(d=><Pressable key={d} accessibilityRole="button" accessibilityState={{selected:days===d}} onPress={()=>setDays(d)} style={[s.pill,{backgroundColor:days===d?C.accent:C.dk3}]}><Text style={text(11,600,days===d?C.ink:C.paper)}>{d} dias</Text></Pressable>)}</View>}
   <Text style={text(11,400,C.dkMuted)}>{kind==='quota'?'Atualiza a quota mensal do grupo. Não será enviada uma cobrança duplicada.':kind==='meta'?'O grupo verá a meta e poderá escolher quanto contribuir.':'A cobrança será publicada no chat do grupo.'}</Text>
@@ -52,7 +54,7 @@ export function ChatChargeCard({m}:{m:Msg}){
  const settled=!refunded&&(paid||(kind==='inscricao'&&['pago','inscrito'].includes(entry?.estado))),eligible=c?.estado==='aberta'&&!settled&&(kind==='inscricao'?!!entry&&['falta','parcial'].includes(entry.estado):kind==='meta');
  const amount=kind==='meta'?Number(d.metaKz??m.dados?.valorKz??0):Number(d.valorKz??d.precoKz??m.dados?.valorKz??0);
  const payable=kind==='inscricao'&&entry?.estado==='parcial'?Math.max(0,amount-Number(entry.pago??0)):amount;
- const contribution=money(value)||Number(d.sugeridaKz??2500),progress=kind==='meta'&&amount>0?Math.max(0,Math.min(1,Number(c?.recebido??0)/amount)):0;
+ const contribution=value.trim()?money(value):Number(d.sugeridaKz??2500),progress=kind==='meta'&&amount>0?Math.max(0,Math.min(1,Number(c?.recebido??0)/amount)):0;
  const status=refunded?'Devolvido':settled?'Pago':detail.error?'Indisponível':!c?'A consultar':c.estado==='aberta'?'Em aberto':'Encerrado';
  const deadline=d.prazo??d.ate??d.fecha, date=deadline&&Number.isFinite(Date.parse(deadline))?new Date(deadline).toLocaleDateString('pt-PT',{day:'numeric',month:'short'}):null;
  return <View testID="chat-charge-card" style={{borderRadius:23,overflow:'hidden',backgroundColor:C.paper,borderWidth:1,borderColor:C.line,marginVertical:4}}>
@@ -67,7 +69,7 @@ export function ChatChargeCard({m}:{m:Msg}){
   </View>
   <View style={{padding:12,gap:10}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:7}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:settled?C.ok:refunded?C.grey:c?.estado==='aberta'?C.accent:C.faint}}/><Text style={text(12,500,settled?C.ok:C.muted)}>{status}</Text></View>
-   {kind==='meta'&&eligible&&<View style={{gap:5}}><Text style={text(11,500,C.muted)}>A tua contribuição (Kz)</Text><TextInput accessibilityLabel="Montante da contribuição" value={value} onChangeText={setValue} keyboardType="number-pad" maxLength={10} placeholder={String(contribution)} placeholderTextColor={C.muted} style={[s.input,{backgroundColor:C.sand,color:C.ink}]}/></View>}
+   {kind==='meta'&&eligible&&<View style={{gap:5}}><Text style={text(11,500,C.muted)}>A tua contribuição (Kz)</Text><TextInput accessibilityLabel="Montante da contribuição" value={value} onChangeText={setValue} keyboardType="number-pad" maxLength={14} placeholder={String(d.sugeridaKz??2500)} placeholderTextColor={C.muted} style={[s.input,{backgroundColor:C.sand,color:C.ink}]}/>{value.trim()&&contribution<100?<Text accessibilityLiveRegion="polite" style={text(11,500,C.bad)}>Indica pelo menos 100 Kz, sem cêntimos.</Text>:null}</View>}
    {eligible?<Pressable accessibilityRole="button" disabled={kind==='meta'&&contribution<100} style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,paddingHorizontal:12,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,opacity:kind==='meta'&&contribution<100?.4:1}} onPress={()=>{if(!id)return;const target:PayTarget={para:'cobranca',alvo:id,extra:kind==='meta'?{valor:contribution,mostrarNome:true}:{}};if(launch)launch({target,title:c?.titulo??m.texto,onPaid:()=>{if(kind==='inscricao')setPaid(true);detail.reload();}});else setOpen(true);}}><Icon name="wallet" size={17} color={C.paper}/><Text style={text(13,600,C.paper)}>{kind==='meta'?'Contribuir':'Pagar agora'}</Text><Icon name="chevron" size={16} color={C.paper}/></Pressable>:null}
    {c?.estado==='aberta'&&kind==='compra'&&id?<Pressable accessibilityRole="button" style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'}} onPress={()=>router.push(('/grupo-contribuir?id='+id) as never)}><Text style={text(13,600,C.paper)}>Encomendar</Text></Pressable>:null}
    {id?<Pressable accessibilityRole="button" style={{minHeight:40,borderRadius:22,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8}} onPress={()=>router.push(('/grupo-cobranca?id='+id) as never)}><Text style={text(12,500,C.ink)}>Ver detalhes</Text><Icon name="chevron" size={16}/></Pressable>:null}

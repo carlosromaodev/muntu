@@ -1,3 +1,4 @@
+import {canonicalIban,ibanError} from '../lib/ux-rules';
 import React, { useState, useEffect } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -242,13 +243,13 @@ export function IbanScreen() {
   const [banco, setBanco] = useState(0);
   const banks = ['BAI', 'BFA', 'BIC', 'BPC', 'Atlântico', 'Sol', 'Keve', 'Yetu'];
   const save = useAction(async () => {
-    await api('/eu/metodos/iban', { method: 'POST', body: { iban, titular: titular || me.data?.nome, banco: banks[banco] } });
+    await api('/eu/metodos/iban', { method: 'POST', body: { iban:canonicalIban(iban), titular: titular || me.data?.nome, banco: banks[banco] } });
     router.back();
   });
   return (
-    <Screen back eyebrow="Métodos · receber" title="Receber prémios" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Two><Btn2 label="Mais tarde" onPress={() => router.back()} /><Btn label={save.busy ? 'A guardar…' : 'Guardar'} disabled={DEMO_WORLD||save.busy||!/^AO\d{23}$/.test(iban.replace(/\s/g,""))||(titular||me.data?.nome||"").trim().length<3} onPress={save.run} /></Two></View>}>
+    <Screen back eyebrow="Métodos · receber" title="Receber prémios" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Two><Btn2 label="Mais tarde" onPress={() => router.back()} /><Btn label={save.busy ? 'A guardar…' : 'Guardar'} disabled={DEMO_WORLD||save.busy||!!ibanError(iban)||(titular||me.data?.nome||"").trim().length<3} onPress={save.run} /></Two></View>}>
       <GroupMetric title="Conta de recebimento" value="IBAN" detail="Bolsas e prémios de marcas são transferidos para esta conta." icon="bank"/>
-      <Input label="IBAN" value={iban} onChangeText={(t) => setIban(t.toUpperCase())} autoCapitalize="characters" />
+      <Input label="IBAN" validate={ibanError} value={iban} onChangeText={(t) => setIban(t.toUpperCase())} autoCapitalize="characters" />
       <Input label="Titular" value={titular} placeholder={me.data?.nome} onChangeText={setTitular} />
       <Lab>Banco</Lab>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

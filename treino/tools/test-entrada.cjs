@@ -25,7 +25,10 @@ const hooks = {...React,
   }
 };
 const sub = () => ({remove(){}});
+const uxRules={};
+Function('exports',ts.transpileModule(fs.readFileSync('src/lib/ux-rules.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(uxRules);
 const mocks = {
+  '../lib/ux-rules':uxRules,
   react:hooks,
   'react-native':{Animated:{View:'AnimatedView',Value:class { setValue(){} interpolate(){return 1;} },
     timing:()=>({start:cb=>{end=()=>cb({finished:true});},stop(){}}),

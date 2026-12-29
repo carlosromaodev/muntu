@@ -1,3 +1,4 @@
+import {toggleCount} from '../lib/ux-rules';
 import React, { useEffect,useState, useSyncExternalStore } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View, StyleSheet, Share, type ImageSourcePropType } from 'react-native';
 import { router } from 'expo-router';
@@ -90,8 +91,8 @@ export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entr
  const reposted=useDemoReposts().some(x=>x.id===entry.id);
  const clapAction=useAction(async()=>{
    if(!id)return;
-   const result=await api<Clap>((post?'/publicacoes/':'/actividades/')+id+'/aplausos',{method:current.meu?'DELETE':'POST'});
-   if(result&&typeof result.total==='number'){setClap(result);onClap?.(result);}
+   const previous=current,next=toggleCount(previous);setClap(next);
+   try{const result=await api<Clap>((post?'/publicacoes/':'/actividades/')+id+'/aplausos',{method:previous.meu?'DELETE':'POST'});if(!result||typeof result.total!=='number'||typeof result.meu!=='boolean')throw new Error('O servidor não confirmou o aplauso.');setClap(result);onClap?.(result);}catch(e){setClap(previous);throw e;}
  });
  const path=post?'/publicacao?id='+id:'/actividade?id='+id;
  const comments=post?path:'/comentarios?id='+id;

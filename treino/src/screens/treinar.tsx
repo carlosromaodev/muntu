@@ -1,3 +1,4 @@
+import {lengthError} from '../lib/ux-rules';
 import React, { useEffect, useState } from 'react';
 import {Text,View,ScrollView} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -65,12 +66,12 @@ export function TemporizadoresScreen() {
     <Screen back eyebrow="Corrida · tempo" title="Intervalos" footer={make ? <Btn label={saving ? 'A guardar…' : 'Guardar'} disabled={!valid || saving} onPress={save} /> : <Btn label="Iniciar intervalos" href={timerHref(PRESETS[pick]!)} />}>
       {make ? (
         <Up style={{ gap: 10 }}>
-          <Input label="Nome" value={nome} onChangeText={setNome} placeholder="Intervalos na Marginal" maxLength={40} />
+          <Input label="Nome" validate={v=>lengthError(v,2,40)} value={nome} onChangeText={setNome} placeholder="Intervalos na Marginal" maxLength={40} />
           <Two>
-            <Input label="Corrida (s)" value={w} onChangeText={setW} keyboardType="number-pad" />
-            <Input label="Recuperação (s)" value={r} onChangeText={setR} keyboardType="number-pad" />
+            <Input label="Corrida (s)" validate={v=>!/^\d+$/.test(v)||Number(v)<5||Number(v)>3600?'Entre 5 e 3600 segundos.':null} value={w} onChangeText={setW} keyboardType="number-pad" />
+            <Input label="Recuperação (s)" validate={v=>!/^\d+$/.test(v)||Number(v)>3600?'Entre 0 e 3600 segundos.':null} value={r} onChangeText={setR} keyboardType="number-pad" />
           </Two>
-          <Input label="Rondas" hint="1 a 100 rondas. Corrida de 5 a 3600 s e recuperação de 0 a 3600 s." value={n} onChangeText={setN} keyboardType="number-pad" />
+          <Input label="Rondas" validate={v=>!/^\d+$/.test(v)||Number(v)<1||Number(v)>100?'Entre 1 e 100 rondas.':null} hint="1 a 100 rondas. Corrida de 5 a 3600 s e recuperação de 0 a 3600 s." value={n} onChangeText={setN} keyboardType="number-pad" />
           {err ? <Problem error={err} /> : null}
           <Mini label="Cancelar" onPress={() => setMake(false)} />
         </Up>

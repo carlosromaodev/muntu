@@ -1,3 +1,4 @@
+import {integerKz,moneyError,clockParts,clockError} from '../lib/ux-rules';
 import { CompetitionRoomMap } from './competition-room-map';
 import React, { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
@@ -85,7 +86,7 @@ function Criar() {
   const [nome, setNome] = useState('');
   const [nEq, setNEq] = useState(2);
   const [por, setPor] = useState(4);
-  const [valor, setValor] = useState('2000');
+  const [valor,setValor]=useState('0');
   const [dia, setDia] = useState(2);
   const [hora, setHora] = useState('16:00');
   const [quemPaga, setQuemPaga] = useState(0);
@@ -100,16 +101,17 @@ function Criar() {
   const [err, setErr] = useState<string | null>(null);
   const here = useHere();
   const days = Array.from({ length: 14 }, (_, i) => new Date(Date.now() + i * 86_400_000));
-  const v = Number(valor.replace(/\D/g, '')) || 0;
+  const v = (integerKz(valor)??NaN);
   const total = nEq * por;
   const start = () => {
     const d = new Date(days[dia]!);
-    const [h, m] = hora.split(':').map((x) => Number(x) || 0);
+    const [h,m]=clockParts(hora)??[0,0];
     d.setHours(h ?? 16, m ?? 0, 0, 0);
     return d;
   };
   const create = async () => {
-    setErr(null);
+    if(!clockParts(hora)||!Number.isFinite(v)||v<0){setErr('Confirma a hora e o valor da inscrição.');return;}
+    setErr(null);if(start().getTime()<=Date.now()){setErr('Escolhe uma hora futura.');return;}
     try {
       const r = await createRoom({ tipo: 'despique-vivo', titulo: nome.trim(), comeca: start().toISOString(), convidados: quem, visibilidade: 'convite', dados: { equipas: nomes.slice(0, nEq).map((x) => x.trim() || 'Equipa'), porEquipa: por, etapas: por, kmEtapa, valorKz: v, quemPaga: quemPaga ? 'capitao' : 'cada', partida: here ? [here.latitude, here.longitude] : null, regras: { primeiro: ['capitao', 'organizador', 'sorteio'][primeiro], qr, simultanea: simult, reservas, esperaMin: espera, penalizacaoS: 30 }, ordem: {}, fase: 'inscricoes' } });
       haptic('success');
@@ -118,7 +120,7 @@ function Criar() {
       setErr((e as Error).message);
     }
   };
-  const next = [<Btn key={0} label="Desenhar percurso" disabled={nome.trim().length < 3} onPress={() => setStep(1)} />, <Btn key={1} label="Regras" onPress={() => setStep(2)} />, <Btn key={2} label="Equipas e convites" onPress={() => setStep(3)} />, <Btn key={3} label="Publicar jogo" onPress={create} />][step];
+  const next = [<Btn key={0} label="Desenhar percurso" disabled={nome.trim().length<3||!clockParts(hora)||!Number.isFinite(v)||v<0} onPress={()=>setStep(1)} />, <Btn key={1} label="Regras" onPress={() => setStep(2)} />, <Btn key={2} label="Equipas e convites" onPress={() => setStep(3)} />, <Btn key={3} label="Publicar jogo" onPress={create} />][step];
   return (
     <GameCreationMap map={{center:here??LUANDA,me:here,start:here}} back={step ? () => setStep(step - 1) : true} eyebrow="Despique ao vivo · revezamento" title={['Novo jogo', 'Percurso', 'Regras', 'Equipas'][step]} footer={next}>
       <StepsBar steps={STEPS} at={step} />
@@ -135,10 +137,10 @@ function Criar() {
               <Chips options={['2', '3', '4', '5', '6']} value={[por - 2]} onChange={(x) => setPor((x[0] ?? 0) + 2)} />
             </View>
           </Two>
-          <Input label="Valor individual (Kz)" value={valor} onChangeText={setValor} keyboardType="number-pad" />
+          <Input label="Valor individual (Kz)" validate={v=>moneyError(v)} value={valor} onChangeText={setValor} keyboardType="number-pad" />
           <Lab>Dia</Lab>
           <Chips options={days.slice(0, 8).map((d, i) => (i === 0 ? 'Hoje' : `${weekday(d).slice(0, 3)} ${d.getDate()}`))} value={[dia]} onChange={(x) => setDia(x[0] ?? 0)} />
-          <Input label="Hora" value={hora} onChangeText={setHora} maxLength={5} />
+          <Input label="Hora" validate={clockError} value={hora} onChangeText={setHora} maxLength={5} />
           <Card>
             <Lab>Calculado</Lab>
             <Summary rows={[['Total de participantes', String(total)], ['Por equipa', kz(v * por)], ['Total em inscrições', kz(v * total)], ['Bolsa (−10%)', kz(v * total * 0.9)]]} />

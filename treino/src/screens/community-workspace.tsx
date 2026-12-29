@@ -160,6 +160,7 @@ export function CommunityWorkspace() {
   const [expanded, setExpanded] = useState(false), [search, setSearch] = useState(''), [draft, setDraft] = useState('');
   const [chargeMode,setChargeMode]=useState(false);
   const chargeModeRef=useRef(false);chargeModeRef.current=chargeMode;
+  const [pendingMessage,setPendingMessage]=useState<{key:string;message:Msg}|null>(null);
   const [sending, setSending] = useState(false), [sendError, setSendError] = useState<string | null>(null), [keyboard, setKeyboard] = useState(false);
   const listScroll = useRef<React.ComponentRef<typeof ScrollView>>(null), listY = useRef(0);
   const inputRef=useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -183,16 +184,17 @@ export function CommunityWorkspace() {
   const messagesFor = useRef('');
   if (chat && messagesFor.current !== chat.key && !messages.data) messagesFor.current = chat.key;
   const messageItems = useMemo(() => {
-    const items = messagesFor.current === chat?.key ? messages.data ?? [] : [];
+    const confirmed=messagesFor.current===chat?.key?messages.data??[]:[];
+    const items=pendingMessage&&pendingMessage.key===chat?.key?[...confirmed,pendingMessage.message]:confirmed;
     return items.map((x: Msg) => (chat?.type === 'sala' && x.tipo === 'proposta' && !x.eu && room.data && !room.data.gerir && room.data.estado === 'aberta' ? { ...x, dados: { ...x.dados, accoes: ['Aceitar'] } } : x));
-  }, [chat?.key, messages.data, room.data]);
+  }, [chat?.key,messages.data,room.data,pendingMessage]);
   useFocusEffect(useCallback(() => {
     setFocused(true);
     const interval = setInterval(conv.reload, 10000);
     return () => { clearInterval(interval); setFocused(false); resetChatUI(false); };
   }, [conv.reload, resetChatUI]));
   useEffect(() => { resetChatUI(focused && !!chat); return () => resetChatUI(false); }, [focused, !!chat, resetChatUI]);
-  useEffect(() => { setChat(null); chatRef.current = null; setDraft(''); drafts.current = {}; setExpanded(false); setSendError(null); initialParam.current = ''; }, [userId]);
+  useEffect(() => { setChat(null); chatRef.current = null; setDraft('');setPendingMessage(null); drafts.current = {}; setExpanded(false); setSendError(null); initialParam.current = ''; }, [userId]);
   useEffect(() => {
     const a = Keyboard.addListener('keyboardDidShow', () => { setKeyboard(true); if(!chargeModeRef.current)setExpanded(false); });
     const b = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false));
@@ -238,18 +240,22 @@ export function CommunityWorkspace() {
   const send = async () => {
     const target = chatRef.current, text = draft.trim();
     if (!target || !text || text.length > 2000 || lock.current || messages.error) return;
-    lock.current = true; setSending(true); setSendError(null);
-    try {
-      await sendMessage(target.key, { texto: text });
-      if (chatRef.current?.key === target.key && useSession.getState().userId === userId) {
-        // Não inventamos um balão: só mensagens devolvidas pelo servidor.
-        if (drafts.current[target.key]?.trim() === text) { drafts.current[target.key] = ''; setDraft(''); }
-        messages.reload(); conv.reload(); haptic('success');
+    lock.current=true;setSending(true);setSendError(null);
+    const provisional:Msg={id:'pending-'+Date.now(),nome:'Tu',texto:text,tipo:'texto',eu:true,em:new Date().toISOString(),dados:{localPending:true}};
+    setPendingMessage({key:target.key,message:provisional});drafts.current[target.key]='';setDraft('');
+    try{
+      const result=await sendMessage(target.key,{texto:text});
+      if(!result||typeof result.id!=='string')throw Error('O servidor ainda não confirmou a mensagem.');
+      if(chatRef.current?.key===target.key&&useSession.getState().userId===userId){
+       const confirmed:Msg={...provisional,id:result.id,em:typeof result.em==='string'?result.em:provisional.em,dados:{}};
+       messages.setData((old:Msg[]|null)=>[...(old??[]).filter(m=>m.id!==confirmed.id),confirmed]);
+       messages.reload();conv.reload();haptic('success');
       }
-    } catch (e) {
-      setSendError(e instanceof Error ? e.message : 'Não foi possível enviar. A tua mensagem foi guardada neste campo.');
-    } finally { lock.current = false; setSending(false); }
+    }catch(e){
+      if(chatRef.current?.key===target.key&&useSession.getState().userId===userId){drafts.current[target.key]=text;setDraft(text);messages.reload();setSendError(e instanceof Error?e.message:'Não foi possível confirmar. O texto está guardado.');}
+    }finally{setPendingMessage(null);lock.current=false;setSending(false);}
   };
+
   const accept = async (_m: Msg, a: string) => {
     if (a !== 'Aceitar' || chat?.type !== 'sala' || !room.data || lock.current) return;
     const me = room.data.membros.find(m => m.eu);

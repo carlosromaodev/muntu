@@ -1,3 +1,4 @@
+import {integerKz,moneyError,clockParts,clockError} from '../lib/ux-rules';
 import React, { useEffect, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -285,15 +286,16 @@ function CorridaGrupoCriar({ grupoId }: { grupoId?: string }) {
   const percurso = !sitio && vol[vpick] ? vol[vpick]!.pontos.filter((_, i, all) => i % Math.ceil(all.length / 150) === 0 || i === all.length - 1) : null;
   const [grp, setGrp] = useState<string | undefined>(grupoId);
   const days = Array.from({ length: 7 }, (_, i) => new Date(Date.now() + i * 86_400_000));
-  const valor = preco === 4 ? Number(outro.replace(/\D/g, '')) || 0 : PRICES[preco]!;
+  const valor = preco === 4 ? (integerKz(outro)??NaN) : PRICES[preco]!;
   const when0 = () => {
     const d = new Date(days[dia]!);
-    const [h, m] = hora.split(':').map((x) => Number(x) || 0);
+    const [h,m]=clockParts(hora)??[0,0];
     d.setHours(h ?? 6, m ?? 0, 0, 0);
     return d;
   };
   const create = async () => {
-    setBusy(true);
+    if(!clockParts(hora)||!Number.isFinite(valor)||valor<0||when0().getTime()<=Date.now()){setErr('Confirma a hora futura e o valor da inscrição.');return;}
+    if(busy)return;setBusy(true);
     setErr(null);
     try {
       const r = await createRoom({ tipo: 'corrida-grupo', titulo: nome.trim(), comeca: when0().toISOString(), grupoId: grp, visibilidade: grp ? 'grupo' : 'convite', convidados: quem, dados: { distanciaM: dist * 1000, sitio: sitio ? 'cidades' : 'mesmo', local: local.trim(), partida: !sitio && here && here !== LUANDA ? [here.latitude, here.longitude] : null, percurso, valorKz: valor, taxa: 0.1 } });
@@ -306,7 +308,7 @@ function CorridaGrupoCriar({ grupoId }: { grupoId?: string }) {
       setBusy(false);
     }
   };
-  const footer = step === 0 ? <Btn label="Percurso" disabled={nome.trim().length < 3} onPress={() => setStep(1)} /> : step === 1 ? <Btn label="Convidar pessoas" onPress={() => setStep(2)} /> : <Btn label={busy ? 'A abrir…' : `Abrir sala${quem.length ? ` · ${quem.length} convite${quem.length > 1 ? 's' : ''}` : ''}`} disabled={busy} onPress={create} />;
+  const footer = step === 0 ? <Btn label="Percurso" disabled={nome.trim().length<3||!clockParts(hora)||!Number.isFinite(valor)||valor<0||when0().getTime()<=Date.now()} onPress={()=>setStep(1)} /> : step === 1 ? <Btn label="Convidar pessoas" onPress={() => setStep(2)} /> : <Btn label={busy ? 'A abrir…' : `Abrir sala${quem.length ? ` · ${quem.length} convite${quem.length > 1 ? 's' : ''}` : ''}`} disabled={busy} onPress={create} />;
   return (
     <RunMapPage map={{center:here??LUANDA,zoom:15,me:here===LUANDA?null:here,start:sitio||here===LUANDA?null:here,route:sitio?undefined:lines.route,routes:sitio?undefined:lines.routes,fit:sitio?undefined:lines.fit}} back={step ? () => setStep(step - 1) : true} eyebrow={step === 2 ? `${nome} · ${valor ? `${kz(valor)} por pessoa` : 'grátis'}` : 'Em grupo · nova sala'} title={['Nova corrida', 'Percurso', 'Convidar'][step]} footer={footer}>
       <StepsBar steps={STEPS} at={step} />
@@ -315,11 +317,11 @@ function CorridaGrupoCriar({ grupoId }: { grupoId?: string }) {
           <Input label="Nome" value={nome} onChangeText={setNome} placeholder="Marginal das 6" maxLength={60} />
           <Lab>Dia</Lab>
           <Chips options={days.map((d, i) => (i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : `${weekday(d).slice(0, 3)} ${d.getDate()}`))} value={[dia]} onChange={(v) => setDia(v[0] ?? 0)} />
-          <Input label="Hora" value={hora} onChangeText={setHora} placeholder="06:00" maxLength={5} keyboardType="numbers-and-punctuation" />
+          <Input label="Hora" validate={clockError} value={hora} onChangeText={setHora} placeholder="06:00" maxLength={5} keyboardType="numbers-and-punctuation" />
           <Seg options={['Mesmo sítio', 'Cada um na sua cidade']} value={sitio} onChange={setSitio} />
           <Lab>Valor por pessoa · opcional</Lab>
           <Chips options={['Grátis', '1 000 Kz', '2 000 Kz', '5 000 Kz', 'Outro']} value={[preco]} onChange={(v) => setPreco(v[0] ?? 0)} />
-          {preco === 4 ? <Input label="Outro valor" value={outro} onChangeText={setOutro} keyboardType="number-pad" /> : null}
+          {preco === 4 ? <Input label="Outro valor" validate={v=>moneyError(v)} value={outro} onChangeText={setOutro} keyboardType="number-pad" /> : null}
           {(groups.data ?? []).length ? (
             <>
               <Lab>Do grupo</Lab>

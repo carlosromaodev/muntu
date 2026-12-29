@@ -1,3 +1,4 @@
+import {dateIso,phoneDigits,validAOPhone,phoneHint,lengthError} from '../lib/ux-rules';
 import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { router } from 'expo-router';
@@ -104,10 +105,10 @@ export function BiScreen() {
   const [img, setImg] = useState<{ frente?: string; verso?: string; selfie?: string }>({});
   const [edit, setEdit] = useState(false);
   const [photoError,setPhotoError]=useState<string|null>(null);
-  const validDate = (()=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(val); if(!m)return false; const date=new Date(Date.UTC(+m[3]!,+m[2]!-1,+m[1]!)); return date.getUTCDate()===+m[1]!&&date.getUTCMonth()===+m[2]!-1&&date.getUTCFullYear()===+m[3]!;})();
+  const validDate=!!dateIso(val);
   const save = useAction(async () => {
-    const [d, m, y] = val.split('/');
-    q.setData(await api('/eu/bi', { method: 'PUT', body: { nome, numero: num.replace(/\s/g, '').toUpperCase(), validade: `${y}-${m?.padStart(2, '0')}-${d?.padStart(2, '0')}`, frente: img.frente, verso: img.verso, selfie: img.selfie } }));
+    const date=dateIso(val);if(!date)throw Error('Indica uma data válida.');
+    q.setData(await api('/eu/bi', { method: 'PUT', body: { nome:nome.trim(), numero: num.replace(/\s/g, '').toUpperCase(), validade: date, frente: img.frente, verso: img.verso, selfie: img.selfie } }));
     setEdit(false);
   });
   const b = q.data;
@@ -135,11 +136,11 @@ export function BiScreen() {
               </Press>
             ))}
           </View>
-          <Input label="Nome no BI" value={nome} onChangeText={setNome} />
+          <Input label="Nome no BI" validate={v=>lengthError(v,2,100)} value={nome} onChangeText={setNome} />
           <Input label="N.º do BI" value={num} onChangeText={setNum} autoCapitalize="characters" placeholder="004512345LA041" />
-          <Input label="Válido até" value={val} onChangeText={setVal} placeholder="DD/MM/AAAA" />
+          <Input label="Válido até" validate={v=>dateIso(v)?null:'Indica uma data válida (DD/MM/AAAA).'} value={val} onChangeText={setVal} placeholder="DD/MM/AAAA" />
           {photoError ? <Problem error={photoError}/> : null}
-          {val && !validDate ? <Note tone="a">Introduz uma data válida no formato DD/MM/AAAA.</Note> : null}
+
           {save.error ? <Note tone="r">{save.error}</Note> : null}
         </>
       ) : null}
@@ -151,20 +152,20 @@ export function BiScreen() {
 /* ═════════════ EC1 · Contacto de emergência ═════════════ */
 export function EmergenciaScreen() {
   const q = useApi<any>('/eu/emergencia', { refocus: false });
-  const [f, setF] = useState<any>({ nome: '', telefone: '', relacao: 'irmao', sos: true, aoVivo: true, paragem10: false, sangue: null });
+  const [f, setF] = useState<any>({ nome: '', telefone: '', relacao: 'outro', sos: true, aoVivo: false, paragem10: false, sangue: null });
   useEffect(() => {
     if (q.data) setF((previous:any)=>({...previous,...q.data}));
   }, [q.data]);
   const rel: [string, string][] = [['irmao', 'Irmão'], ['pai_mae', 'Pai ou mãe'], ['conjuge', 'Cônjuge'], ['amigo', 'Amigo'], ['outro','Outra pessoa']];
   const save = useAction(async () => {
-    await api('/eu/emergencia', { method: 'PUT', body: { ...f, telefone: f.telefone.replace(/\D/g, '').replace(/^244/,'') } });
+    await api('/eu/emergencia', { method: 'PUT', body: { ...f, telefone:phoneDigits(f.telefone) } });
     router.back();
   });
   return (
-    <Screen back eyebrow="Definições · segurança" title="Emergência" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Btn label={save.busy?"A guardar…":"Guardar"} disabled={q.loading||!!q.error||save.busy||f.nome.trim().length<2||!/^9\d{8}$/.test(f.telefone.replace(/\D/g,'').replace(/^244/,''))} onPress={save.run} /></View>}>
+    <Screen back eyebrow="Definições · segurança" title="Emergência" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Btn label={save.busy?"A guardar…":"Guardar"} disabled={q.loading||!!q.error||save.busy||f.nome.trim().length<2||!validAOPhone(f.telefone)} onPress={save.run} /></View>}>
       {q.error?<Problem error={q.error} onRetry={q.reload}/>:q.loading?<Loading/>:null}
-      <Input label="Nome" value={f.nome} onChangeText={(t) => setF({ ...f, nome: t })} />
-      <Input label="Telemóvel" value={f.telefone} onChangeText={(t) => setF({ ...f, telefone: t })} keyboardType="phone-pad" />
+      <Input label="Nome" validate={v=>lengthError(v,2,100)} value={f.nome} onChangeText={(t) => setF({ ...f, nome: t })} />
+      <Input label="Telemóvel" validate={v=>phoneHint(v,true)} value={f.telefone} onChangeText={(t) => setF({ ...f, telefone: t })} keyboardType="phone-pad" />
       <Lab>Relação</Lab>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         {rel.map(([k, t]) => (

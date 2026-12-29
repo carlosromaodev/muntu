@@ -1,3 +1,4 @@
+import {integerKz,moneyError} from '../lib/ux-rules';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -177,8 +178,8 @@ export function CobrarScreen() {
   const n = people.data?.contagem.todos ?? 0;
   const caja = useApi<any>(`/grupos/${id}/pagina`);
   const canCharge=caja.data?.eu?.permissoes?.includes("cobrar")===true;
-  const [f, setF] = useState<any>({ valorKz: 5000, dia: 5, multaKz: 500, multaDia: 10, suspender: true, isCap: true, isEst: false, isLes: true, gratis: 2, prova: '', provaValor: 8000, prazo: 10, so: 0, aceitar: ['carteira', 'express', 'referencia'], inscrever: true, lembretes: true, artigo: '', fornecedor: '', preco: 6500, fecha: 14, tamanhos: ['S', 'M', 'L', 'XL'], minimo: 30, objectivo: '', metaKz: 250000, ate: 60, contrib: 0, sugerida: 2000, nomes: true, comprov: true, seFalhar: 0 });
-  const set = (p: any) => setF({ ...f, ...p });
+  const [f, setF] = useState<any>({ valorKz: 0, dia: 5, multaKz: 0, multaDia: 10, suspender: false, isCap: true, isEst: false, isLes: true, gratis: 2, prova: '', provaValor: 0, prazo: 10, so: 0, aceitar: ['carteira', 'express', 'referencia'], inscrever: false, lembretes: false, artigo: '', fornecedor: '', preco: 0, fecha: 14, tamanhos: ['S', 'M', 'L', 'XL'], minimo: 30, objectivo: '', metaKz: 0, ate: 60, contrib: 0, sugerida: 2000, nomes: true, comprov: true, seFalhar: 0 });
+  const set=(p:any)=>setF((prev:any)=>({...prev,...p}));
   const inDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString();
   const send = useAction(async () => {
     const t = ['quota', 'inscricao', 'compra', 'meta'][tipo];
@@ -206,7 +207,7 @@ export function CobrarScreen() {
       {tipo === 0 ? (
         <>
           <P>Recorrente. Cobra no mesmo dia todos os meses, com recibo automático.</P>
-          <Input label="Valor (Kz)" value={String(f.valorKz)} onChangeText={(t) => set({ valorKz: Number(t.replace(/\D/g, '')) || 0 })} keyboardType="number-pad" />
+          <Input label="Valor (Kz)" validate={v=>moneyError(v,1)} value={f.valorKz?String(f.valorKz): ''} onChangeText={t=>set({valorKz:integerKz(t)??0})} keyboardType="number-pad" />
           <GroupDetails rows={[['Cobrar ao dia', `${f.dia} de cada mês`], ['Adiantar meses', 'Até 12 · 3 ou mais com desconto']]} />
           <GroupToggle title="Multa por atraso" sub={`${kz(f.multaKz)} depois do dia ${f.multaDia}`} value={f.multaKz > 0} onChange={(v) => set({ multaKz: v ? 500 : 0 })} />
           <GroupToggle title="Suspender após 30 dias" sub="Sai dos treinos até regularizar" value={f.suspender} onChange={(v) => set({ suspender: v })} />
@@ -221,7 +222,7 @@ export function CobrarScreen() {
         <>
           <P>Valor único para uma prova. Paga quem vai.</P>
           <Input label="Prova" value={f.prova} onChangeText={(t) => set({ prova: t })} placeholder="Meia Maratona de Luanda" />
-          <Input label="Valor por pessoa (Kz)" value={String(f.provaValor)} onChangeText={(t) => set({ provaValor: Number(t.replace(/\D/g, '')) || 0 })} keyboardType="number-pad" />
+          <Input label="Valor por pessoa (Kz)" validate={v=>moneyError(v,1)} value={f.provaValor?String(f.provaValor): ''} onChangeText={t=>set({provaValor:integerKz(t)??0})} keyboardType="number-pad" />
           <Lab>Prazo</Lab>
           <Seg options={['7 dias', '10 dias', '14 dias']} value={[7, 10, 14].indexOf(f.prazo)} onChange={(i) => set({ prazo: [7, 10, 14][i] })} />
           <Lab>Aceitar</Lab>
@@ -240,7 +241,7 @@ export function CobrarScreen() {
           <P>Encomenda colectiva. Cada um escolhe e paga a sua parte.</P>
           <Input label="Artigo" value={f.artigo} onChangeText={(t) => set({ artigo: t })} placeholder="Camisola oficial 2026" />
           <Input label="Fornecedor" value={f.fornecedor} onChangeText={(t) => set({ fornecedor: t })} placeholder="Kanzala Sport" />
-          <Input label="Preço (Kz)" value={String(f.preco)} onChangeText={(t) => set({ preco: Number(t.replace(/\D/g, '')) || 0 })} keyboardType="number-pad" />
+          <Input label="Preço (Kz)" validate={v=>moneyError(v,1)} value={f.preco?String(f.preco): ''} onChangeText={t=>set({preco:integerKz(t)??0})} keyboardType="number-pad" />
           <Lab>Tamanhos</Lab>
           <View style={{ flexDirection: 'row', gap: 6 }}>
             {['S', 'M', 'L', 'XL', 'XXL'].map((s) => (
@@ -255,7 +256,7 @@ export function CobrarScreen() {
         <>
           <P>Juntar dinheiro para algo do grupo. A meta e o progresso ficam visíveis.</P>
           <Input label="Objectivo" value={f.objectivo} onChangeText={(t) => set({ objectivo: t })} placeholder="Tenda e mesa de abastecimento" />
-          <Input label="Meta (Kz)" value={String(f.metaKz)} onChangeText={(t) => set({ metaKz: Number(t.replace(/\D/g, '')) || 0 })} keyboardType="number-pad" />
+          <Input label="Meta (Kz)" validate={v=>moneyError(v,1)} value={f.metaKz?String(f.metaKz): ''} onChangeText={t=>set({metaKz:integerKz(t)??0})} keyboardType="number-pad" />
           <Lab>Contribuição</Lab>
           <Seg options={['Livre', 'Fixa', `Sugerida ${kz(f.sugerida).replace(' Kz', '')}`]} value={f.contrib} onChange={(i) => set({ contrib: i })} />
           <GroupToggle title="Mostrar quem contribuiu" sub="Nome e valor na página da meta" value={f.nomes} onChange={(v) => set({ nomes: v })} />

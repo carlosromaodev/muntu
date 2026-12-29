@@ -1,3 +1,4 @@
+import {lengthError,usernameError} from '../lib/ux-rules';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -323,10 +324,10 @@ export function EditarPerfilScreen() {
           </Up>
           {f.foto ? <Mini label="Remover foto" onPress={() => setF({ ...f, foto: null })} /> : null}
           <Up delay={60}>
-            <Input label="Nome" value={f.nome} onChangeText={(nome) => setF({ ...f, nome })} maxLength={60} autoCapitalize="words" />
+            <Input label="Nome" validate={v=>lengthError(v,2,60)} value={f.nome} onChangeText={(nome) => setF({ ...f, nome })} maxLength={60} autoCapitalize="words" />
           </Up>
           <Up delay={100}>
-            <Input label="Nome de utilizador" value={`@${f.utilizador}`} onChangeText={(t) => setF({ ...f, utilizador: t.replace(/^@+/, '').toLowerCase().replace(/[^a-z0-9._]/g, '') })} autoCapitalize="none" autoCorrect={false} maxLength={25} />
+            <Input label="Nome de utilizador" validate={usernameError} value={`@${f.utilizador}`} onChangeText={(t) => setF({ ...f, utilizador: t.replace(/^@+/, '').toLowerCase().replace(/[^a-z0-9._]/g, '') })} autoCapitalize="none" autoCorrect={false} maxLength={25} />
           </Up>
           <Up delay={140}>
             <Input label="Cidade" value={f.cidade} onChangeText={(cidade) => setF({ ...f, cidade })} maxLength={40} autoCapitalize="words" />

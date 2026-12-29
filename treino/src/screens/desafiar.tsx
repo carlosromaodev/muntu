@@ -1,3 +1,4 @@
+import {integerKz,moneyError} from '../lib/ux-rules';
 import { CompetitionRoomMap } from './competition-room-map';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View } from 'react-native';
@@ -86,8 +87,8 @@ const BLANK: Draft = {
   melhoraGanha: true,
   foge: { jogadores: 3, raio: 1100, vantagemS: 60, atrasoS: 20, alertaM: 100, curvas: true, audio: true, captura: true, voz: true, poderesF: ['silencio', 'falsa', 'invisivel'], poderesP: ['radar', 'recuperar', 'coordenacao'] },
   rev: { etapas: 4, primeiro: 'capitao', qr: true, penal: true, simultanea: true, reservas: 1, esperaMin: 5, equipas: [{ nome: 'Falcões', ids: [] }, { nome: 'Tigres', ids: [] }] },
-  entrada: 'paga',
-  entradaKz: 2000,
+  entrada: 'gratis',
+  entradaKz: 0,
   premios: [70, 30],
   publico: false,
   titulo: '',
@@ -805,7 +806,7 @@ export function EntradaScreen() {
   const splits: number[][] = n >= 3 ? [[100], [70, 30], [60, 25, 15]] : [[100]];
   const [entradaTxt, setEntradaTxt] = useState(kz(d.entradaKz));
   return (
-    <GameCreationMap map={draftMap(d)} eyebrow={`${FORMATS[d.formato].t} · ${d.rota?.nome ?? GAME[d.jogo].t}`} title="Entrada" back footer={<Btn label="Rever desafio" onPress={() => router.push('/desafio/rever')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow={`${FORMATS[d.formato].t} · ${d.rota?.nome ?? GAME[d.jogo].t}`} title="Entrada" back footer={<Btn label="Rever desafio" disabled={d.entrada==='paga'&&!!moneyError(entradaTxt,100,500000)} onPress={() => router.push('/desafio/rever')} />}>
       <StepsBar steps={STEPS} at={4} />
       <Seg options={['Grátis', 'Com entrada', 'Patrocinado']} value={['gratis', 'paga', 'patrocinado'].indexOf(d.entrada)} onChange={(i) => set({ entrada: (['gratis', 'paga', 'patrocinado'] as const)[i]! })} />
       {d.entrada === 'paga' ? (
@@ -813,11 +814,7 @@ export function EntradaScreen() {
           {/* Entrada (escreve-se) e Prémios (toca para mudar a divisão) lado a lado, como campos. */}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={{ flex: 1 }}>
-              <Input label="Entrada" value={entradaTxt} onChangeText={(t) => {
-                const v = Number(t.replace(/\D/g, '')) || 0;
-                setEntradaTxt(t.replace(/[^\d ]/g, ''));
-                if (v >= 100) set({ entradaKz: Math.min(v, 500_000) });
-              }} keyboardType="number-pad" />
+              <Input label="Entrada" validate={v=>moneyError(v,100,500000)} value={entradaTxt} onChangeText={t=>{setEntradaTxt(t);const v=integerKz(t);set({entradaKz:v!==null&&v>=100&&v<=500000?v:0});}} keyboardType="number-pad" />
             </View>
             <Press onPress={() => { const i = splits.findIndex((x) => x.join() === d.premios.join()); set({ premios: splits[(i + 1) % splits.length]! }); }} style={{ flex: 1, gap: 6 }}>
               <Lab>Prémios</Lab>
@@ -886,6 +883,7 @@ export function ReverScreen() {
   const title = d.titulo.trim() || (d.rota ? `Desafio · ${d.rota.nome.split(' · ')[0]}` : `${GAME[d.jogo].t} · ${FORMATS[d.formato].t}`);
   const pz = purse(d.entradaKz * Math.max(2, players(d)), d.premios);
   const create = useAction(async (draft: boolean) => {
+    if(d.entrada==='paga'&&(d.entradaKz<100||d.entradaKz>500000||!Number.isSafeInteger(d.entradaKz)))throw Error('Confirma o valor de entrada antes de continuar.');
     let id = roomId;
     if (!id) {
       const r = await api<Room>('/desafios', { method: 'POST', body: { jogo: d.jogo, titulo: title.slice(0, 80), dados: roomData(d), visibilidade: d.publico ? 'publica' : 'convite', comeca: startDate(d).toISOString(), convidados: d.pessoas.map((p) => p.id) } });
