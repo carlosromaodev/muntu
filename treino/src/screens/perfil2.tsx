@@ -2,7 +2,7 @@ import {WorkSteps,WorkFeedback} from '../ux-feedback';
 import {lengthError,UX} from '../lib/ux-rules';
 import {useBrandRefresh} from '../brand-refresh';
 import {useFrame} from '../responsive';
-import {islandWidth,islandHeight} from '../lib/island-layout';
+import {islandWidth,islandHeight,topIslandGap} from '../lib/island-layout';
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -119,7 +119,8 @@ function ProfileIsland({top=false,expanded,onToggle,tab,onTab,id,onNavigate}:{to
 function useProfileCoverMotion(){
  const {width}=useWindowDimensions(),height=Math.max(118,Math.min(154,width*.36)),y=useSharedValue(0);
  const scroll=useAnimatedScrollHandler({onScroll:e=>{y.value=e.contentOffset.y;}});
- const island=useAnimatedStyle(()=>({top:Math.max(4,(height-54)/2-y.value)}));
+ const docked=topIslandGap(Platform.OS,4)===0;
+ const island=useAnimatedStyle(()=>({top:docked?0:Math.max(4,(height-54)/2-y.value)}));
  return{height,scroll,island};
 }
 export function PerfilScreen(){

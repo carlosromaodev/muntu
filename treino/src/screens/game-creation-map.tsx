@@ -1,7 +1,7 @@
 import {useFrame} from '../responsive';
-import {islandWidth,islandHeight} from '../lib/island-layout';
+import {islandWidth,islandHeight,topIslandGap} from '../lib/island-layout';
 import React,{useEffect,useState} from 'react';
-import {Keyboard,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Platform,Keyboard,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {router} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Animated,{useAnimatedStyle,useReducedMotion,useSharedValue,withSpring,FadeIn} from 'react-native-reanimated';
@@ -43,7 +43,7 @@ export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,
  return <Screen bare flush scroll={false}><View style={{flex:1,backgroundColor:C.sand}} onLayout={e=>setFrame(e.nativeEvent.layout.height)}>
  <RealMap center={center} zoom={14} bottomPadding={pad} follow={map?.center&&!map.onRegion?map.center:loc.camera} recenterKey={loc.recenterKey} me={map?.me??(DEMO_WORLD?DEMO_CENTER:loc.here)} {...map} height={available} interactive={map?.interactive??true}/>
  <>{drawing?<View pointerEvents="none" style={{position:'absolute',top:(available-pad)/2-13,left:width/2-13,width:26,height:26,borderRadius:13,borderColor:C.accent,borderWidth:2,alignItems:'center',justifyContent:'center'}}><View style={{width:4,height:4,borderRadius:2,backgroundColor:C.accent}}/></View>:null}</>
- <View pointerEvents="box-none" style={{position:'absolute',top:10,left:16,right:16,alignItems:'center',gap:7}}>
+ <View pointerEvents="box-none" style={{position:'absolute',top:topIslandGap(Platform.OS,10),left:16,right:16,alignItems:'center',gap:7}}>
  <StatusIsland label="MUNTU RUN" detail={DEMO_WORLD?'SIMULAÇÃO':contextLabel} />
  <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={goBack} style={s.back}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" color={C.ink} size={22}/></View></Pressable></View>
  <Animated.View testID="game-creation-island" style={[s.surface,{maxWidth:520,alignSelf:'center',bottom:ins.bottom+10},motion]}>

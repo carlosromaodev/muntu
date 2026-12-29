@@ -1,6 +1,7 @@
+import {topIslandGap} from '../lib/island-layout';
 import {useFrame} from '../responsive';
 import React,{useEffect,useRef,useState} from 'react';
-import {View,StyleSheet,useWindowDimensions,Text,AppState} from 'react-native';
+import {Platform,View,StyleSheet,useWindowDimensions,Text,AppState} from 'react-native';
 import Animated,{FadeIn,useAnimatedStyle,useReducedMotion,useSharedValue,withSpring} from 'react-native-reanimated';
 import {router,useGlobalSearchParams} from 'expo-router';
 import {Screen} from '../ui';
@@ -43,7 +44,7 @@ export function MapWorkspace({mode,visible}:{mode:'home'|'compete';visible:boole
  const notice=mode==='home'?home.notice:{...home.notice,...compete.notice,group:null,visual:null,onOpenGroup:undefined,onShareGroup:undefined,running:false};
  return <Screen dark={scene.running} bare flush scroll={false}><View testID={mode==='home'?'home-map-frame':'compete-map-frame'} style={s.frame} onLayout={e=>setFrameHeight(e.nativeEvent.layout.height)}>
   <RealMap {...map}/>
-  <View pointerEvents="box-none" style={s.top}>
+  <View pointerEvents="box-none" style={[s.top,{top:topIslandGap(Platform.OS,12)}]}>
    <NoticeIsland {...notice} onOpenInvite={id=>{compete.openInvite(id);router.navigate("/competir");}}/>
    <Animated.View key={mode+'-location'} entering={reduce?undefined:FadeIn.duration(160)} pointerEvents="box-none" style={{gap:8}}>{scene.top}{DEMO_WORLD?<View testID="demo-map-label" style={s.demo}><View style={s.live}/><Text style={{...type(10,600),color:C.ink}}>SIMULAÇÃO · {sample.length} CORREDORES</Text></View>:null}</Animated.View>
   </View>

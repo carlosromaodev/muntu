@@ -7,3 +7,6 @@ export function islandWidth(frame:number, content:number, expanded=false){
 export function islandHeight(frame:number, content:number, reserved=160, fraction=.62){
  return Math.max(0,Math.min(content,Math.max(64,frame-reserved),Math.round(frame*fraction)));
 }
+
+/** Gap from the already reserved safe-area edge, not the physical screen top. */
+export function topIslandGap(platform:string,defaultGap=8){return platform==='ios'?0:defaultGap;}

@@ -1,7 +1,8 @@
+import {topIslandGap} from './lib/island-layout';
 import {useFrame} from './responsive';
 import {islandWidth,islandHeight} from './lib/island-layout';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
+import {Platform, Modal, Pressable, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated,{useSharedValue,useAnimatedStyle,withSpring,withTiming,useReducedMotion} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Clipboard from 'expo-clipboard';
@@ -75,7 +76,7 @@ export function Sheet({ open, onClose, children, dark,feedback=false,paymentTone
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Fechar" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(29,28,26,.55)' }} />
-        {feedback?<View pointerEvents="box-none" style={{position:'absolute',top:ins.top+14,left:0,right:0,zIndex:3}}><StatusIsland onlyActive/></View>:null}
+        {feedback?<View pointerEvents="box-none" style={{position:'absolute',top:ins.top+topIslandGap(Platform.OS,14),left:0,right:0,zIndex:3}}><StatusIsland onlyActive/></View>:null}
         <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: paymentTone==='success'?'#eaf4ed':paymentTone==='declined'?'#fce9e5':dark ? C.ink : C.paper,borderTopLeftRadius:28,borderTopRightRadius:28, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 18 + ins.bottom, gap: 12, maxHeight: '88%' }}>
           <View style={{ alignSelf: 'center', width: 40, height: 4, backgroundColor: dark ? C.dkLine : C.lineStrong }} />
           <ScrollView contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
@@ -132,7 +133,7 @@ function PayWorkspace({open,onClose,step,title,amount,sub,children,actions,busy,
  </Animated.View>;
  return <Modal visible={open} animationType="fade" presentationStyle="fullScreen" transparent={false} onRequestClose={busy?undefined:onClose}>
  <View style={{flex:1,backgroundColor:C.paper,paddingTop:ins.top}}>
-  <View style={{paddingTop:8,paddingBottom:10}}><StatusIsland label="Pagamento" detail={DEMO_WORLD?'SIMULAÇÃO':'MUNTU RUN'} icon="wallet"/></View>
+  <View style={{paddingTop:topIslandGap(Platform.OS,8),paddingBottom:10}}><StatusIsland label="Pagamento" detail={DEMO_WORLD?'SIMULAÇÃO':'MUNTU RUN'} icon="wallet"/></View>
   <View style={{flex:1,width:'100%',maxWidth:520,alignSelf:'center'}}>
    <View style={{paddingHorizontal:18,flexDirection:'row',alignItems:'center',gap:10,paddingBottom:12}}><Press disabled={busy} accessibilityLabel="Fechar pagamento" accessibilityRole="button" onPress={onClose} style={{width:42,height:42,borderRadius:23,backgroundColor:C.sand,alignItems:'center',justifyContent:'center',opacity:busy?.4:1}}><Icon name="close" size={20}/></Press><View style={{flex:1,minWidth:0}}><Text style={payText(10,600,C.earth)}>MUNTU RUN / PAGAMENTO</Text><Text style={payText(16,500)} numberOfLines={2}>{title}</Text></View><Mark size={26}/></View>
    <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:18,paddingBottom:16,gap:12}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

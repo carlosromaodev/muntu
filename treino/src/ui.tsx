@@ -1,3 +1,4 @@
+import {topIslandGap} from './lib/island-layout';
 import {WorkFeedback} from './ux-feedback';
 import {useBrandRefresh} from './brand-refresh';
 import {islandWidth} from './lib/island-layout';
@@ -190,7 +191,7 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
       <View style={{ flex: 1, backgroundColor: bg, paddingTop: ins.top }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
         {DEMO_WORLD&&!bare&&(!route||route.live||route.chat)?<View style={{alignItems:'center',paddingVertical:3,backgroundColor:C.accent}}><Text style={{...T.small,color:C.ink,fontSize:10}}>SIMULAÇÃO · DADOS FICTÍCIOS</Text></View>:null}
-        {route&&!bare&&!route.live&&!route.chat?<View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:3,paddingBottom:3,flexShrink:0,opacity:overlay?0:1}}><StatusIsland label={route.label} detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':social?.label==='Pagamentos'?'Carteira e métodos':'MUNTU RUN'} icon={route.label==='Grupo'?'community':route.label==='Pagamentos'?'wallet':!!social&&!runLabels.has(route.label)?'profile':'compete'} onPress={()=>router.push(route.label==='Pagamentos'?'/metodos':'/notificacoes')}/></View>:null}
+        {route&&!bare&&!route.live&&!route.chat?<View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:topIslandGap(Platform.OS,3),paddingBottom:3,flexShrink:0,opacity:overlay?0:1}}><StatusIsland label={route.label} detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':social?.label==='Pagamentos'?'Carteira e métodos':'MUNTU RUN'} icon={route.label==='Grupo'?'community':route.label==='Pagamentos'?'wallet':!!social&&!runLabels.has(route.label)?'profile':'compete'} onPress={()=>router.push(route.label==='Pagamentos'?'/metodos':'/notificacoes')}/></View>:null}
         <View style={{ flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center' }}>
         {!bare && (title || eyebrow) ? (
           contextual&&!route?.live?<View style={{paddingHorizontal:15,paddingTop:5,paddingBottom:8,gap:3,borderBottomWidth:1,borderColor:line,flexShrink:0}}>

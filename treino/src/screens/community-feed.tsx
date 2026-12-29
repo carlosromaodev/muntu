@@ -14,6 +14,7 @@ import { dur, km, pace, when, dayMonth, hhmm,weekday } from '../lib/fmt';
 import { RunnerAvatar, RunnerSegment } from './athlete-ui';
 import { Empty, Loading, Problem } from '../ui';
 import {ShareArtwork} from '../share-artwork';
+import {BoundedMedia} from '../bounded-media';
 import {DEMO_RUN_PRINTS} from '../lib/demo-run-prints';
 import {toLL} from '../lib/geo';
 
@@ -60,7 +61,7 @@ export async function shareMuntu(path:string,message:string){
  await Share.share({message:value});return null;
 }
 function Action({icon,label,onPress,active,disabled,count}:{icon:IconName|'repost';label:string;onPress:()=>void;active?:boolean;disabled?:boolean;count?:number|string}){
- return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={({pressed})=>[s.action,active&&s.actionOn,(pressed||disabled)&&{opacity:.55}]}>{icon==='repost'?<RepostGlyph color={active?C.accent:C.muted}/>:<Icon name={icon} size={20} color={active?C.accent:C.muted}/>}<Text numberOfLines={1} adjustsFontSizeToFit style={[s.actionText,active&&{color:C.accent}]}>{count??label}</Text></Pressable>;
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} accessibilityState={{selected:!!active,disabled:!!disabled}} style={({pressed})=>[s.action,(pressed||disabled)&&{opacity:.55}]}>{icon==='repost'?<RepostGlyph color={active?C.accent:C.muted}/>:<Icon name={icon} size={20} color={active?C.accent:C.muted}/>}{count!=null?<Text numberOfLines={1} style={[s.actionText,active&&{color:C.earth}]}>{count}</Text>:null}</Pressable>;
 }
 /** Respect the uploaded image's actual aspect ratio. A Story/post is never
  * cropped into the former landscape placeholder; the same bytes stay visible. */
@@ -71,7 +72,7 @@ function FeedPhoto({url}:{url:string}){
   else if(src?.uri)Image.getSize(src.uri,(w,h)=>{if(live&&w>0&&h>0)setRatio(w/h)},()=>{});
   return()=>{live=false};
  },[url]);
- return <Image accessibilityLabel="Fotografia da publicação" source={source} style={{width:'100%',aspectRatio:Math.max(.45,Math.min(3,ratio)),borderRadius:18,backgroundColor:C.sand}} resizeMode="contain" onLoad={e=>{const d=e.nativeEvent?.source;if(d?.width&&d?.height)setRatio(d.width/d.height)}}/>;
+ return <BoundedMedia label="Fotografia da publicação" background={C.sand} source={source} ratio={ratio} onLoad={e=>{const d=e.nativeEvent?.source;if(d?.width&&d?.height)setRatio(d.width/d.height)}}/>;
 }
 /** The same raster renderer is used for historical activities that do not
  * contain an uploaded share image. Never invent a new stat panel in the feed. */
@@ -79,7 +80,7 @@ export function RunPrint({run}:{run:any}){
  const image=DEMO_WORLD?DEMO_RUN_PRINTS[run.id??run.actividadeId]:undefined;
  const seconds=run.tempoMovimentoS??run.tempoS??0;
  const route=Array.isArray(run.percurso)?run.percurso.map((p:any)=>Array.isArray(p)?toLL(p):p).filter((p:any)=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)):[];
- if(image)return <Image accessibilityLabel="Imagem de partilha da corrida · demonstração" style={{width:'100%',aspectRatio:.8,borderRadius:18,backgroundColor:C.ink}} source={image} resizeMode="contain"/>;
+ if(image)return <BoundedMedia label="Imagem de partilha da corrida · demonstração" ratio={.8} source={image}/>;
  return <ShareArtwork input={{title:'Corrida concluída',kicker:run.local?.nome??run.cidade??'Corrida',sub:run.inicio?when(run.inicio):'',start:run.inicio?hhmm(run.inicio):undefined,end:run.fim?hhmm(run.fim):undefined,stats:[{label:'Quilómetros',value:km(run.distanciaM??0,2)},{label:'Tempo',value:dur(seconds)},{label:'Ritmo / km',value:pace(run.ritmoSKm??null)}],route,demo:DEMO_WORLD}} onReady={()=>{}}/>;
 }
 export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entry:FeedEntry;post?:boolean;detail?:boolean;onClap?:(c:Clap)=>void;flat?:boolean}){
@@ -98,7 +99,7 @@ export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entr
  const comments=post?path:'/comentarios?id='+id;
  const share=useAction(async()=>setNotice(await shareMuntu(path,entry.nome+' no MUNTU RUN'+(running?.distanciaM?' · '+km(running.distanciaM,1)+' km':''))));
  const label=post?entry.tipo==='video'?'Vídeo':entry.tipo==='foto'?'Fotografia':entry.tipo==='texto'?'Publicação':'Corrida partilhada':'Corrida concluída';
- return <View style={[s.card,flat&&{borderWidth:0,borderRadius:0,paddingHorizontal:0,paddingVertical:13,borderBottomWidth:1,borderBottomColor:C.line}]}>
+ return <View style={[s.card,flat&&{paddingHorizontal:0}]}>
   <View style={s.heading}>
    <Pressable accessibilityRole="button" accessibilityLabel={'Abrir perfil de '+entry.nome} onPress={()=>router.push(('/atleta?id='+entry.atletaId)as never)} style={s.author}><RunnerAvatar person={entry} size={44}/><View style={{flex:1,minWidth:0}}><Text style={s.name} numberOfLines={1}>{entry.nome}</Text><Text style={s.sub}>{label} · {entry.em||entry.inicio?when((entry.em||entry.inicio)!):''}</Text></View></Pressable>
    {entry.recorde||running?.recorde?<View style={s.record}><Icon name="trophy" size={13} color={C.ink}/><Text style={s.recordText}>Recorde</Text></View>:null}
@@ -108,9 +109,9 @@ export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entr
   {running&&(!post||entry.sobreposicao!==false||entry.tipo==='corrida')&&!media.some(m=>m.tipo==='foto')?<Pressable accessibilityRole="button" accessibilityLabel="Ver corrida" onPress={()=>router.push((running.id?'/actividade?id='+running.id:path) as never)}><RunPrint run={running}/></Pressable>:null}
   <View style={s.actions}>
    <Action icon="clap" label={(current.meu?'Retirar aplauso':'Aplaudir')+' · '+current.total} count={current.total} active={current.meu} disabled={clapAction.busy} onPress={clapAction.run}/>
-   {!detail?<Action icon="message" label={entry.comentarios==null?'Comentar':String(entry.comentarios)+' comentários'} count={entry.comentarios??'Comentar'} onPress={()=>router.push(comments as never)}/>:null}
-   {post&&entry.visibilidade==='todos'&&!entry.eu?<Action icon="repost" label={reposted?'Desfazer republicação':'Republicar'} count={reposted?'1':'—'} active={reposted} onPress={()=>{if(DEMO_WORLD){toggleRepost(entry);setNotice(reposted?'Republicação de demonstração removida.':'Republicado no teu perfil de demonstração.');}else setNotice('A republicação ainda não está disponível no servidor.');}}/>:null}
-   {entry.visibilidade==='todos'?<Action icon="share" label="Partilhar" count="Enviar" disabled={share.busy} onPress={share.run}/>:null}
+   {!detail?<Action icon="message" label={entry.comentarios==null?'Comentar':String(entry.comentarios)+' comentários'} count={entry.comentarios??undefined} onPress={()=>router.push(comments as never)}/>:null}
+   {post&&entry.visibilidade==='todos'&&!entry.eu?<Action icon="repost" label={reposted?'Desfazer republicação':'Republicar'} count={reposted?'1':undefined} active={reposted} onPress={()=>{if(DEMO_WORLD){toggleRepost(entry);setNotice(reposted?'Republicação de demonstração removida.':'Republicado no teu perfil de demonstração.');}else setNotice('A republicação ainda não está disponível no servidor.');}}/>:null}
+   {entry.visibilidade==='todos'?<Action icon="share" label="Partilhar" disabled={share.busy} onPress={share.run}/>:null}
   </View>
   {notice?<Text accessibilityLiveRegion="polite" style={s.sub}>{notice}</Text>:null}
   {clapAction.error||share.error?<Problem error={clapAction.error||share.error}/>:null}
@@ -155,6 +156,6 @@ const s=StyleSheet.create({
  calendar:{backgroundColor:C.sand,borderRadius:24,padding:13,gap:10},eventCard:{backgroundColor:C.paper,borderRadius:18,padding:10,gap:10,alignItems:'center',flexDirection:'row'},eventDate:{width:58,minHeight:62,borderRadius:15,alignItems:'center',justifyContent:'center',gap:6},eventType:{...type(9,600,.05,true),color:C.earth},all:{flexDirection:'row',alignItems:'center',gap:4,padding:8},play:{width:58,height:58,borderRadius:29,backgroundColor:C.paper,alignItems:'center',justifyContent:'center'},videoTag:{position:'absolute',bottom:9,left:9,borderRadius:12,backgroundColor:C.ink,paddingHorizontal:9,paddingVertical:6,flexDirection:'row',alignItems:'center',gap:5},
 
  feedHeading:{flexDirection:'row',alignItems:'center',gap:12},title:{...type(20,600),color:C.ink},compose:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},
- card:{padding:14,borderRadius:25,backgroundColor:C.paper,borderColor:C.line,borderWidth:1,gap:13},heading:{flexDirection:'row',alignItems:'center',gap:8},author:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10},name:{...type(15,600),color:C.ink},sub:{...type(12),color:C.muted,lineHeight:18},record:{backgroundColor:C.sand,padding:7,borderRadius:14,flexDirection:'row',gap:4,alignItems:'center'},recordText:{...type(10,600),color:C.ink},caption:{...type(15),lineHeight:22,color:C.ink},photo:{width:'100%',aspectRatio:1.35,borderRadius:18,backgroundColor:C.sand},video:{height:220,overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.ink,borderRadius:18},
- run:{backgroundColor:C.ink,borderRadius:20,padding:14,gap:16},runTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},brandRow:{flexDirection:'row',alignItems:'center',gap:6},brand:{...type(11,500,.1),color:C.paper},stats:{flexDirection:'row',gap:7},metric:{flex:1,minWidth:0},value:{...type(23,500),color:C.paper},metricLabel:{...type(8,500,.06),color:C.dkMuted},actions:{flexDirection:'row',gap:4,borderTopWidth:1,borderColor:C.line,paddingTop:4},action:{flex:1,minWidth:0,backgroundColor:'transparent',minHeight:44,borderRadius:17,flexDirection:'row',gap:4,paddingHorizontal:6,alignItems:'center',justifyContent:'center'},actionOn:{backgroundColor:C.sand},actionText:{...type(10,500),color:C.muted,flexShrink:1},
+ card:{width:'100%',minWidth:0,alignSelf:'stretch',paddingHorizontal:0,paddingTop:8,paddingBottom:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line,gap:10},heading:{flexDirection:'row',alignItems:'center',gap:8},author:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10},name:{...type(15,600),color:C.ink},sub:{...type(12),color:C.muted,lineHeight:18},record:{backgroundColor:C.sand,padding:7,borderRadius:14,flexDirection:'row',gap:4,alignItems:'center'},recordText:{...type(10,600),color:C.ink},caption:{...type(15),lineHeight:22,color:C.ink},photo:{width:'100%',aspectRatio:1.35,borderRadius:18,backgroundColor:C.sand},video:{height:220,overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.ink,borderRadius:18},
+ run:{backgroundColor:C.ink,borderRadius:20,padding:14,gap:16},runTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},brandRow:{flexDirection:'row',alignItems:'center',gap:6},brand:{...type(11,500,.1),color:C.paper},stats:{flexDirection:'row',gap:7},metric:{flex:1,minWidth:0},value:{...type(23,500),color:C.paper},metricLabel:{...type(8,500,.06),color:C.dkMuted},actions:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:2},action:{minWidth:44,minHeight:44,flexDirection:'row',gap:6,paddingHorizontal:7,alignItems:'center',justifyContent:'center'},actionText:{...type(12,500),color:C.muted,flexShrink:1},
 });

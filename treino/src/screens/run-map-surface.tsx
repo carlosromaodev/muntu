@@ -1,5 +1,6 @@
+import {topIslandGap} from '../lib/island-layout';
 import React,{useEffect,useState} from 'react';
-import {Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import Animated,{useAnimatedStyle,useReducedMotion,useSharedValue,withSpring} from 'react-native-reanimated';
 import {Screen,Lab} from '../ui';
@@ -28,7 +29,7 @@ export function LiveRunMap({title,detail,map,paused=false,footer,children}:{
  const animated=useAnimatedStyle(()=>({height:h.value}));
  return <Screen dark bare flush scroll={false}><View style={{flex:1,backgroundColor:C.ink}} onLayout={e=>setFrame(e.nativeEvent.layout.height)}>
   <RealMap {...map} dark height={available} bottomPadding={Math.min(available*.65,target+ins.bottom+10)} interactive={true}/>
-  <View pointerEvents="none" style={s.top}><View style={s.live}><LiveDot color={paused?C.warnDk:C.accent}/><View style={{flex:1,minWidth:0}}><Text style={{...type(14,600),color:C.paper}} numberOfLines={1}>{title}</Text><Text style={{...type(10,500),color:C.dkMuted}} numberOfLines={1}>{detail}</Text></View><Mark size={24} color={C.accent}/></View></View>
+  <View pointerEvents="none" style={[s.top,{top:topIslandGap(Platform.OS,12)}]}><View style={s.live}><LiveDot color={paused?C.warnDk:C.accent}/><View style={{flex:1,minWidth:0}}><Text style={{...type(14,600),color:C.paper}} numberOfLines={1}>{title}</Text><Text style={{...type(10,500),color:C.dkMuted}} numberOfLines={1}>{detail}</Text></View><Mark size={24} color={C.accent}/></View></View>
   <Animated.View testID="live-run-command-island" style={[s.island,{width:Math.min(width-28,600),bottom:ins.bottom+10},animated]}>
    <Pressable accessibilityRole="button" accessibilityLabel={expanded?'Recolher métricas':'Expandir métricas'} accessibilityState={{expanded}} onPress={()=>{haptic('tap');setExpanded(v=>!v)}} style={s.head}><Lab color={C.dkMuted}>{paused?'EM PAUSA':'CORRIDA AO VIVO'}</Lab><View style={{flex:1}}/><Icon name={expanded?'down':'up'} color={C.paper} size={18}/></Pressable>
    <ScrollView style={{flex:1}} contentContainerStyle={{gap:10,paddingHorizontal:7,paddingBottom:7}} pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} showsVerticalScrollIndicator={false}>{children}</ScrollView>
