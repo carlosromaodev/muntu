@@ -1,3 +1,4 @@
+import {PaymentIslandContext,usePaymentIslandHost} from './payment-island';
 import {topIslandGap} from './lib/island-layout';
 import {WorkFeedback} from './ux-feedback';
 import {useBrandRefresh} from './brand-refresh';
@@ -130,6 +131,7 @@ type ScreenProps = {
   bare?: boolean;
   /** Passo do registo (0 Conta · 1 Perfil · 2 Acessos · 3 Amigos · 4 Pronto). */
   step?: number;
+  edgeTop?: boolean;
 };
 /** Same brand/control shape on every competitive detail. Footer content is
  * the original screen's own actions and retains all validation and callbacks. */
@@ -151,7 +153,7 @@ function CompetitionActionIsland({title,route,footer,live,back,bottom}:{title?:s
   const goBack=()=>typeof back==='function'?back():router.canGoBack()?router.back():router.replace(routeHome(route) as never);
   const go=(path:string)=>{setExpanded(false);router.navigate(path as never);};
   return <DarkCtx.Provider value={true}><IslandCtx.Provider value={true}>
-    <Animated.View testID={route.social?"social-detail-island":"competition-detail-island"} pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} entering={reduce?undefined:FadeInDown.duration(200)} style={[{alignSelf:'center',marginTop:5,marginBottom:bottom+9,padding:10,gap:7,borderRadius:27,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.20,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:7},colored,size,overlay&&{opacity:0}]}>
+    <Animated.View testID={route.social?"social-detail-island":"competition-detail-island"} pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} entering={reduce?undefined:FadeInDown.duration(200)} style={[{alignSelf:'center',marginTop:5,marginBottom:bottom+9,padding:10,gap:7,borderRadius:27,backgroundColor:C.ink,borderWidth:0,shadowColor:C.ink,shadowOpacity:.20,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:7},colored,size,overlay&&{opacity:0}]}>
       {!live?<View style={{flexDirection:'row',alignItems:'center',gap:10}}>
         <View style={{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',backgroundColor:C.accent}}><Mark size={24} color={C.ink}/></View>
         <View style={{flex:1,minWidth:0}}><Text style={[T.tab,{color:route.accent,letterSpacing:.6}]} numberOfLines={1}>{route.label.toUpperCase()} · MUNTU</Text><Text style={[T.bodyStrong,{color:C.paper}]} numberOfLines={1}>{title&&title!=='…'?title:'Centro de comando'}</Text></View>
@@ -170,8 +172,8 @@ function CompetitionActionIsland({title,route,footer,live,back,bottom}:{title?:s
     </Animated.View>
   </IslandCtx.Provider></DarkCtx.Provider>;
 }
-export function Screen({ dark = false, eyebrow, title, back, right, footer, children, scroll = true, flush = false, bare = false, step }: ScreenProps) {
-  const refresh=useBrandRefresh();
+export function Screen({ dark = false, eyebrow, title, back, right, footer, children, scroll = true, flush = false, bare = false, step,edgeTop=false }: ScreenProps) {
+  const refresh=useBrandRefresh(),paymentHost=usePaymentIslandHost();
   const ins = useSafeAreaInsets();
   const overlay=usePaymentOverlay(x=>x.active);
   const path=usePathname(),social=socialRoute(path),route=competitionRoute(path)??social;
@@ -187,12 +189,12 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
     </View>
   );
   return (
-    <DarkCtx.Provider value={dark}><CompetitionDesignCtx.Provider value={!!route&&!route.live}>
-      <View style={{ flex: 1, backgroundColor: bg, paddingTop: ins.top }}>
+    <PaymentIslandContext.Provider value={paymentHost.publish}><DarkCtx.Provider value={dark}><CompetitionDesignCtx.Provider value={!!route&&!route.live}>
+      <View style={{ flex: 1, backgroundColor: bg, paddingTop: edgeTop?0:ins.top }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
         {DEMO_WORLD&&!bare&&(!route||route.live||route.chat)?<View style={{alignItems:'center',paddingVertical:3,backgroundColor:C.accent}}><Text style={{...T.small,color:C.ink,fontSize:10}}>SIMULAÇÃO · DADOS FICTÍCIOS</Text></View>:null}
-        {route&&!bare&&!route.live&&!route.chat?<View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:topIslandGap(Platform.OS,3),paddingBottom:3,flexShrink:0,opacity:overlay?0:1}}><StatusIsland label={route.label} detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':social?.label==='Pagamentos'?'Carteira e métodos':'MUNTU RUN'} icon={route.label==='Grupo'?'community':route.label==='Pagamentos'?'wallet':!!social&&!runLabels.has(route.label)?'profile':'compete'} onPress={()=>router.push(route.label==='Pagamentos'?'/metodos':'/notificacoes')}/></View>:null}
-        <View style={{ flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center' }}>
+        {(route&&!bare&&!route.live&&!route.chat||paymentHost.payment)?<View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:topIslandGap(Platform.OS,3),paddingBottom:3,flexShrink:0,opacity:overlay?0:1}}><StatusIsland payment={paymentHost.payment} label={route?.label??'Pagamento'} detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':social?.label==='Pagamentos'?'Carteira e métodos':'MUNTU RUN'} icon={route?.label==='Grupo'?'community':route?.label==='Pagamentos'||!route?'wallet':!!social&&!runLabels.has(route.label)?'profile':'compete'} onPress={()=>router.push(route?.label==='Pagamentos'?'/metodos':'/notificacoes')}/></View>:null}
+        <View pointerEvents={paymentHost.payment?'none':'auto'} accessibilityElementsHidden={!!paymentHost.payment} importantForAccessibility={paymentHost.payment?'no-hide-descendants':'auto'} style={{ flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center' }}>
         {!bare && (title || eyebrow) ? (
           contextual&&!route?.live?<View style={{paddingHorizontal:15,paddingTop:5,paddingBottom:8,gap:3,borderBottomWidth:1,borderColor:line,flexShrink:0}}>
             <View style={{flexDirection:'row',alignItems:'center',gap:10,minHeight:40}}>
@@ -219,7 +221,7 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
         {contextual&&route?<CompetitionActionIsland route={route} title={title} footer={footer} live={route.live} back={back} bottom={route.tabbed?0:ins.bottom}/>:footer ? <View style={[s.ft, { borderColor: line, paddingBottom: 12 + (bare ? ins.bottom : 0) }]}>{footer}</View> : null}
         </View>
       </View>
-    </CompetitionDesignCtx.Provider></DarkCtx.Provider>
+    </CompetitionDesignCtx.Provider></DarkCtx.Provider></PaymentIslandContext.Provider>
   );
 }
 

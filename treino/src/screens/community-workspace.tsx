@@ -1,3 +1,4 @@
+import {PaymentIslandContext,usePaymentIslandHost} from '../payment-island';
 import {PayFlow} from '../pay';
 import {useInteractionStatus,feedbackTone} from '../lib/interaction-status';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -147,7 +148,7 @@ function SectionButton({item,selected,onPress}:{item:SectionChoice;selected:bool
  * e o compositor: nenhuma navegação de pilha entre as conversas da comunidade. */
 export function CommunityWorkspace() {
   const ins = useSafeAreaInsets(), frame = useFrame(), win = useWindowDimensions(), reduce = useReducedMotion();
-  const overlay=usePaymentOverlay(x=>x.active);
+  const overlay=usePaymentOverlay(x=>x.active),paymentHost=usePaymentIslandHost();
   const [chargePay,setChargePay]=useState<InlineChargeRequest|null>(null);
   const feedback=useInteractionStatus(s=>s.current);
   const payTone=chargePay&&feedback?.kind==='payment'?feedbackTone[feedback.phase].bg:C.ink;
@@ -344,13 +345,14 @@ export function CommunityWorkspace() {
     {label:'Grupos',icon:'community',onPress:()=>chooseSection('groups')},{label:'Nova publicação',icon:'plus',onPress:()=>nav('/publicar')},{label:'Início',icon:'home',onPress:exitCommunity}]
    }:chat.type==='dm'?{eyebrow:'CONVERSA',label:chatTitle??'Conversa',detail:athlete.data?.utilizador?'@'+athlete.data.utilizador:'Perfil do corredor',avatar:{nome:chatTitle??'Conversa',cor:athlete.data?.cor??chat.color,foto:athlete.data?.foto??chat.photo},persistent:true,icon:'profile',actions:[{label:'Ver perfil',icon:'profile',onPress:()=>nav(details)},{label:'Voltar às conversas',icon:'message',onPress:closeChat}]}:undefined;
 
-  return <ChargeIslandContext.Provider value={req=>{Keyboard.dismiss();setExpanded(false);setTopExpanded(false);setChargeMode(false);setChargePay(req);}}>
+  return <PaymentIslandContext.Provider value={paymentHost.publish}><ChargeIslandContext.Provider value={req=>{Keyboard.dismiss();setExpanded(false);setTopExpanded(false);setChargeMode(false);setChargePay(req);}}>
   <KeyboardAvoidingView testID="community-workspace" style={s.workspace} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={{ flex: 1, paddingTop: ins.top + topIslandGap(Platform.OS,5) }}>
-      {chargePay?<PayFlow inline open target={chargePay.target} titulo={chargePay.title} onClose={()=>setChargePay(null)} onPaid={p=>{chargePay.onPaid(p);messages.reload();conv.reload();}}/>:<View testID="community-top-island-slot" style={[{paddingHorizontal:identityInIsland?8:16,paddingBottom:8,minHeight:Platform.OS==='ios'?56:70,flexShrink:0,justifyContent:'center'},identityInIsland&&{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}]}>{identityInIsland&&!topExpanded?<Round icon="chevron" label={chat?'Voltar às conversas':'Voltar à navegação geral'} onPress={chat?closeChat:exitCommunity} reverse small/>:null}<View style={identityInIsland?{flex:1,minWidth:0,alignSelf:'stretch'}:{width:'100%',flexShrink:0}}><NoticeIsland inFlow notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={identityInIsland&&!topExpanded?frame.width-72:frame.width} frameHeight={win.height} running={false} onReload={notices.reload} onRead={id=>{notices.setData(old=>old?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);home.reload();}} collapseSignal={collapseSignal} context={communityContext} onExpandedChange={v=>{setTopExpanded(v);if(v){setExpanded(false);setChargeMode(false);}}} onOpenInvite={id=>router.navigate(('/competir?convite='+id) as never)}/></View>{identityInIsland&&!topExpanded?<Round icon={chat?'more':'plus'} label={chat?'Ver perfil':'Criar publicação'} onPress={()=>nav(chat?details:'/publicar')} small/>:null}</View>}
+      <View testID="community-top-island-slot" style={[{paddingHorizontal:identityInIsland?8:16,paddingBottom:8,minHeight:Platform.OS==='ios'?56:70,flexShrink:0,justifyContent:'center'},identityInIsland&&{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}]}>{identityInIsland&&!topExpanded?<Round icon="chevron" label={chat?'Voltar às conversas':'Voltar à navegação geral'} onPress={chat?closeChat:exitCommunity} reverse small/>:null}<View style={identityInIsland?{flex:1,minWidth:0,alignSelf:'stretch'}:{width:'100%',flexShrink:0}}><NoticeIsland payment={paymentHost.payment} inFlow notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={identityInIsland&&!topExpanded?frame.width-72:frame.width} frameHeight={win.height} running={false} onReload={notices.reload} onRead={id=>{notices.setData(old=>old?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);home.reload();}} collapseSignal={collapseSignal} context={communityContext} onExpandedChange={v=>{setTopExpanded(v);if(v){setExpanded(false);setChargeMode(false);}}} onOpenInvite={id=>router.navigate(('/competir?convite='+id) as never)}/></View>{identityInIsland&&!topExpanded?<Round icon={chat?'more':'plus'} label={chat?'Ver perfil':'Criar publicação'} onPress={()=>nav(chat?details:'/publicar')} small/>:null}</View>
+      {chargePay?<PayFlow inline open target={chargePay.target} titulo={chargePay.title} onClose={()=>setChargePay(null)} onPaid={p=>{chargePay.onPaid(p);messages.reload();conv.reload();}}/>:null}
 
-      {chargePay||chat?.type==='dm'?null:chat ? (
-        <View key={'head-' + chat.key} style={s.chatHeader}>
+      {chat?.type==='dm'?null:chat ? (
+        <View key={'head-' + chat.key} pointerEvents={chargePay?'none':'auto'} style={s.chatHeader}>
           <Round icon="chevron" label="Voltar às conversas" onPress={closeChat} background={C.sand} reverse />
           <SmallIcon icon={chat.type === 'grupo' ? 'community' : 'flag'} />
           <Pressable accessibilityRole="button" accessibilityLabel={chat.type==='grupo'?'Abrir perfil do grupo':'Abrir detalhes da sala'} onPress={()=>nav(details)} style={s.flex}><Text style={txt(16, 600)} numberOfLines={2}>{chatTitle}</Text><Text style={txt(11, 400, C.muted)} numberOfLines={1}>{chatSubtitle}{DEMO_WORLD?' · SIMULAÇÃO':''}</Text></Pressable>
@@ -359,7 +361,7 @@ export function CommunityWorkspace() {
       ) : (
         (section!=='feed'||search!==''?<View testID="community-search-slot" style={s.head}><View style={s.search}><Icon name="search" size={18} color={C.muted}/><TextInput testID="community-search" accessibilityLabel="Procurar conversas, grupos e atletas" value={search} onChangeText={setSearch} placeholder="Conversas, grupos ou atletas" placeholderTextColor={C.faint} returnKeyType="search" style={[s.searchInput, Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null]}/>{!!search && <Pressable accessibilityRole="button" accessibilityLabel="Limpar procura" onPress={() => setSearch('')} style={{ padding: 6 }}><Icon name="close" size={17}/></Pressable>}</View></View>:null)
       )}
-      <View style={{ flex: 1, minHeight: 0 }}>
+      <View pointerEvents={chargePay?'none':'auto'} accessibilityElementsHidden={!!chargePay} importantForAccessibility={chargePay?'no-hide-descendants':'auto'} style={{ flex: 1, minHeight: 0 }}>
         {chat ? <View testID="community-chat-body" style={s.chatCanvas}><ConversationTexture/><MessageTimeline key={chat.key} items={messageItems} loading={messages.loading} error={messages.error?.message} retry={messages.reload} onAction={accept} group={chat.type!=='dm'}/></View> : (
           <ScrollView testID="community-list-body" ref={listScroll} refreshControl={refresh.control} onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
             {section==='all'&&!q&&feedItems.length>0?<Animated.View entering={reduce?undefined:FadeInDown.duration(240)} style={s.section}>
@@ -415,7 +417,7 @@ export function CommunityWorkspace() {
         </View></>}
       </Animated.View>
     </View>
-  </KeyboardAvoidingView></ChargeIslandContext.Provider>;
+  </KeyboardAvoidingView></ChargeIslandContext.Provider></PaymentIslandContext.Provider>;
 }
 
 const s = StyleSheet.create({

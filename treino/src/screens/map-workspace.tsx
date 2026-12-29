@@ -1,3 +1,4 @@
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {topIslandGap} from '../lib/island-layout';
 import {useFrame} from '../responsive';
 import React,{useEffect,useRef,useState} from 'react';
@@ -18,7 +19,7 @@ const demoEpoch=Date.now();
 const spring={stiffness:250,damping:27,mass:.9,overshootClamping:true};
 /** One map and two persistent surfaces. Tabs change context, never the WebView. */
 export function MapWorkspace({mode,visible}:{mode:'home'|'compete';visible:boolean}){
- const {width,height}=useFrame(),[frameHeight,setFrameHeight]=useState(0);
+ const {width,height}=useFrame(),ins=useSafeAreaInsets(),[frameHeight,setFrameHeight]=useState(0);
  const activeRun=useHomeRunUI(s=>s.active);
  const loc=useMapLocation(visible&&!activeRun);
  const home=useHomeScene(visible&&mode==='home',loc,frameHeight,Math.min(width,640),height,visible);
@@ -42,9 +43,9 @@ export function MapWorkspace({mode,visible}:{mode:'home'|'compete';visible:boole
  useEffect(()=>{w.value=reduce?scene.width:withSpring(scene.width,spring);h.value=reduce?scene.height:withSpring(scene.height,spring);r.value=reduce?scene.radius:withSpring(scene.radius,spring);},[scene.width,scene.height,scene.radius,reduce]);
  const surface=useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:r.value}));
  const notice=mode==='home'?home.notice:{...home.notice,...compete.notice,group:null,visual:null,onOpenGroup:undefined,onShareGroup:undefined,running:false};
- return <Screen dark={scene.running} bare flush scroll={false}><View testID={mode==='home'?'home-map-frame':'compete-map-frame'} style={s.frame} onLayout={e=>setFrameHeight(e.nativeEvent.layout.height)}>
+ return <Screen dark={scene.running} bare flush edgeTop scroll={false}><View testID={mode==='home'?'home-map-frame':'compete-map-frame'} style={s.frame} onLayout={e=>setFrameHeight(e.nativeEvent.layout.height)}>
   <RealMap {...map}/>
-  <View pointerEvents="box-none" style={[s.top,{top:topIslandGap(Platform.OS,12)}]}>
+  <View pointerEvents="box-none" style={[s.top,{top:ins.top+topIslandGap(Platform.OS,12)}]}>
    <NoticeIsland {...notice} onOpenInvite={id=>{compete.openInvite(id);router.navigate("/competir");}}/>
    <Animated.View key={mode+'-location'} entering={reduce?undefined:FadeIn.duration(160)} pointerEvents="box-none" style={{gap:8}}>{scene.top}{DEMO_WORLD?<View testID="demo-map-label" style={s.demo}><View style={s.live}/><Text style={{...type(10,600),color:C.ink}}>SIMULAÇÃO · {sample.length} CORREDORES</Text></View>:null}</Animated.View>
   </View>

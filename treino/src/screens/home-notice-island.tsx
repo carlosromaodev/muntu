@@ -1,4 +1,5 @@
-import {islandWidth,islandHeight} from '../lib/island-layout';
+import {PaymentIslandLayer,usePaymentLayer,type IslandPayment,islandMorphSpring} from '../payment-island';
+import {IDLE_ISLAND_SURFACE,islandWidth,islandHeight} from '../lib/island-layout';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -24,7 +25,7 @@ const spring = { stiffness: 280, damping: 29, mass: .85, overshootClamping: true
  * contam a natureza do aviso; o texto continua legível e nomeia a categoria. */
 type Tone = { label: string; bg: string; line: string; accent: string; muted: string };
 const tones = {
-  idle: { label:'AVISOS', bg:C.ink, line:C.dkLine, accent:C.accent, muted:C.dkMuted },
+  idle: { label:'AVISOS', bg:IDLE_ISLAND_SURFACE, line:C.dkLine, accent:C.accent, muted:'#e7e4dc' },
   action: { label:'CONVITE', bg:'#743808', line:'#a45a25', accent:'#ffd2a7', muted:'#f5d9c5' },
   alert: { label:'ALERTA', bg:'#752b23', line:'#a64e42', accent:'#ffd5cd', muted:'#f4c8c2' },
   social: { label:'COMUNIDADE', bg:'#254c62', line:'#43768e', accent:'#d4f1ff', muted:'#c5e1ed' },
@@ -80,10 +81,10 @@ export function relativeTime(value: string) {
   return minutes < 1 ? 'Agora' : minutes < 60 ? minutes+' min' : minutes < 1440 ? Math.floor(minutes/60)+' h' : Math.floor(minutes/1440)+' d';
 }
 export type IslandContext={eyebrow:string;label:string;detail?:string;avatar?:{nome:string;cor?:string;foto?:string|null};persistent?:boolean;bg?:string;line?:string;icon?:IconName;actions:{label:string;icon:IconName;onPress:()=>void;disabled?:boolean}[]};
-export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite,inFlow=false }: {
-  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;inFlow?:boolean;
+export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite,inFlow=false,payment }: {
+  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;inFlow?:boolean;payment?:IslandPayment|null;
 }) {
-  const paymentOverlay=usePaymentOverlay(x=>x.active);
+  const paymentOverlay=usePaymentOverlay(x=>x.active),paymentLayer=usePaymentLayer(payment);
   const feedback=useInteractionStatus(x=>x.current),ft=feedback?feedbackTone[feedback.phase]:null;
   if(feedback&&ft)context={eyebrow:DEMO_WORLD?'SIMULAÇÃO · '+ft.label:ft.label,label:feedback.title,detail:feedback.detail,bg:ft.bg,line:ft.line,icon:ft.icon,actions:context?.actions??[]};
   const [expanded,setExpanded] = useState(false);
@@ -120,7 +121,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const green=visual?.stage==="aceite"||visual?.stage==="ligado";
   const groupTone=green?tones.success:tones.action;
   const showContext=!!context&&!showGroup&&(!latest||!!feedback||!!context.persistent);
-  const contextTone:Tone={...tones.idle,bg:context?.bg??C.ink,line:context?.line??C.dkLine,accent:ft?.accent??tones.idle.accent,muted:ft?.accent??tones.idle.muted};
+  const contextTone:Tone={...tones.idle,bg:context?.bg??IDLE_ISLAND_SURFACE,line:context?.line??C.dkLine,accent:ft?.accent??tones.idle.accent,muted:ft?.accent??tones.idle.muted};
   const max = islandWidth(width,408,true);
   const tone = showGroup&&(!expanded||!detail)?groupTone:showContext&&(!expanded||!detail)?contextTone:toneFor(expanded ? detail : latest, error && !latest);
   const previewTone = toneFor(latest, error && !latest);
@@ -142,29 +143,31 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const maxHeight = Math.max(baseHeight,islandHeight(frameHeight,400,reservedHeight?reservedHeight+58:running?runHeight+48:200,.53));
   const targetHeight = expanded ? Math.min(maxHeight, Math.max(146, contentHeight === null ? (detail ? 264 : 304) : contentHeight + 79)) : baseHeight;
   const w = useSharedValue(compact), h = useSharedValue(baseHeight), p = useSharedValue(0), pulse = useSharedValue(1);
+  const islandW=payment?payment.width:expanded?max:compact,islandH=payment?payment.height:targetHeight,islandBg=payment?.bg??tone.bg,islandLine=payment?.line??tone.line;
   const bg = useSharedValue(tone.bg), outline = useSharedValue(tone.line);
   const identity=(showGroup?visual?.stage+":"+visual?.people.map(p=>p.id).join(","):showContext?context?.label:latest?.id)??"";
   const last = useRef(identity);
   useEffect(() => {
-    w.value = reduce ? (expanded ? max:compact) : withSpring(expanded ? max:compact,spring);
-    h.value = reduce ? targetHeight : withSpring(targetHeight,spring);
+    w.value = reduce ? islandW : withSpring(islandW,islandMorphSpring);
+    h.value = reduce ? islandH : withSpring(islandH,islandMorphSpring);
     p.value = reduce ? Number(expanded) : withSpring(Number(expanded),spring);
-  },[expanded,max,compact,targetHeight,reduce,w,h,p]);
+  },[expanded,islandW,islandH,reduce,w,h,p]);
   useEffect(()=>{
-    bg.value=reduce?tone.bg:withTiming(tone.bg,{duration:280});
-    outline.value=reduce?tone.line:withTiming(tone.line,{duration:280});
-  },[tone.bg,tone.line,reduce,bg,outline]);
+    bg.value=reduce?islandBg:withTiming(islandBg,{duration:240});
+    outline.value=reduce?islandLine:withTiming(islandLine,{duration:240});
+  },[islandBg,islandLine,reduce,bg,outline]);
   useEffect(()=>{
     if(identity!==last.current){last.current=identity;if(!reduce){pulse.value=.55;pulse.value=withSpring(1,spring);}}
   },[identity,reduce,pulse]);
   useEffect(()=>{setExpanded(false);setSelected(null);setFailure('');},[running,userId]);
   useFocusEffect(React.useCallback(()=>()=>{setExpanded(false);setSelected(null);},[]));
-  const surface = useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:interpolate(p.value,[0,1],[h.value/2,26]),backgroundColor:bg.value,borderColor:outline.value}));
+  const paymentProgress=paymentLayer.progress;
+  const surface = useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:interpolate(Math.max(p.value,paymentProgress.value),[0,1],[h.value/2,26]),backgroundColor:bg.value,borderColor:outline.value}));
   // On content screens the island reserves a real, animated layout slot.
   // Map overlays retain the original free-floating positioning.
   const flowSlot=useAnimatedStyle(()=>({height:Math.max(62,h.value)}));
-  const mini = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.42,1],[1,0,0]),transform:[{translateY:-8*p.value}]}));
-  const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1]),transform:[{translateY:9*(1-p.value)}]}));
+  const mini = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.42,1],[1,0,0])*(1-paymentProgress.value),transform:[{translateY:-8*p.value}]}));
+  const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1])*(1-paymentProgress.value),transform:[{translateY:9*(1-p.value)}]}));
   const appear = useAnimatedStyle(()=>({opacity:pulse.value}));
   const close=()=>{haptic('tap');setExpanded(false);onExpandedChange?.(false);setFailure('');};
   useEffect(()=>{if(collapseSignal!==undefined){setExpanded(false);onExpandedChange?.(false);}},[collapseSignal]);
@@ -195,7 +198,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
         {!!latest.texto&&<Text style={s.sub} numberOfLines={1}>{latest.texto}</Text>}
       </View>
     </View>:null}
-    <Animated.View pointerEvents={expanded?'none':'auto'} aria-hidden={expanded} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
+    <Animated.View pointerEvents={expanded||payment?'none':'auto'} aria-hidden={expanded||!!payment} accessibilityElementsHidden={expanded||!!payment} importantForAccessibility={expanded||payment?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
       <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?(feedback?feedback.title+' · '+(ft?.label??''):context?.avatar?context.label+' · opções da conversa':'Expandir opções e notificações'):showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
         {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext&&context?.avatar?<NoticeAvatar person={context.avatar} size={34}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:ft?.accent??C.accent}]}>{feedback&&ft?<Icon name={ft.icon} size={20} color={C.ink}/>:<Mark size={23} color={C.ink}/>}</View>:<NoticeAvatar n={latest} size={latest?36:26}/>}
         <Animated.View style={[s.flex,appear]}>
@@ -207,7 +210,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
         <View testID="notice-expand-chevron" style={[s.expandIcon,{backgroundColor:latest?'#ffffff25':C.dk3}]}><Icon name="down" color={C.paper} size={18}/></View>
       </Pressable>
     </Animated.View>
-    <Animated.View pointerEvents={expanded?'auto':'none'} aria-hidden={!expanded} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,full,{padding:12}]}>
+    <Animated.View pointerEvents={expanded&&!payment?'auto':'none'} aria-hidden={!expanded||!!payment} accessibilityElementsHidden={!expanded||!!payment} importantForAccessibility={expanded&&!payment?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,full,{padding:12}]}>
       <View style={s.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="Todos os avisos" onPress={()=>{setSelected(null);setFailure('');}} style={s.headLeft}>
           {detail?<Icon name="list" color={C.paper} size={18}/>:<Mark size={21} color={C.accent}/>}
@@ -240,11 +243,12 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
         {!!failure && <Text accessibilityRole="alert" style={{...T.small,color:C.badDk,paddingTop:8}}>{failure}</Text>}
       </ScrollView>
     </Animated.View>
+    <PaymentIslandLayer layer={paymentLayer}/>
   </Animated.View>;
   return inFlow?<Animated.View testID="notice-island-flow-slot" style={[{width:'100%',flexShrink:0,alignSelf:'stretch',justifyContent:'center'},flowSlot]}>{island}</Animated.View>:island;
 }
 const s=StyleSheet.create({
- surface:{backgroundColor:C.ink,alignSelf:'center',overflow:'hidden',borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.23,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:7},
+ surface:{backgroundColor:IDLE_ISLAND_SURFACE,alignSelf:'center',overflow:'hidden',borderWidth:0,shadowColor:C.ink,shadowOpacity:.14,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:7},
  compact:{paddingHorizontal:8,flexDirection:'row',alignItems:'center',gap:5},
  measure:{position:'absolute',top:0,left:0,opacity:0},
  expandIcon:{width:30,height:30,borderRadius:15,alignItems:'center',justifyContent:'center',flexShrink:0},

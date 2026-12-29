@@ -27,7 +27,7 @@ export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,
 }) {
  const {width,height}=useFrame(),ins=useSafeAreaInsets(),loc=useMapLocation(!map?.center);
  const [frame,setFrame]=useState(0),[expanded,setExpanded]=useState(true),[keyboard,setKeyboard]=useState(false);
- const reduce=useReducedMotion(),available=frame||height-ins.top;
+ const reduce=useReducedMotion(),available=frame||height;
  const [measured,setMeasured]=useState(0);
  const openHeight=islandHeight(available,Math.max(160,(measured||240)+96),92,drawing?.49:.66);
  const panelHeight=expanded?(keyboard?Math.max(175,available-60):openHeight):64;
@@ -40,10 +40,10 @@ export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,
  const toggle=()=>{haptic('select');if(expanded)Keyboard.dismiss();setExpanded(v=>!v);};
  const pad=Math.min(available*.65,panelHeight+ins.bottom+10);
  const center=map?.center??(DEMO_WORLD?DEMO_CENTER:loc.center??LUANDA);
- return <Screen bare flush scroll={false}><View style={{flex:1,backgroundColor:C.sand}} onLayout={e=>setFrame(e.nativeEvent.layout.height)}>
+ return <Screen bare flush edgeTop scroll={false}><View style={{flex:1,backgroundColor:C.sand}} onLayout={e=>setFrame(e.nativeEvent.layout.height)}>
  <RealMap center={center} zoom={14} bottomPadding={pad} follow={map?.center&&!map.onRegion?map.center:loc.camera} recenterKey={loc.recenterKey} me={map?.me??(DEMO_WORLD?DEMO_CENTER:loc.here)} {...map} height={available} interactive={map?.interactive??true}/>
  <>{drawing?<View pointerEvents="none" style={{position:'absolute',top:(available-pad)/2-13,left:width/2-13,width:26,height:26,borderRadius:13,borderColor:C.accent,borderWidth:2,alignItems:'center',justifyContent:'center'}}><View style={{width:4,height:4,borderRadius:2,backgroundColor:C.accent}}/></View>:null}</>
- <View pointerEvents="box-none" style={{position:'absolute',top:topIslandGap(Platform.OS,10),left:16,right:16,alignItems:'center',gap:7}}>
+ <View pointerEvents="box-none" style={{position:'absolute',top:ins.top+topIslandGap(Platform.OS,10),left:16,right:16,alignItems:'center',gap:7}}>
  <StatusIsland label="MUNTU RUN" detail={DEMO_WORLD?'SIMULAÇÃO':contextLabel} />
  <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={goBack} style={s.back}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" color={C.ink} size={22}/></View></Pressable></View>
  <Animated.View testID="game-creation-island" style={[s.surface,{maxWidth:520,alignSelf:'center',bottom:ins.bottom+10},motion]}>

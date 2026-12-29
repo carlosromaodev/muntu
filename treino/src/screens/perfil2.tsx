@@ -2,7 +2,7 @@ import {WorkSteps,WorkFeedback} from '../ux-feedback';
 import {lengthError,UX} from '../lib/ux-rules';
 import {useBrandRefresh} from '../brand-refresh';
 import {useFrame} from '../responsive';
-import {islandWidth,islandHeight,topIslandGap} from '../lib/island-layout';
+import {IDLE_ISLAND_SURFACE,islandWidth,islandHeight,topIslandGap} from '../lib/island-layout';
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -93,7 +93,7 @@ function ProfileIsland({top=false,expanded,onToggle,tab,onTab,id,onNavigate}:{to
  const widthTarget=expanded?maxWidth:islandWidth(width,top?196:252);
  const progress=useSharedValue(expanded?1:0),w=useSharedValue(widthTarget);
  useEffect(()=>{progress.value=reduce?Number(expanded):withSpring(Number(expanded),profileSpring);w.value=reduce?widthTarget:withSpring(widthTarget,profileSpring);},[expanded,reduce,widthTarget]);
- const shell=useAnimatedStyle(()=>({width:w.value,borderRadius:26}));
+ const shell=useAnimatedStyle(()=>({width:w.value,borderRadius:26,backgroundColor:top?IDLE_ISLAND_SURFACE:C.ink}));
  const panel=useAnimatedStyle(()=>({height:panelHeight*progress.value,opacity:progress.value}));
  if(top&&active)return <StatusIsland onlyActive/>;
  const toggle=()=>{haptic('select');onToggle();};
@@ -152,7 +152,7 @@ export function PerfilScreen(){
  </Screen>;
 }
 const profileStyle=StyleSheet.create({
- island:{alignSelf:'center',padding:7,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.14,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:4,overflow:'hidden'},
+ island:{alignSelf:'center',padding:7,backgroundColor:C.ink,borderWidth:0,shadowColor:C.ink,shadowOpacity:.14,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:4,overflow:'hidden'},
  islandRow:{flexDirection:'row',alignItems:'center',gap:8,minHeight:38},logo:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.accent},smallCircle:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2},
  islandMeta:{...type(9,600,.06),color:C.dkMuted},islandTitle:{...type(13,600),color:C.paper},optionGrid:{flexDirection:'row',flexWrap:'wrap',gap:6},tile:{flexBasis:'47%',flexGrow:1,minWidth:0,minHeight:42,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:10,paddingVertical:8,borderRadius:14,backgroundColor:C.dk2},tileText:{...type(11,500),color:C.paper,flexShrink:1},optionHeading:{...type(10,600,.12),color:C.dkMuted,paddingHorizontal:9,paddingTop:5},accountGroup:{backgroundColor:C.dk2,borderRadius:19,padding:5,gap:3},accountRow:{flexDirection:'row',alignItems:'center',minHeight:54,gap:11,paddingHorizontal:8,borderRadius:14},optionGlyph:{width:35,height:35,borderRadius:18,backgroundColor:C.dk3,alignItems:'center',justifyContent:'center'},
 });

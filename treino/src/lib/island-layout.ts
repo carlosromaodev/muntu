@@ -10,3 +10,6 @@ export function islandHeight(frame:number, content:number, reserved=160, fractio
 
 /** Gap from the already reserved safe-area edge, not the physical screen top. */
 export function topIslandGap(platform:string,defaultGap=8){return platform==='ios'?0:defaultGap;}
+
+/** Transparent neutral surface; semantic state colours intentionally stay solid. */
+export const IDLE_ISLAND_SURFACE='rgba(29,28,26,0.78)';
