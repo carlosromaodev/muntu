@@ -12,10 +12,10 @@ assert(pay.indexOf('payment-fixed-actions')>pay.indexOf('</ScrollView>',pay.inde
 assert(pay.includes('if(host)return null')&&pay.includes('PaymentIslandContext'));
 const notices=fs.readFileSync(path.join(root,'screens/home-notice-island.tsx'),'utf8');
 const status=fs.readFileSync(path.join(root,'status-island.tsx'),'utf8');
-assert(community.includes('<NoticeIsland payment={paymentHost.payment} inFlow'));
+assert(community.includes('<NoticeIsland payment={paymentHost.payment} flowReserve={flowReserve} inFlow')&&community.includes('community-top-island-overlay')&&community.includes('reservedTop'));
 assert(notices.includes('withSpring(islandW,islandMorphSpring)')&&notices.includes('<PaymentIslandLayer'));
 assert(status.includes('withSpring(destW,islandMorphSpring)')&&status.includes('<PaymentIslandLayer'));
 assert(!community.includes('chargePay?<PayFlow inline open target={chargePay.target} titulo={chargePay.title} onClose={()=>setChargePay(null)} onPaid={p=>{chargePay.onPaid(p);messages.reload();conv.reload();}}/>:<View'));
 assert(pay.includes('if(x.estado===\'confirmado\')')&&pay.includes('if(!p||p.estado!==\'confirmado\')return'));
-assert(community.includes('payment-bottom-status')&&community.includes('chargePay?48'));
+assert(community.includes('payment-bottom-status')&&community.includes('chargePay||topExpanded?48'));
 console.log('PASS compact payment geometry: 30 viewport/body cases, pinned confirmation, coordinated status and server verification');

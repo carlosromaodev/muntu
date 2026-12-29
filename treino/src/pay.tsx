@@ -63,7 +63,7 @@ export function PayMethods({ q, value, onChange, only, compact=false }: { q: Quo
  const {dk}=useInk(),list=(only??q?.metodos??['carteira','express','referencia']).filter(m=>!q||q.metodos.includes(m));
  return <View style={{gap:compact?5:8}}>{list.map(m=>{
   const on=value===m,short=shortBalance(m,q),fg=on||dk?C.paper:C.ink,sub=on||dk?C.dkMuted:C.muted;
-  return <Press key={m} feedback="select" accessibilityRole="radio" accessibilityLabel={METHOD[m].t} accessibilityState={{selected:on}} onPress={()=>onChange(m)} style={{flexDirection:'row',alignItems:'center',gap:compact?7:11,borderRadius:compact?15:19,minHeight:compact?49:70,borderWidth:1.5,borderColor:on?C.accent:dk?C.dkLine:C.line,backgroundColor:on?(dk?C.dk3:C.ink):dk?C.dk2:C.paper,padding:compact?6:11}}>
+  return <Press key={m} feedback="select" accessibilityRole="radio" accessibilityLabel={METHOD[m].t} accessibilityState={{selected:on}} onPress={()=>onChange(m)} style={{flexDirection:'row',alignItems:'center',gap:compact?8:11,borderRadius:compact?14:19,minHeight:compact?48:70,borderWidth:compact?(on?1:0):1.5,borderColor:on?C.accent:dk?C.dkLine:C.line,backgroundColor:on?(dk?'#49371f':C.ink):dk?(compact?'#ffffff0a':C.dk2):C.paper,padding:compact?7:11}}>
     <View style={{width:compact?31:43,height:compact?31:43,borderRadius:22,backgroundColor:on?C.accent:dk?C.dk3:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name={METHOD[m].icon} size={compact?19:23} color={on?C.paper:fg}/></View>
     <View style={{flex:1,minWidth:0,gap:2}}><Text style={payText(compact?13:15,500,fg)}>{METHOD[m].t}</Text><Text style={payText(compact?11:12,400,short?(dk||on?C.badDk:C.bad):sub)}>{short?`${methodSub(m,q)} · saldo insuficiente`:methodSub(m,q)}</Text></View>
     <View style={{width:compact?20:24,height:compact?20:24,borderRadius:13,borderWidth:1.5,borderColor:on?C.accent:dk?C.dkMuted:C.lineStrong,backgroundColor:on?C.accent:'transparent',alignItems:'center',justifyContent:'center'}}>{on?<Icon name="check" size={15} color={C.paper}/>:null}</View>
@@ -121,7 +121,7 @@ function PayWorkspace({open,onClose,step,title,amount,sub,children,actions,busy,
  useEffect(()=>{y.value=reduce?0:5;opacity.value=reduce?1:.82;y.value=reduce?0:withSpring(0,{stiffness:230,damping:27,mass:.75});opacity.value=reduce?1:withTiming(1,{duration:180});accent.value=reduce?tone:withTiming(tone,{duration:220});},[step,reduce,tone]);
  const movement=useAnimatedStyle(()=>({opacity:opacity.value,transform:[{translateY:y.value}]}));
  const dock=useAnimatedStyle(()=>({backgroundColor:accent.value}));
- const inner=<Dark><View testID="payment-upper-island" style={{flex:1,minHeight:0,padding:9,gap:6}}>
+ const inner=<Dark><View testID="payment-upper-island" style={{flex:1,minHeight:0,padding:11,gap:5}}>
   <View style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,flexShrink:0}}>
    <View style={{width:34,height:34,borderRadius:17,backgroundColor:step==='pago'?'#cdebd8':step==='recusado'?'#ffd5cd':C.accent,alignItems:'center',justifyContent:'center'}}><Mark size={21} color={C.ink}/></View>
    <View style={{flex:1,minWidth:0,gap:2}}><Text style={payText(9,600,C.dkMuted)} numberOfLines={1}>{DEMO_WORLD?'PAGAMENTO · SIMULAÇÃO':'PAGAMENTO · MUNTU'}</Text><Text style={payText(14,500,C.paper)} numberOfLines={1}>{title}</Text></View>

@@ -2,6 +2,8 @@ import {toggleCount} from '../lib/ux-rules';
 import React, { useEffect,useState, useSyncExternalStore } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View, StyleSheet, Share, type ImageSourcePropType } from 'react-native';
 import { router } from 'expo-router';
+import Animated,{useSharedValue,useAnimatedStyle,useReducedMotion,withSequence,withSpring,withTiming} from 'react-native-reanimated';
+import {haptic} from '../motion';
 import * as Clipboard from 'expo-clipboard';
 import {WebView as NativeWebView} from 'react-native-webview';
 import Svg,{Path} from 'react-native-svg';
@@ -61,7 +63,9 @@ export async function shareMuntu(path:string,message:string){
  await Share.share({message:value});return null;
 }
 function Action({icon,label,onPress,active,disabled,count}:{icon:IconName|'repost';label:string;onPress:()=>void;active?:boolean;disabled?:boolean;count?:number|string}){
- return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} accessibilityState={{selected:!!active,disabled:!!disabled}} style={({pressed})=>[s.action,(pressed||disabled)&&{opacity:.55}]}>{icon==='repost'?<RepostGlyph color={active?C.accent:C.muted}/>:<Icon name={icon} size={20} color={active?C.accent:C.muted}/>}{count!=null?<Text numberOfLines={1} style={[s.actionText,active&&{color:C.earth}]}>{count}</Text>:null}</Pressable>;
+ const scale=useSharedValue(1),reduce=useReducedMotion();
+ const motion=useAnimatedStyle(()=>({transform:[{scale:scale.value}]}));
+ return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={()=>{if(!reduce)scale.value=withSequence(withTiming(.83,{duration:65}),withSpring(1.16,{stiffness:330,damping:16,mass:.55}),withSpring(1,{stiffness:280,damping:23}));haptic('tap');onPress()}} disabled={disabled} accessibilityState={{selected:!!active,disabled:!!disabled}} style={({pressed})=>[s.action,(pressed||disabled)&&{opacity:.72}]}><Animated.View style={motion}>{icon==='repost'?<RepostGlyph color={active?C.accent:C.muted}/>:<Icon name={icon} size={20} color={active?C.accent:C.muted}/>}</Animated.View>{count!=null?<Text numberOfLines={1} style={[s.actionText,active&&{color:C.earth}]}>{count}</Text>:null}</Pressable>;
 }
 /** Respect the uploaded image's actual aspect ratio. A Story/post is never
  * cropped into the former landscape placeholder; the same bytes stay visible. */
@@ -101,7 +105,7 @@ export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entr
  const label=post?entry.tipo==='video'?'Vídeo':entry.tipo==='foto'?'Fotografia':entry.tipo==='texto'?'Publicação':'Corrida partilhada':'Corrida concluída';
  return <View style={[s.card,flat&&{paddingHorizontal:0}]}>
   <View style={s.heading}>
-   <Pressable accessibilityRole="button" accessibilityLabel={'Abrir perfil de '+entry.nome} onPress={()=>router.push(('/atleta?id='+entry.atletaId)as never)} style={s.author}><RunnerAvatar person={entry} size={44}/><View style={{flex:1,minWidth:0}}><Text style={s.name} numberOfLines={1}>{entry.nome}</Text><Text style={s.sub}>{label} · {entry.em||entry.inicio?when((entry.em||entry.inicio)!):''}</Text></View></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={'Abrir perfil de '+entry.nome} onPress={()=>router.push(('/atleta?id='+entry.atletaId)as never)} style={({pressed})=>[s.author,pressed&&{opacity:.73}]}><View style={{padding:2,borderRadius:26,borderWidth:1,borderColor:C.line}}><RunnerAvatar person={entry} size={42}/></View><View style={{flex:1,minWidth:0}}><Text style={s.name} numberOfLines={1}>{entry.nome}</Text><Text style={s.sub}>{label} · {entry.em||entry.inicio?when((entry.em||entry.inicio)!):''}</Text></View></Pressable>
    {entry.recorde||running?.recorde?<View style={s.record}><Icon name="trophy" size={13} color={C.ink}/><Text style={s.recordText}>Recorde</Text></View>:null}
   </View>
   {entry.legenda||entry.texto?<Text style={s.caption}>{entry.legenda||entry.texto}</Text>:null}
@@ -156,6 +160,6 @@ const s=StyleSheet.create({
  calendar:{backgroundColor:C.sand,borderRadius:24,padding:13,gap:10},eventCard:{backgroundColor:C.paper,borderRadius:18,padding:10,gap:10,alignItems:'center',flexDirection:'row'},eventDate:{width:58,minHeight:62,borderRadius:15,alignItems:'center',justifyContent:'center',gap:6},eventType:{...type(9,600,.05,true),color:C.earth},all:{flexDirection:'row',alignItems:'center',gap:4,padding:8},play:{width:58,height:58,borderRadius:29,backgroundColor:C.paper,alignItems:'center',justifyContent:'center'},videoTag:{position:'absolute',bottom:9,left:9,borderRadius:12,backgroundColor:C.ink,paddingHorizontal:9,paddingVertical:6,flexDirection:'row',alignItems:'center',gap:5},
 
  feedHeading:{flexDirection:'row',alignItems:'center',gap:12},title:{...type(20,600),color:C.ink},compose:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},
- card:{width:'100%',minWidth:0,alignSelf:'stretch',paddingHorizontal:0,paddingTop:8,paddingBottom:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line,gap:10},heading:{flexDirection:'row',alignItems:'center',gap:8},author:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10},name:{...type(15,600),color:C.ink},sub:{...type(12),color:C.muted,lineHeight:18},record:{backgroundColor:C.sand,padding:7,borderRadius:14,flexDirection:'row',gap:4,alignItems:'center'},recordText:{...type(10,600),color:C.ink},caption:{...type(15),lineHeight:22,color:C.ink},photo:{width:'100%',aspectRatio:1.35,borderRadius:18,backgroundColor:C.sand},video:{height:220,overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.ink,borderRadius:18},
+ card:{width:'100%',minWidth:0,alignSelf:'stretch',paddingHorizontal:0,paddingTop:8,paddingBottom:12,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:C.line,gap:10},heading:{flexDirection:'row',alignItems:'center',gap:8},author:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10},name:{...type(15,600),color:C.ink,letterSpacing:-.25},sub:{...type(11),color:C.muted,lineHeight:18},record:{backgroundColor:C.sand,padding:7,borderRadius:14,flexDirection:'row',gap:4,alignItems:'center'},recordText:{...type(10,600),color:C.ink},caption:{...type(15),lineHeight:22,color:C.ink},photo:{width:'100%',aspectRatio:1.35,borderRadius:18,backgroundColor:C.sand},video:{height:220,overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.ink,borderRadius:18},
  run:{backgroundColor:C.ink,borderRadius:20,padding:14,gap:16},runTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},brandRow:{flexDirection:'row',alignItems:'center',gap:6},brand:{...type(11,500,.1),color:C.paper},stats:{flexDirection:'row',gap:7},metric:{flex:1,minWidth:0},value:{...type(23,500),color:C.paper},metricLabel:{...type(8,500,.06),color:C.dkMuted},actions:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:2},action:{minWidth:44,minHeight:44,flexDirection:'row',gap:6,paddingHorizontal:7,alignItems:'center',justifyContent:'center'},actionText:{...type(12,500),color:C.muted,flexShrink:1},
 });

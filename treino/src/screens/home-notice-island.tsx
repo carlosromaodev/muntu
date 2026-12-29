@@ -2,7 +2,7 @@ import {PaymentIslandLayer,usePaymentLayer,type IslandPayment,islandMorphSpring}
 import {IDLE_ISLAND_SURFACE,islandWidth,islandHeight} from '../lib/island-layout';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming, type SharedValue } from 'react-native-reanimated';
 import { router, useFocusEffect } from 'expo-router';
 import { Icon, Mark, type IconName } from '../brand';
 import { C, T, type } from '../theme';
@@ -81,8 +81,8 @@ export function relativeTime(value: string) {
   return minutes < 1 ? 'Agora' : minutes < 60 ? minutes+' min' : minutes < 1440 ? Math.floor(minutes/60)+' h' : Math.floor(minutes/1440)+' d';
 }
 export type IslandContext={eyebrow:string;label:string;detail?:string;avatar?:{nome:string;cor?:string;foto?:string|null};persistent?:boolean;bg?:string;line?:string;icon?:IconName;actions:{label:string;icon:IconName;onPress:()=>void;disabled?:boolean}[]};
-export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite,inFlow=false,payment }: {
-  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;inFlow?:boolean;payment?:IslandPayment|null;
+export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite,inFlow=false,payment,flowReserve }: {
+  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;inFlow?:boolean;payment?:IslandPayment|null;flowReserve?:SharedValue<number>;
 }) {
   const paymentOverlay=usePaymentOverlay(x=>x.active),paymentLayer=usePaymentLayer(payment);
   const feedback=useInteractionStatus(x=>x.current),ft=feedback?feedbackTone[feedback.phase]:null;
@@ -150,7 +150,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   useEffect(() => {
     w.value = reduce ? islandW : withSpring(islandW,islandMorphSpring);
     h.value = reduce ? islandH : withSpring(islandH,islandMorphSpring);
-    p.value = reduce ? Number(expanded) : withSpring(Number(expanded),spring);
+    p.value = reduce ? Number(expanded) : withSpring(Number(expanded),islandMorphSpring);
   },[expanded,islandW,islandH,reduce,w,h,p]);
   useEffect(()=>{
     bg.value=reduce?islandBg:withTiming(islandBg,{duration:240});
@@ -165,6 +165,9 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const surface = useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:interpolate(Math.max(p.value,paymentProgress.value),[0,1],[h.value/2,26]),backgroundColor:bg.value,borderColor:outline.value}));
   // On content screens the island reserves a real, animated layout slot.
   // Map overlays retain the original free-floating positioning.
+  // Keep the in-flow reservation independent of payment height. A parent
+  // can anchor this same physical island above the conversation.
+  useEffect(()=>{if(flowReserve)flowReserve.value=reduce?Math.max(62,targetHeight):withSpring(Math.max(62,targetHeight),islandMorphSpring);},[flowReserve,targetHeight,reduce]);
   const flowSlot=useAnimatedStyle(()=>({height:Math.max(62,h.value)}));
   const mini = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.42,1],[1,0,0])*(1-paymentProgress.value),transform:[{translateY:-8*p.value}]}));
   const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1])*(1-paymentProgress.value),transform:[{translateY:9*(1-p.value)}]}));

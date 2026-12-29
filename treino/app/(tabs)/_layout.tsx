@@ -21,7 +21,7 @@ export default function TabsLayout(){
    {TABS.map(t=><Tabs.Screen key={t.route} name={t.route} options={{title:t.label,...(['inicio','competir'].includes(t.route)?{animation:'none' as const}:t.route==='comunidade'?{animation:'fade' as const}:{})}}/>)}
    <Tabs.Screen name="treinar" options={{href:null}}/>
   </Tabs>
-  <Animated.View pointerEvents={visible?'auto':'none'} accessibilityElementsHidden={!visible} importantForAccessibility={visible?'auto':'no-hide-descendants'} style={[s.map,panel,Platform.OS==='web'&&!visible?{visibility:'hidden'} as any:null]}><MapWorkspace mode={last.current} visible={visible}/></Animated.View>
+  <Animated.View pointerEvents={visible?'auto':'none'} accessibilityElementsHidden={!visible} importantForAccessibility={visible?'auto':'no-hide-descendants'} style={[s.map,panel,Platform.OS==='web'&&!visible?{display:'none'} as any:null]}><MapWorkspace mode={last.current} visible={visible}/></Animated.View>
  </View>;
 }
 const s=StyleSheet.create({map:{position:'absolute',top:0,left:0,right:0,borderBottomLeftRadius:24,borderBottomRightRadius:24,overflow:'hidden',zIndex:5}});
