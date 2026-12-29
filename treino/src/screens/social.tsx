@@ -18,7 +18,8 @@ import { Person } from '../kit';
 import { Recorder } from './monitorizar2';
 import { useHere } from './tabs';
 import { api, uuidv7, useSession } from '../lib/api';
-import { useApi } from '../lib/query';
+import { useAction,useApi } from '../lib/query';
+import {GroupAction,GroupPanel,GroupMetric,GroupDetails,GroupSection,GroupToggle,Stat,groupText} from './group-design';
 import { isRoomKind } from '../lib/rooms';
 import { closesIn, dayMonth, dec, dur, first, initials, km, METRIC, num, pace, weekday, when } from '../lib/fmt';
 import { lastResult } from '../lib/pending';
@@ -34,7 +35,7 @@ export function TerritorioScreen() {
   const mine = useApi<any>('/territorio/meu');
   const board = useApi<any>(q ? `/territorio/classificacao?${q}` : null);
   const feats = [...(map.data?.features ?? [])].sort((a, b) => b.properties.km2 - a.properties.km2);
-  const myPos = board.data?.lista.findIndex((x: any) => x.eu);
+  const myPos = board.data?.lista?.findIndex((x: any) => x.eu);
   return (
     <Screen
       back
@@ -47,7 +48,7 @@ export function TerritorioScreen() {
         </Two>
       }
     >
-      <Up>
+      <Up style={{borderRadius:22,overflow:"hidden",borderWidth:1,borderColor:C.line}}>
         {c ? <RealMap height={300} center={c} zoom={14} me={here} territory={map.data} onRegion={(r) => (Math.abs(r.latitude - c.latitude) > 0.02 || Math.abs(r.longitude - c.longitude) > 0.02 ? setCenter(r) : null)} /> : <Loading label="A procurar a tua posição" />}
       </Up>
       {map.error ? <Problem error={map.error} onRetry={map.reload} /> : null}
@@ -62,20 +63,15 @@ export function TerritorioScreen() {
         </View>
       </Up>
       <Up delay={160}>
-        <Stats items={[[String(mine.data?.circulos ?? '–'), 'Círculos teus'], [mine.data ? dec(mine.data.km2, 2) : '–', 'km²'], [myPos != null && myPos >= 0 ? `${myPos + 1}.º` : '–', 'no bairro']]} />
+        <View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}><Stat label="Círculos teus" value={mine.data?.circulos}/><Stat label="km²" value={mine.data?dec(mine.data.km2,2):undefined}/><Stat label="No bairro" value={myPos!=null&&myPos>=0?`${myPos+1}.º`:undefined}/></View>
       </Up>
       <Up delay={200}>
-        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          <Mini label="O meu território" href="/territorio/meu" />
-          <Mini label="Histórico" href="/territorio/historico" />
-          <Mini label="A minha cor" href="/territorio/cor" />
+        <View style={{gap:8}}>
+          <GroupAction title="O meu território" icon="territory" href="/territorio/meu"/><GroupAction title="Histórico" icon="clock" href="/territorio/historico"/><GroupAction title="A minha cor" icon="edit" href="/territorio/cor"/>
         </View>
       </Up>
       <Up delay={240}>
-        <Card href="/territorio/regras">
-          <Lab>Como se conquista</Lab>
-          <P>Corre um percurso que volte ao ponto de partida, a menos de 50 m, com pelo menos 800 m. A área dentro passa a ser tua este mês.</P>
-        </Card>
+        <GroupAction title="Como se conquista" subtitle="Fecha um percurso de pelo menos 800 m" icon="book" href="/territorio/regras"/>
       </Up>
     </Screen>
   );
@@ -110,7 +106,7 @@ export function TerritorioRegrasScreen() {
       </Up>
       <Up delay={160}>
         <Lab>Joga seguro</Lab>
-        <KV rows={[['Vias sem passeio e vias rápidas', 'Não contam'], ['Acima de 20 km/h', 'Não conta'], ['Entre 22:00 e 05:00', 'Sem mudanças'], ['500 m à volta de casa', 'Nunca aparecem']]} />
+        <GroupDetails rows={[['Vias sem passeio e vias rápidas', 'Não contam'], ['Acima de 20 km/h', 'Não conta'], ['Entre 22:00 e 05:00', 'Sem mudanças'], ['500 m à volta de casa', 'Nunca aparecem']]} />
       </Up>
     </Screen>
   );
@@ -149,7 +145,7 @@ export function TerritorioConquistadoScreen() {
       title={t?.conquistado ? 'Território teu' : 'Percurso da corrida'}
       footer={
         <Two>
-          <Btn2 label="Partilhar" href="/territorio/partilhar" />
+          <Btn2 label="Partilhar" href={`/territorio/partilhar?id=${id}`} />
           <Btn label="Ver o meu território" href="/territorio/meu" />
         </Two>
       }
@@ -188,7 +184,7 @@ export function TerritorioConquistadoScreen() {
 export function TerritorioClassificacaoScreen() {
   const p = useLocalSearchParams<{ lat?: string; lng?: string }>();
   const here = useHere();
-  const c = p.lat ? { latitude: Number(p.lat), longitude: Number(p.lng) } : here;
+  const c = p.lat&&p.lng&&Number.isFinite(Number(p.lat))&&Number.isFinite(Number(p.lng))?{latitude:Number(p.lat),longitude:Number(p.lng)}:here;
   const q = useApi<any>(c ? `/territorio/classificacao?lat=${c.latitude.toFixed(4)}&lng=${c.longitude.toFixed(4)}&tipo=atletas` : null);
   return (
     <Screen back eyebrow={q.data ? `Temporada de ${monthName(q.data.temporada)} · o teu bairro e à volta` : 'Território'} title="Classificação">
@@ -262,14 +258,15 @@ export function ConvidarScreen() {
   const [code, setCode] = useState('');
   const [scan, setScan] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const accept=useAction(async()=>{await api(`/convites/${code}/aceitar`,{method:'POST'});haptic('success');setMsg('Convite aceite.');inv.reload();});
   const text = inv.data ? `Corre comigo no MUNTU RUN. Código ${inv.data.codigo} · ${inv.data.link}` : '';
   return (
     <Screen back eyebrow="Convidar amigos" title="Traz alguém">
       {inv.data ? (
         <>
-          <Up style={{ alignItems: 'center' }}>
+          <GroupPanel><View style={{alignItems:"center"}}>
             <QR text={inv.data.link} size={190} />
-          </Up>
+          </View></GroupPanel>
           <Up delay={80}>
             <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
               <Lab>O teu código</Lab>
@@ -300,22 +297,10 @@ export function ConvidarScreen() {
           <Mini label="Ler o QR de um amigo" onPress={() => setScan(true)} />
         )}
         <Input label="Código de um amigo" value={code} onChangeText={(t) => setCode(t.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))} placeholder="ZM4P63" autoCapitalize="characters" />
-        <Mini
-          label="Usar código"
-          filled
-          onPress={async () => {
-            setMsg(null);
-            try {
-              await api(`/convites/${code}/aceitar`, { method: 'POST' });
-              haptic('success');
-              setMsg('Feito: já são amigos.');
-            } catch (e) {
-              setMsg((e as Error).message);
-            }
-          }}
-        />
+        <Btn label={accept.busy?'A aceitar…':'Usar código'} disabled={accept.busy||code.length!==6} onPress={accept.run}/>
+        {accept.error?<Problem error={accept.error}/>:null}
       </Up>
-      {msg ? <Note tone={msg.startsWith('Feito') || msg === 'Copiado.' ? 'g' : 'a'}>{msg}</Note> : null}
+      {msg ? <Note tone={msg.startsWith('Convite aceite') || msg === 'Copiado.' ? 'g' : 'a'}>{msg}</Note> : null}
     </Screen>
   );
 }
@@ -489,12 +474,13 @@ type CalItem = { id: string; tipo: string; titulo: string; sub: string; quando: 
 export function CalendarioScreen() {
   const q = useApi<CalItem[]>('/calendario?dias=45');
   const me = useApi<any>('/eu', { refocus: false });
-  const [view, setView] = useState(2);
+  const [view, setView] = useState(0);
+  const [offset,setOffset]=useState(0);
   const [day, setDay] = useState<string | null>(null);
   const now = new Date();
   const list = (q.data ?? []).filter((item) =>
-    isRoomKind(item.tipo) || ['corrida', 'estafeta', 'treino', 'territorio'].includes(item.tipo),
-  );
+    (isRoomKind(item.tipo) || ['corrida','estafeta','treino','territorio'].includes(item.tipo))&&Number.isFinite(Date.parse(item.quando))&&new Date(item.quando).getTime()>=new Date(now.getFullYear(),now.getMonth(),now.getDate()).getTime(),
+  ).sort((a,b)=>Date.parse(a.quando)-Date.parse(b.quando));
   const key = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
   const week = list.filter((x) => new Date(x.quando).getTime() - now.getTime() < 7 * 86_400_000);
   const later = list.filter((x) => new Date(x.quando).getTime() - now.getTime() >= 7 * 86_400_000);
@@ -502,14 +488,15 @@ export function CalendarioScreen() {
     x.estado === 'inscrito' ? <St t={me.data?.sexo === 'm' ? 'Inscrito' : 'Inscrita'} tone="g" /> : x.estado === 'a_tua_vez' ? <St t="A tua vez" tone="a" /> : x.estado === 'talvez' ? <St t="Talvez" tone="m" /> : <Mini label="Ver" href={x.link} />;
   const row = (x: CalItem, i: number, av: string) => <Row key={x.id} first={i === 0} left={<Av t={av} />} title={x.titulo} sub={x.sub} right={state(x)} href={x.link} />;
   // Mês: grelha de segunda a domingo; os dias com coisas marcadas têm um ponto laranja.
-  const first0 = new Date(now.getFullYear(), now.getMonth(), 1);
+  const first0 = new Date(now.getFullYear(), now.getMonth()+offset, 1);
   const lead = (first0.getDay() + 6) % 7;
-  const inMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const inMonth = new Date(first0.getFullYear(), first0.getMonth() + 1, 0).getDate();
   const byDay = new Map<string, CalItem[]>();
   for (const x of list) byDay.set(key(new Date(x.quando)), [...(byDay.get(key(new Date(x.quando))) ?? []), x]);
   const picked = day ? byDay.get(day) ?? [] : [];
   return (
     <Screen back eyebrow={`${MONTHS[now.getMonth()]} ${now.getFullYear()}`} title="Calendário">
+      <GroupMetric title="Agenda de corrida" value={`${list.length} eventos`} detail="Próximas provas, treinos em grupo e desafios" icon="calendar"/>
       <Seg options={['Semana', 'Mês', 'Lista']} value={view} onChange={(v) => (setView(v), setDay(null))} />
       {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
       {!q.data && !q.error ? <Loading /> : null}
@@ -525,7 +512,7 @@ export function CalendarioScreen() {
           {Array.from({ length: 7 }, (_, i) => new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)).map((d, i) => {
             const xs = byDay.get(key(d)) ?? [];
             return (
-              <View key={i} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
+              <View key={i} style={{ flexDirection: 'row', gap: 12, padding:12,borderRadius:18,borderWidth:1,borderColor:C.line,marginBottom:7 }}>
                 <View style={{ width: 34, alignItems: 'center' }}>
                   <Lab color={i === 0 ? C.accent : undefined}>{WD[d.getDay()]}</Lab>
                   <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 21 }}>{d.getDate()}</Txt>
@@ -544,7 +531,7 @@ export function CalendarioScreen() {
         </View>
       ) : null}
       {q.data && view === 1 ? (
-        <View style={{ gap: 12 }}>
+        <GroupPanel><View style={{flexDirection:"row",alignItems:"center",justifyContent:"space-between"}}><Press accessibilityRole="button" accessibilityLabel="Mês anterior" disabled={offset===0} onPress={()=>{setOffset(0);setDay(null)}}><Icon name="chevron" size={22} color={offset===0?C.faint:C.ink}/></Press><Text style={groupText(16,500)}>{MONTHS[first0.getMonth()]} {first0.getFullYear()}</Text><Press accessibilityRole="button" accessibilityLabel="Próximo mês" disabled={offset===1} onPress={()=>{setOffset(1);setDay(null)}}><Icon name="chevron" size={22} color={offset===1?C.faint:C.ink}/></Press></View>
           <View style={{ flexDirection: 'row' }}>
             {['S', 'T', 'Q', 'Q', 'S', 'S', 'D'].map((d, i) => (
               <Lab key={i} style={{ flex: 1, textAlign: 'center' }}>{d}</Lab>
@@ -554,21 +541,21 @@ export function CalendarioScreen() {
             {Array.from({ length: lead + inMonth }, (_, i) => {
               const n = i - lead + 1;
               if (n < 1) return <View key={i} style={{ width: `${100 / 7}%`, height: 44 }} />;
-              const d = new Date(now.getFullYear(), now.getMonth(), n);
+              const d = new Date(first0.getFullYear(), first0.getMonth(), n);
               const k = key(d);
               const has = byDay.has(k);
               const on = day === k;
-              const today = n === now.getDate();
+              const today = offset===0&&n===now.getDate();
               return (
-                <Press key={i} onPress={() => setDay(on ? null : k)} style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: on ? C.ink : 'transparent' }}>
+                <Press key={i} accessibilityRole='button' accessibilityLabel={`${n} de ${MONTHS[d.getMonth()]}${has?' · com eventos':''}`} accessibilityState={{selected:on}} onPress={() => setDay(on ? null : k)} style={{ width: `${100 / 7}%`, height: 44, alignItems: 'center', justifyContent: 'center', gap: 3, backgroundColor: on ? C.ink : 'transparent',borderRadius:15 }}>
                   <Text style={{ fontFamily: today ? 'Outfit_600SemiBold' : 'Outfit_400Regular', fontSize: 14, color: on ? C.paper : today ? C.accent : C.ink }}>{n}</Text>
                   <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: has ? C.accent : 'transparent' }} />
                 </Press>
               );
             })}
           </View>
-          {picked.length ? <View>{picked.map((x, i) => row(x, i, WD[new Date(x.quando).getDay()]!))}</View> : null}
-        </View>
+          {picked.length ? <View>{picked.map((x, i) => row(x, i, WD[new Date(x.quando).getDay()]!))}</View> : day?<Empty title='Sem eventos neste dia'/>:null}
+        </GroupPanel>
       ) : null}
     </Screen>
   );
@@ -578,20 +565,22 @@ export function CalendarioScreen() {
 export function AvisosScreen() {
   const q = useApi<any[]>('/avisos');
   const me = useApi<any>('/eu', { refocus: false });
+  const [err,setErr]=useState<string|null>(null),[filter,setFilter]=useState(0);
   const open = async (a: any) => {
-    if (!a.lido) await api(`/avisos/${a.id}/lido`, { method: 'POST' }).catch(() => {});
+    setErr(null);try{if(!a.lido)await api(`/avisos/${a.id}/lido`,{method:'POST'});q.reload();}catch(e){setErr((e as Error).message);}
     if (a.link) router.push(a.link);
     else q.reload();
   };
-  const setPref = (p: Record<string, boolean>) => api('/eu/avisos', { method: 'PATCH', body: p }).catch(() => {});
+  const setPref=useAction(async(p:Record<string,boolean>)=>{await api('/eu/avisos',{method:'PATCH',body:p});me.reload();});
   return (
-    <Screen back eyebrow="Hoje" title="Avisos">
+    <Screen back eyebrow="Central de alertas" title="Avisos">
+      <GroupMetric title="Por ler" value={q.data?String(q.data.filter(a=>!a.lido).length):"—"} detail="Todos os avisos da tua conta" icon="bell"/><Seg options={['Todos','Por ler']} value={filter} onChange={setFilter}/>{err?<Problem error={err}/>:null}
       {q.data ? (
-        q.data.length ? (
+        q.data.some(a=>!filter||!a.lido) ? (
           <View>
-            {q.data.slice(0, 8).map((a) => (
+            {q.data.filter(a=>!filter||!a.lido).map((a) => (
               // .r sem ícone: o aviso e, à direita, a acção (Ver para o que está a acontecer, Entrar para convites).
-              <Press key={a.id} onPress={() => open(a)} scaleTo={1} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: C.line, backgroundColor: hovered ? '#f4f1ea' : 'transparent' })}>
+              <Press key={a.id} onPress={() => open(a)} scaleTo={1} style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, padding:12,borderRadius:18,borderWidth:1,borderColor:C.line,marginBottom:8, backgroundColor: hovered ? '#f4f1ea' : 'transparent' })}>
                 <View style={{ flex: 1, gap: 2, minWidth: 0 }}>
                   <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 14 }} numberOfLines={2}>{a.titulo}</Txt>
                   <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.muted }} numberOfLines={1}>{`${a.texto ? `${a.texto}` : when(a.quando)}${a.entrega === 'resumo' ? ' · no resumo das 20:00' : ''}`}</Text>
@@ -601,19 +590,19 @@ export function AvisosScreen() {
             ))}
           </View>
         ) : (
-          <Empty title="Sem avisos" sub="Quando alguém te seguir, desafiar ou ficar com o teu território, aparece aqui." />
+          <Empty title={filter?"Sem avisos por ler":"Sem avisos"} sub="Quando alguém te seguir, desafiar ou ficar com o teu território, aparece aqui." />
         )
       ) : q.error ? (
         <Problem error={q.error} onRetry={q.reload} />
       ) : (
         <Loading />
       )}
-      {me.data ? (
+      {me.data?.avisos ? (
         <Up delay={120}>
           <Lab>Preferências</Lab>
           <View style={{ height: 12 }} />
-          <Toggle title="Máximo 3 avisos por dia" sub="O resto num resumo às 20:00" initial={me.data.avisos.max3} onChange={(max3) => setPref({ max3 })} />
-          <Toggle title="Silêncio 22:00–06:00" initial={me.data.avisos.silencio} onChange={(silencio) => setPref({ silencio })} />
+          <GroupToggle title="Máximo 3 avisos por dia" sub="O resto num resumo às 20:00" value={me.data.avisos.max3} disabled={setPref.busy} onChange={max3=>setPref.run({max3})}/>
+          <GroupToggle title="Silêncio 22:00–06:00" value={me.data.avisos.silencio} disabled={setPref.busy} onChange={silencio=>setPref.run({silencio})}/>{setPref.error?<Problem error={setPref.error}/>:null}
         </Up>
       ) : null}
     </Screen>
@@ -625,13 +614,14 @@ export function PrivacidadeScreen() {
   const me = useApi<any>('/eu');
   const [err, setErr] = useState<string | null>(null);
   const u = me.data;
+  const [busy,setBusy]=useState(false),[confirmHome,setConfirmHome]=useState(false);
   const patch = async (path: string, body: object) => {
-    setErr(null);
+    setErr(null);setBusy(true);
     try {
       me.setData(await api(path, { method: 'PATCH', body }));
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   const vis = ['todos', 'seguidores', 'amigos', 'eu'];
   const names = ['nome', 'iniciais', 'anonimo'];
@@ -641,33 +631,31 @@ export function PrivacidadeScreen() {
         me.error ? <Problem error={me.error} /> : <Loading />
       ) : (
         <>
+          <GroupMetric title="Controlo dos teus dados" value="Privacidade" detail="Escolhe quem pode ver as atividades e a localização" icon="shield"/>
           <Up style={{ gap: 6 }}>
             <Lab>Quem vê as tuas corridas</Lab>
-            <Seg options={['Todos', 'Seguidores', 'Amigos', 'Só eu']} value={vis.indexOf(u.privacidade.actividades)} onChange={(i) => patch('/eu/privacidade', { actividades: vis[i] })} />
+            <Seg options={['Todos', 'Seguidores', 'Amigos', 'Só eu']} value={vis.indexOf(u.privacidade?.actividades)} onChange={(i) => patch('/eu/privacidade', { actividades: vis[i] })} />
           </Up>
           <Up delay={60} style={{ gap: 6 }}>
             <Lab>Nome nos rankings</Lab>
-            <Seg options={['Nome', 'Iniciais', 'Atleta']} value={names.indexOf(u.privacidade.nomeRankings)} onChange={(i) => patch('/eu/privacidade', { nomeRankings: names[i] })} />
+            <Seg options={['Nome', 'Iniciais', 'Atleta']} value={names.indexOf(u.privacidade?.nomeRankings)} onChange={(i) => patch('/eu/privacidade', { nomeRankings: names[i] })} />
           </Up>
           <Up delay={120}>
-            <Toggle title="Localização ao vivo" sub="Só nas competições em que entras" value={u.privacidade.localizacaoAoVivo} onChange={(v) => patch('/eu/privacidade', { localizacaoAoVivo: v })} />
-            <Toggle title="Espectadores" sub="Amigos podem seguir as tuas corridas" value={u.privacidade.espectadores} onChange={(v) => patch('/eu/privacidade', { espectadores: v })} />
-            <Toggle title="Zona privada" sub={u.zonaPrivadaDefinida ? 'Esconde 500 m à volta de casa · casa definida' : 'Esconde 500 m à volta de casa · casa por definir'} value={u.privacidade.zonaPrivada} onChange={(v) => patch('/eu/privacidade', { zonaPrivada: v })} />
+            <GroupToggle disabled={busy} title="Localização ao vivo" sub="Só nas competições em que entras" value={u.privacidade?.localizacaoAoVivo} onChange={(v) => patch('/eu/privacidade', { localizacaoAoVivo: v })} />
+            <GroupToggle disabled={busy} title="Espectadores" sub="Amigos podem seguir as tuas corridas" value={u.privacidade?.espectadores} onChange={(v) => patch('/eu/privacidade', { espectadores: v })} />
+            <GroupToggle disabled={busy} title="Zona privada" sub={u.zonaPrivadaDefinida ? 'Esconde 500 m à volta de casa · casa definida' : 'Esconde 500 m à volta de casa · casa por definir'} value={u.privacidade?.zonaPrivada} onChange={(v) => patch('/eu/privacidade', { zonaPrivada: v })} />
             <View style={{ paddingVertical: 8, alignSelf: 'flex-start' }}>
-              <Mini
-                label={u.zonaPrivadaDefinida ? 'Marcar casa de novo aqui' : 'Estou em casa · marcar'}
-                onPress={async () => {
+              <GroupAction icon="pin" title={u.zonaPrivadaDefinida?"Marcar casa de novo aqui":"Estou em casa · marcar"} onPress={()=>setConfirmHome(true)}/>{confirmHome?<GroupPanel><P>Usar a localização atual como centro da zona privada?</P><Two><Btn2 label="Cancelar" onPress={()=>setConfirmHome(false)}/><Btn label="Confirmar" disabled={busy} onPress={async()=>{setBusy(true);
                   try {
                     const { currentPosition } = await import('../lib/permissions');
                     const c = await currentPosition();
                     await api('/eu/zona-privada', { method: 'PUT', body: { lat: c.latitude, lng: c.longitude } });
                     haptic('success');
-                    me.reload();
+                    me.reload();setConfirmHome(false);
                   } catch (e) {
                     setErr((e as Error).message || 'Sem acesso à localização.');
-                  }
-                }}
-              />
+                  }finally{setBusy(false)}
+                }}/></Two></GroupPanel>:null}
             </View>
           </Up>
           {err ? <Problem error={err} /> : null}
@@ -691,16 +679,11 @@ export function RecompensasScreen() {
       ) : (
         <>
           <Up>
-            <Card tone="orange">
-              <Lab color={C.ink}>Saldo</Lab>
-              <Big n={num(d.pontos)} unit="pontos" size={64} />
-              <Bar pct={d.proximoNivelEm ? Math.min(100, 100 - (d.faltam / Math.max(1, d.proximoNivelEm)) * 100) : 100} />
-              <P color={C.ink}>{`Faltam ${num(d.faltam)} para o nível ${d.nivel + 1}`}</P>
-            </Card>
+            <GroupMetric title={`Nível ${d.nivel}`} value={`${num(d.pontos)} pontos`} detail={`Faltam ${num(d.faltam)} para o nível ${d.nivel+1}`} icon="star"/>
           </Up>
           <Up delay={80}>
             <Lab>Como ganhar</Lab>
-            <KV rows={Object.entries(d.comoGanhar).map(([k, v]) => [REASON[k] ?? k, `+${v}`])} />
+            <GroupDetails rows={Object.entries(d.comoGanhar??{}).map(([k, v]) => [REASON[k] ?? k, `+${v}`])} />
             <P>{d.limiteDiario}</P>
           </Up>
         </>
@@ -710,7 +693,7 @@ export function RecompensasScreen() {
           <Lab>Histórico</Lab>
           <Mini label="Ver tudo" href="/pontos-historico" />
         </View>
-        {h.data ? h.data.length ? <KV rows={h.data.slice(0, 20).map((x) => [`${REASON[x.motivo] ?? x.motivo} · ${dayMonth(x.quando)}`, `${x.delta > 0 ? '+' : ''}${x.delta}`])} /> : <P>Ainda sem pontos. Corre três vezes numa semana para ganhar pontos.</P> : <Loading />}
+        {h.data ? h.data.length ? <KV rows={h.data.slice(0, 20).map((x) => [`${REASON[x.motivo] ?? x.motivo} · ${dayMonth(x.quando)}`, `${x.delta > 0 ? '+' : ''}${x.delta}`])} /> : <P>Ainda sem pontos. Corre três vezes numa semana para ganhar pontos.</P> : h.error?<Problem error={h.error} onRetry={h.reload}/>:<Loading />}
       </Up>
     </Screen>
   );
@@ -722,10 +705,13 @@ export function CatalogoScreen() {
   const r = useApi<any>('/recompensas');
   const [code, setCode] = useState<{ codigo: string; validoAte: string; titulo: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [pending,setPending]=useState<{item:any;key:string}|null>(null);
+  const redeem=useAction(async()=>{if(!pending)return;const x=pending.item;const res=await api<any>('/recompensas/trocas',{method:'POST',body:{itemId:x.id,chaveIdempotencia:pending.key}});setCode({codigo:res.codigo,validoAte:res.validoAte,titulo:x.titulo});setPending(null);haptic('success');r.reload();cat.reload();});
   const pts = r.data?.pontos ?? 0;
   const list = (cat.data ?? []).filter((x) => x.ambito === 'parceiro');
   return (
-    <Screen back eyebrow={`${num(pts)} pontos`} title="Catálogo">
+    <Screen back eyebrow={`${num(pts)} pontos`} title="Catálogo" footer={pending?<><P>{`Trocar ${num(pending.item.pontos)} pontos por ${pending.item.titulo}?`}</P><Two><Btn2 label="Cancelar" onPress={()=>!redeem.busy&&setPending(null)}/><Btn label={redeem.busy?"A trocar…":"Confirmar troca"} disabled={redeem.busy} onPress={redeem.run}/></Two>{redeem.error?<Problem error={redeem.error}/>:null}</>:undefined}>
+      <GroupMetric title="Pontos disponíveis" value={num(pts)} detail="Escolhe um benefício e confirma a troca" icon="gift"/>
       {code ? (
         <Card tone="orange">
           <Lab color={C.ink}>{code.titulo}</Lab>
@@ -745,29 +731,7 @@ export function CatalogoScreen() {
                 title={x.titulo}
                 sub={`${x.parceiro}${x.restantes != null ? ` · ${x.restantes ? `${x.restantes} restantes` : 'esgotado'}` : ''}`}
                 right={
-                  <Mini
-                    label={`${num(x.pontos)}`}
-                    filled={pts >= x.pontos && x.restantes !== 0}
-                    onPress={async () => {
-                      setErr(null);
-                      if (pts < x.pontos) {
-                        haptic('warn');
-                        setErr(`Faltam ${num(x.pontos - pts)} pontos para esta recompensa.`);
-                        return;
-                      }
-                      try {
-                        const t = await api('/recompensas/trocas', { method: 'POST', body: { itemId: x.id, chaveIdempotencia: uuidv7() } });
-                        haptic('success');
-                        sound('sucesso');
-                        say({ chave: 'pontos', vars: { n: Math.min(500, x.pontos) } }, { ttl: 8000 });
-                        setCode({ codigo: t.codigo, validoAte: t.validoAte, titulo: x.titulo });
-                        r.reload();
-                        cat.reload();
-                      } catch (e) {
-                        setErr((e as Error).message);
-                      }
-                    }}
-                  />
+                  <Mini label={`${num(x.pontos)} pontos`} filled={pts>=x.pontos&&x.restantes!==0} onPress={()=>{if(redeem.busy)return;setErr(null);if(x.restantes===0){setErr('Esta recompensa está esgotada.');return;}if(pts<x.pontos){setErr(`Faltam ${num(x.pontos-pts)} pontos.`);return;}setPending({item:x,key:uuidv7()});}}/>
                 }
               />
             ))
@@ -796,6 +760,7 @@ export function ConquistasScreen() {
   const list = (q.data?.lista ?? []).filter((c: any) => !cats[cat] || c.categoria === cats[cat]);
   return (
     <Screen back eyebrow={q.data ? `${q.data.feitas} de ${q.data.total}` : 'Conquistas'} title="Conquistas">
+      <GroupMetric title="O teu progresso" value={q.data?`${q.data.feitas} / ${q.data.total}`:"—"} detail="Conquistas desbloqueadas" icon="trophy"/>
       <Up>
         <Seg options={['Todas', 'Consistência', 'Evolução', 'Equipa']} value={cat} onChange={setCat} />
       </Up>
@@ -803,8 +768,8 @@ export function ConquistasScreen() {
         {q.data && !list.length ? <Empty title="Sem conquistas nesta categoria" /> : q.data ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {list.map((c: any) => (
-              <View key={c.codigo} style={{ ...cell(3), aspectRatio: 1, padding: 10, justifyContent: 'space-between', backgroundColor: c.feita ? C.accent : 'transparent', borderWidth: c.feita ? 0 : 2, borderStyle: c.feita ? 'solid' : 'dashed', borderColor: C.lineStrong }}>
-                <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 30, color: c.feita ? C.ink : C.faint }}>{c.numero}</Text>
+              <View key={c.codigo} style={{ flexBasis:'47%',flexGrow:1,minHeight:100,borderRadius:19,padding:12,gap:7,justifyContent:'space-between',backgroundColor:c.feita?C.okBg:C.paper,borderWidth:1,borderColor:c.feita?C.ok:C.line }}>
+                <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 26, color: c.feita ? C.ok : C.faint }}>{c.numero}</Text>
                 <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, lineHeight: 13, color: c.feita ? C.ink : C.muted }}>{c.titulo}</Text>
               </View>
             ))}

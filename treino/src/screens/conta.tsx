@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -25,6 +25,36 @@ import { useTermos } from './definicoes';
 
 const fmtTel = (d: string) => d.replace(/^(\d{3})(\d{0,3})(\d{0,3}).*/, (_, a, b, c) => [a, b, c].filter(Boolean).join(' '));
 
+/** Registration uses the branded Run surface, without exposing authenticated navigation. */
+function AccountScreen({children,title,eyebrow,back,footer,step,flush,bare}: React.ComponentProps<typeof Screen>) {
+  const ins=useSafeAreaInsets();
+  return <KeyboardAvoidingView behavior={Platform.OS==='ios'?'padding':undefined} style={{flex:1,backgroundColor:C.paper,paddingTop:ins.top}}>
+    <StatusBar style="dark"/>
+    <View style={{flex:1,width:'100%',maxWidth:640,alignSelf:'center'}}>
+      {!bare&&<View style={{paddingHorizontal:GUTTER,paddingTop:8,paddingBottom:9,gap:12}}>
+        <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
+          <View style={{flexDirection:'row',alignItems:'center',backgroundColor:C.ink,borderRadius:28,paddingHorizontal:12,paddingVertical:7,gap:9}}>
+            <View style={{width:31,height:31,borderRadius:16,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'}}><Mark color={C.ink} size={20}/></View>
+            <Text style={[T.bodyStrong,{color:C.paper}]}>MUNTU Run</Text>
+          </View>
+          {!!back&&<Press accessibilityRole="button" accessibilityLabel="Voltar" onPress={()=>typeof back==='function'?back():router.canGoBack()?router.back():router.replace('/conta/numero')} style={{width:44,height:44,borderRadius:22,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" size={21}/></View></Press>}
+        </View>
+        {eyebrow&&<Text style={[T.small,{color:C.muted}]}>{eyebrow}</Text>}
+        {!!title&&<Text accessibilityRole="header" style={{fontFamily:'Outfit_500Medium',fontSize:30,lineHeight:35,color:C.ink}}>{title}</Text>}
+      </View>}
+      <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{flexGrow:1,paddingHorizontal:flush?0:GUTTER,paddingVertical:10,gap:14,paddingBottom:footer?12:Math.max(ins.bottom,16)}}>
+        {step!==undefined&&<View style={flush?{paddingHorizontal:GUTTER}:undefined}><Steps at={step}/></View>}
+        {children}
+      </ScrollView>
+      {!!footer&&<View style={{marginHorizontal:GUTTER,marginTop:6,marginBottom:ins.bottom+10,borderRadius:28,borderWidth:1,borderColor:C.lineStrong,backgroundColor:'#fff',padding:10,gap:8}}>
+        <View style={{alignItems:'center',flexDirection:'row',justifyContent:'center',gap:7}}>
+          <Mark size={16} color={C.ink}/><Text style={[T.small,{color:C.muted}]}>MUNTU · {step===undefined?'Conta':'Passo '+(step+1)+' de 5'}</Text>
+        </View>{footer}
+      </View>}
+    </View>
+  </KeyboardAvoidingView>;
+}
+
 /* ═════════════ A2 · Criar conta  /  A2b · Entrar ═════════════ */
 /** Ligação ao Google ou à Apple à espera do número (A2 → A3): só em memória; expira em 15 min no servidor. */
 export const useLigar = create<{ token: string | null; nome: string | null; set: (p: { token: string | null; nome: string | null }) => void }>((set) => ({ token: null, nome: null, set: (p) => set(p) }));
@@ -41,7 +71,7 @@ function SocialButtons({ onError }: { onError: (m: string) => void }) {
   const go = (p: 'google' | 'apple') => continueWith(p).catch((e) => (onError((e as Error).message), haptic('warn')));
   return (
     <View style={{ gap: 8 }}>
-      <Press onPress={() => go('google')} style={({ hovered }) => ({ height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: 1, borderColor: hovered ? C.ink : C.lineStrong })}>
+      <Press onPress={() => go('google')} style={({ hovered }) => ({ height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, borderWidth: 1, borderColor: hovered ? C.ink : C.lineStrong })}>
         <Svg width={18} height={18} viewBox="0 0 24 24">
           <SvgPath fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
           <SvgPath fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
@@ -50,7 +80,7 @@ function SocialButtons({ onError }: { onError: (m: string) => void }) {
         </Svg>
         <Text style={[T.btn, { color: C.ink }]}>Continuar com Google</Text>
       </Press>
-      <Press onPress={() => go('apple')} style={({ hovered }) => ({ height: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: hovered ? C.earth : C.ink })}>
+      <Press onPress={() => go('apple')} style={({ hovered }) => ({ height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: hovered ? C.earth : C.ink })}>
         <Svg width={18} height={18} viewBox="0 0 24 24">
           <SvgPath fill={C.paper} d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.19-1.72-1.36-.14-2.65.8-3.34.8-.69 0-1.75-.78-2.88-.76-1.48.02-2.85.86-3.61 2.19-1.54 2.67-.39 6.62 1.11 8.79.73 1.06 1.6 2.25 2.75 2.2 1.1-.04 1.52-.71 2.85-.71 1.33 0 1.71.71 2.88.69 1.19-.02 1.94-1.08 2.67-2.14.84-1.23 1.19-2.42 1.21-2.48-.03-.01-2.32-.89-2.33-3.53zM14.18 6.13c.61-.74 1.02-1.76.91-2.78-.88.04-1.94.59-2.57 1.32-.56.65-1.06 1.69-.93 2.69.98.08 1.98-.5 2.59-1.23z" />
         </Svg>
@@ -89,10 +119,10 @@ export function SocialScreen() {
     })();
   }, [p.entrada, p.ligar, p.nome, p.erro]);
   return (
-    <Screen back eyebrow="Conta" title="A entrar">
+    <AccountScreen back eyebrow="Conta" title="A entrar">
       {err ? <Problem error={err} /> : <P>Um momento…</P>}
       {err ? <Btn label="Usar o número" onPress={() => router.replace('/conta/numero')} /> : null}
-    </Screen>
+    </AccountScreen>
   );
 }
 
@@ -132,7 +162,7 @@ export function NumeroScreen() {
   return (
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{flex:1,backgroundColor:'#fff'}}>
       <StatusBar style="dark" />
-      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{flexGrow:1,paddingTop:ins.top+8,paddingBottom:ins.bottom+24,paddingHorizontal:GUTTER,gap:18}}>
+      <ScrollView keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={{flexGrow:1,paddingTop:ins.top+8,paddingBottom:ins.bottom+24,paddingHorizontal:GUTTER,gap:18,maxWidth:640,width:"100%",alignSelf:"center"}}>
         <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
           <Logo/>
           <Pressable onPress={()=>router.canGoBack()?router.back():router.replace('/boas-vindas')} accessibilityRole="button" style={{minHeight:44,justifyContent:'center'}}>
@@ -147,7 +177,7 @@ export function NumeroScreen() {
         <Seg options={['Criar conta', 'Já tenho conta']} value={mode} onChange={setMode} />
         {mode === 1 && ultimo ? (
           <Animated.View entering={FadeInDown.duration(320)}>
-            <Press onPress={() => send(ultimo.telefone)} feedback="tap" scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, backgroundColor:C.paper,borderWidth: 1, borderColor: C.line }}>
+            <Press onPress={() => send(ultimo.telefone)} feedback="tap" scaleTo={0.98} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderRadius:18, backgroundColor:C.paper,borderWidth: 1, borderColor: C.line }}>
               <Face uri={ultimo.foto} name={ultimo.nome || '?'} color={C.accent} size={44} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Txt style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 15 }}>{ultimo.nome || 'A tua conta'}</Txt>
@@ -163,7 +193,7 @@ export function NumeroScreen() {
         <View style={{ gap: 6 }}>
           <Lab>Número de telemóvel</Lab>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ height: 52, paddingHorizontal: 12, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ height: 52, borderRadius:16, paddingHorizontal: 12, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }}>AO +244</Text>
             </View>
             <TextInput
@@ -182,7 +212,7 @@ export function NumeroScreen() {
               accessibilityLabel="Número de telemóvel"
               style={[
                 Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null,
-                { flex: 1, minWidth: 0, height: 52, borderWidth: 1.5, borderColor: focus ? C.accent : C.lineStrong, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 20, letterSpacing: 1, color: C.ink },
+                { flex: 1, minWidth: 0, height: 52, borderRadius:16, borderWidth: 1.5, borderColor: focus ? C.accent : C.lineStrong, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 20, letterSpacing: 1, color: C.ink },
               ]}
             />
           </View>
@@ -279,7 +309,7 @@ export function CodigoScreen() {
     return () => window.removeEventListener('keydown', on);
   });
   return (
-    <Screen back eyebrow="Conta" title="Código" step={0} scroll={false}>
+    <AccountScreen back eyebrow="Conta" title="Código" step={0} scroll={false}>
       <P>
         {devCode ? 'Usa o código de teste para ' : 'Enviámos 6 números por SMS para '}<Text style={{ fontFamily: 'Outfit_600SemiBold' }}>+244 {fmtTel(tel)}</Text>.
       </P>
@@ -309,7 +339,7 @@ export function CodigoScreen() {
       <View style={{ flex: 1 }} />
       <Keypad onKey={(k) => (k === 'del' ? put(code.slice(0, -1)) : put(code + k))} />
       <View style={{ height: Math.max(ins.bottom, 10) }} />
-    </Screen>
+    </AccountScreen>
   );
 }
 function OtpCell({ d, cur }: { d: string; cur: boolean }) {
@@ -342,7 +372,7 @@ function Keypad({ onKey }: { onKey: (k: string) => void }) {
             scaleTo={0.94}
             onPress={() => onKey(k)}
             accessibilityLabel={k === 'del' ? 'Apagar' : k}
-            style={({ hovered }) => ({ ...cell(3), height: 54, alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? C.sandHover : C.sand })}
+            style={({ hovered }) => ({ ...cell(3), height: 54, borderRadius:18, alignItems: 'center', justifyContent: 'center', backgroundColor: hovered ? C.sandHover : C.sand })}
           >
             {k === 'del' ? <Text style={{ fontSize: 22, color: C.ink }}>⌫</Text> : <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 26, color: C.ink }}>{k}</Text>}
           </Press>
@@ -438,7 +468,7 @@ export function QuemEsScreen() {
     }
   };
   return (
-    <Screen back eyebrow="Perfil" title="Quem és" step={1} footer={<Btn label={busy ? 'A guardar…' : 'Continuar'} disabled={!ok || busy} onPress={save} />}>
+    <AccountScreen back eyebrow="Perfil" title="Quem és" step={1} footer={<Btn label={busy ? 'A guardar…' : 'Continuar'} disabled={!ok || busy} onPress={save} />}>
       <Up>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 7, paddingVertical: 7, marginHorizontal: -7 }}>
           <Press feedback="select" onPress={() => photo('galeria')} accessibilityLabel="Escolher foto de perfil">
@@ -494,7 +524,7 @@ export function QuemEsScreen() {
         </Two>
       </Up>
       <Problem error={err} />
-    </Screen>
+    </AccountScreen>
   );
 }
 function IconButton({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
@@ -531,8 +561,9 @@ export function ComoTreinasScreen() {
       await api('/eu/perfil', { method: 'PATCH', body: { interesses: [0], nivel: d.nivel, objectivoSemanal: d.objectivo, diasSemana: d.objectivo, objectivo: goal, sexo: d.sexo, ...(Object.keys(marcas).length ? { marcas } : {}) } });
       // TM1: os Termos aceites no A2 ficam registados na conta.
       if (useTermos.getState().ok) {
-        const t = await api<{ versao: string }>('/termos').catch(() => null);
-        if (t) await api('/eu/termos', { method: 'PUT', body: { versao: t.versao, tenho16: true } }).catch(() => {});
+        const t = await api<{ versao: string }>('/termos');
+        if (!t.versao) throw new Error('Não foi possível confirmar a versão dos termos. Tenta novamente.');
+        await api('/eu/termos', { method: 'PUT', body: { versao: t.versao, tenho16: true } });
       }
       router.push('/conta/localizacao');
     } catch (e) {
@@ -542,7 +573,7 @@ export function ComoTreinasScreen() {
     }
   };
   return (
-    <Screen back eyebrow="Passo 2 de 5 · Perfil" title="A tua corrida" step={1} footer={<Btn label={busy ? 'A guardar…' : 'Continuar'} disabled={busy} onPress={save} />}>
+    <AccountScreen back eyebrow="Passo 2 de 5 · Perfil" title="A tua corrida" step={1} footer={<Btn label={busy ? 'A guardar…' : 'Continuar'} disabled={busy} onPress={save} />}>
       <P>Indica o teu ritmo de treino. Podes ajustar estes dados mais tarde.</P>
       <Lab>Objectivo principal</Lab>
       <Up delay={80} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -560,7 +591,7 @@ export function ComoTreinasScreen() {
       <Lab>Dias por semana</Lab>
       <Seg options={['1', '2', '3', '4', '5', '6', '7']} value={d.objectivo - 1} onChange={(i) => setDraft({ objectivo: i + 1 })} />
       <Problem error={err} />
-    </Screen>
+    </AccountScreen>
   );
 }
 /* ═════════════ P1 · Localização ═════════════ */
@@ -581,12 +612,11 @@ export function LocalizacaoScreen() {
       haptic('success');
       currentPosition()
         .then((c) => setHere({ latitude: c.latitude, longitude: c.longitude }))
-        .catch(() => {})
-        .finally(() => setTimeout(() => router.push('/conta/acessos'), 650));
+        .catch(() => {});
     } else if (s === 'denied') openSettings();
   };
   return (
-    <Screen
+    <AccountScreen
       back
       eyebrow="Acessos · 1 de 2"
       title="Quando correres"
@@ -609,11 +639,11 @@ export function LocalizacaoScreen() {
         <Reason icon="territory" t="Ganhar território" s="A área por onde correste fica tua" delay={120} />
         <Reason icon="community" t="Correr com amigos" s="Vês onde está cada um durante a corrida" delay={180} />
         <Up delay={240} style={{ marginTop: 12, gap: 12 }}>
-          <Note tone="k">Só usamos a localização enquanto corres. A tua casa nunca aparece no mapa.</Note>
+          <Note tone="k">Usamos a localização para o mapa e as corridas. Configura uma zona privada para ocultar os pontos perto de casa.</Note>
         </Up>
         {st === 'granted' ? <Note tone="g">Localização permitida.</Note> : st === 'denied' ? <Note tone="a">O telemóvel já não volta a perguntar. Abre as definições e permite a localização para o Expo Go (ou MUNTU RUN).</Note> : null}
       </View>
-    </Screen>
+    </AccountScreen>
   );
 }
 /** Mancha de território à volta de um ponto (ilustra o que a localização permite, P1). */
@@ -630,7 +660,7 @@ function Reason({ icon, t, s, delay }: { icon: IconName; t: string; s: string; d
   return (
     <Up delay={delay}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: 1, borderColor: C.line }}>
-        <View style={{ width: 34, height: 34, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
+        <View style={{ width: 40, height: 40, borderRadius:20, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
           <Icon name={icon} size={18} />
         </View>
         <View style={{ flex: 1 }}>
@@ -652,7 +682,7 @@ const MORE: { a: Access; icon: IconName; t: string; s: string }[] = [
 export function AcessosScreen() {
   const first = useLocalSearchParams<{ perfil?: string }>().perfil !== '1';
   return (
-    <Screen back eyebrow={first ? 'Acessos · 2 de 2' : 'Perfil · acessos'} title="Mais acessos" step={first ? 2 : undefined} footer={<Btn label="Continuar" onPress={() => (first ? router.push('/conta/mapa') : router.back())} />}>
+    <AccountScreen back eyebrow={first ? 'Acessos · 2 de 2' : 'Perfil · acessos'} title="Mais acessos" step={first ? 2 : undefined} footer={<Btn label="Continuar" onPress={() => (first ? router.push('/conta/mapa') : router.back())} />}>
       <Up>
         <P>Permite só o que quiseres usar. O telemóvel confirma cada um.</P>
       </Up>
@@ -660,14 +690,17 @@ export function AcessosScreen() {
       <Up delay={300}>
         <Note tone="g">Podes mudar tudo em Perfil · Privacidade.</Note>
       </Up>
-    </Screen>
+    </AccountScreen>
   );
 }
 /** Lista de acessos com o botão Permitir que chama o pedido do sistema. */
 export function AccessList({ items }: { items: { a: Access; icon: IconName; t: string; s: string }[] }) {
   const [st, setSt] = useState<Partial<Record<Access, AccessState>>>({});
   useEffect(() => {
-    Promise.all(items.map(async (i) => [i.a, await accessStatus(i.a)] as const)).then((r) => setSt(Object.fromEntries(r)));
+    const refresh = () => Promise.all(items.map(async (i) => [i.a, await accessStatus(i.a)] as const)).then((r) => setSt(Object.fromEntries(r)));
+    void refresh();
+    const sub=AppState.addEventListener('change', state=>{if(state==='active')void refresh();});
+    return ()=>sub.remove();
   }, []);
   const ask = async (a: Access) => {
     const cur = st[a];
@@ -684,7 +717,7 @@ export function AccessList({ items }: { items: { a: Access; icon: IconName; t: s
         return (
           <Up key={i.a} delay={60 + n * 60}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, borderTopWidth: n ? 1 : 0, borderColor: C.line }}>
-              <View style={{ width: 34, height: 34, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 40, height: 40, borderRadius:20, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={i.icon} size={18} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
@@ -714,6 +747,7 @@ export function MapaScreen() {
   const color = useTreino((s) => s.draft.cor);
   const setDraft = useTreino((s) => s.setDraft);
   const [hide, setHide] = useState(true);
+  const [confirmHere,setConfirmHere]=useState(false);
   const [here, setHere] = useState<LL | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -728,7 +762,7 @@ export function MapaScreen() {
     try {
       await api('/eu/perfil', { method: 'PATCH', body: { cor: color } });
       await api('/eu/privacidade', { method: 'PATCH', body: { zonaPrivada: hide } });
-      if (hide && here) await api('/eu/zona-privada', { method: 'PUT', body: { lat: here.latitude, lng: here.longitude } });
+      if (hide && here && confirmHere) await api('/eu/zona-privada', { method: 'PUT', body: { lat: here.latitude, lng: here.longitude } });
       haptic('success');
       router.push('/conta/amigos');
     } catch (e) {
@@ -738,14 +772,14 @@ export function MapaScreen() {
     }
   };
   return (
-    <Screen bare flush footer={<Btn label={busy ? 'A guardar…' : 'Continuar'} disabled={busy} onPress={finish} />}>
+    <AccountScreen bare flush footer={<Btn label={busy ? 'A guardar…' : 'Continuar'} disabled={busy} onPress={finish} />}>
       {/* Sem cabeçalho: o mapa ocupa o topo e o ‹ flutua por cima (A7 no desenho). */}
       <View>
         <RealMap height={280} zoom={here ? 15 : 13} center={here ?? LUANDA} me={here} interactive={false} key={here ? 'here' : 'city'} />
         {hide ? (
           <View pointerEvents="none" style={{ position: 'absolute', left: '50%', top: 40, width: 210, height: 210, marginLeft: -40, borderRadius: 105, backgroundColor: 'rgba(29,28,26,0.18)', borderWidth: 1.5, borderColor: C.ink, borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' }}>
             <View style={{ backgroundColor: C.ink, paddingHorizontal: 6, paddingVertical: 4 }}>
-              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: C.paper }}>Casa · escondida</Text>
+              <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: C.paper }}>Zona privada · exemplo</Text>
             </View>
           </View>
         ) : null}
@@ -767,11 +801,13 @@ export function MapaScreen() {
           </View>
         </Up>
         <Up delay={100}>
-          <Toggle title="Esconder a zona da tua casa" sub="Ninguém vê onde começas e acabas perto de casa" value={hide} onChange={setHide} />
+          <Toggle title="Ocultar uma zona privada" sub="Protege o início e o fim das corridas junto da zona escolhida" value={hide} onChange={setHide} />
+          {hide&&here?<Toggle title="Esta é a zona que quero ocultar" sub="Confirma antes de guardar a tua posição atual como zona privada" value={confirmHere} onChange={setConfirmHere}/>:null}
+          {hide&&!confirmHere?<P>Podes definir a zona privada mais tarde nas opções de privacidade.</P>:null}
         </Up>
         <Problem error={err} />
       </View>
-    </Screen>
+    </AccountScreen>
   );
 }
 function Swatch({ hex, name, on, onPress }: { hex: string; name: string; on: boolean; onPress: () => void }) {
@@ -821,9 +857,11 @@ export function AmigosScreen() {
   };
   const follow = async (p: Person) => {
     const on = !p.segues;
-    setPeople((l) => l?.map((x) => (x.id === p.id ? { ...x, segues: on } : x)) ?? null);
-    haptic('select');
-    await api(`/atletas/${p.id}/seguir`, { method: on ? 'POST' : 'DELETE' }).catch(() => {});
+    try {
+      await api(`/atletas/${p.id}/seguir`, { method: on ? 'POST' : 'DELETE' });
+      setPeople((l) => l?.map((x) => (x.id === p.id ? { ...x, segues: on } : x)) ?? null);
+      haptic('select');
+    } catch (e) { setErr((e as Error).message); }
   };
   const join = async (id: string) => {
     try {
@@ -835,7 +873,7 @@ export function AmigosScreen() {
     }
   };
   return (
-    <Screen back eyebrow="Amigos" title="Corre com alguém" step={3} footer={<Btn label="Continuar" onPress={() => router.push('/pagamentos?conta=1')} />}>
+    <AccountScreen back eyebrow="Amigos" title="Corre com alguém" step={3} footer={<Btn label="Continuar" onPress={() => router.push('/pagamentos?conta=1')} />}>
       <Up style={{ gap: 8 }}>
         <Lab>Já cá estão · dos teus contactos</Lab>
         {st === 'granted' ? (
@@ -844,12 +882,12 @@ export function AmigosScreen() {
           ) : people.length ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {people.map((p, i) => (
-                <Animated.View key={p.id} entering={FadeInDown.delay(i * 50).duration(320)} style={{ ...cell(4), backgroundColor: C.sand, paddingVertical: 10, paddingHorizontal: 4, alignItems: 'center', gap: 6 }}>
+                <Animated.View key={p.id} entering={FadeInDown.delay(i * 50).duration(320)} style={{ ...cell(3), backgroundColor: C.sand, borderRadius:16, paddingVertical: 10, paddingHorizontal: 4, alignItems: 'center', gap: 6 }}>
                   <Face uri={p.foto} name={p.nome} color={p.cor} size={44} />
                   <Text style={{ fontFamily: 'Outfit_500Medium', fontSize: 12, color: C.ink }} numberOfLines={1}>
                     {first(p.nome)}
                   </Text>
-                  <Press onPress={() => follow(p)} style={{ height: 26, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.ink, backgroundColor: p.segues ? 'transparent' : C.ink }}>
+                  <Press onPress={() => follow(p)} style={{ minHeight: 44, borderRadius:22, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: C.ink, backgroundColor: p.segues ? 'transparent' : C.ink }}>
                     <Text style={[T.mini, { fontSize: 9, color: p.segues ? C.ink : C.paper }]}>{p.segues ? 'A seguir' : 'Seguir'}</Text>
                   </Press>
                 </Animated.View>
@@ -881,7 +919,7 @@ export function AmigosScreen() {
         <Lab>Grupos perto de ti</Lab>
         {groups.slice(0, 4).map((g, i) => (
           <View key={g.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: C.line }}>
-            <View style={{ width: 34, height: 34, backgroundColor: i % 2 ? '#2f6f8f' : C.accent, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 40, height: 40, borderRadius:20, backgroundColor: i % 2 ? '#2f6f8f' : C.accent, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="community" size={18} color={C.paper} />
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -893,8 +931,8 @@ export function AmigosScreen() {
             {joined[g.id] ? <St t={joined[g.id]!} tone="g" /> : <Mini label="Entrar" filled onPress={() => join(g.id)} />}
           </View>
         ))}
-        <Press href="/grupo-novo?conta=1" style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 15, marginTop: 8, borderWidth: 2, borderStyle: 'dashed', borderColor: C.ink, backgroundColor: hovered ? C.sand : 'transparent' })}>
-          <View style={{ width: 44, height: 44, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+        <Press href="/grupo-novo?conta=1" style={({ hovered }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 15, marginTop: 8, borderRadius:20, borderWidth: 1, borderStyle: 'dashed', borderColor: C.ink, backgroundColor: hovered ? C.sand : 'transparent' })}>
+          <View style={{ width: 44, height: 44, borderRadius:22, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
             <Icon name="plus" size={22} color={C.paper} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
@@ -904,7 +942,7 @@ export function AmigosScreen() {
         </Press>
       </Up>
       <Problem error={err} />
-    </Screen>
+    </AccountScreen>
   );
 }
 
@@ -918,11 +956,11 @@ const GAMES: { icon: IconName; t: string; s: string; hi?: boolean }[] = [
 ];
 export function JogosScreen() {
   return (
-    <Screen back eyebrow="Conhece o MUNTU" title="Como se joga" step={4} footer={<Btn label="Tudo pronto" onPress={() => router.push('/conta/pronto')} />}>
+    <AccountScreen back eyebrow="Conhece o MUNTU" title="Como se joga" step={4} footer={<Btn label="Tudo pronto" onPress={() => router.push('/conta/pronto')} />}>
       {GAMES.map((g, i) => (
         <Up key={g.t} delay={i * 60}>
           <View style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: C.line }}>
-            <View style={{ width: 40, height: 40, backgroundColor: g.hi ? C.accent : C.ink, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 40, height: 40, borderRadius:20, backgroundColor: g.hi ? C.accent : C.ink, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name={g.icon} size={20} color={g.hi ? C.ink : C.paper} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
@@ -932,7 +970,7 @@ export function JogosScreen() {
           </View>
         </Up>
       ))}
-    </Screen>
+    </AccountScreen>
   );
 }
 
@@ -958,11 +996,11 @@ export function ProntoScreen() {
     api<any[]>('/atletas?q=').then((l) => setFollows(l.filter((p) => p.segues).length)).catch(() => {});
     accessStatus('localizacao').then(setLoc);
     useTreino.getState().setPermsSeen(true);
-    haptic('success');
+    haptic('select');
   }, []);
   const hello = me?.sexo === 'f' ? 'Bem-vinda' : me?.sexo === 'm' ? 'Bem-vindo' : 'Olá';
   const items: [string, boolean][] = [
-    [me?.utilizador ? `Conta @${me.utilizador}` : 'Conta criada', true],
+    [me?.utilizador ? `Conta @${me.utilizador}` : 'Conta', !!me],
     ['Foto e cor no mapa', !!me?.foto],
     ['Localização e acessos', loc === 'granted'],
     [follows ? `${follows} ${follows === 1 ? 'amigo' : 'amigos'} a seguir` : 'Amigos: procura em Comunidade', follows > 0],
@@ -971,7 +1009,7 @@ export function ProntoScreen() {
     <View style={{ flex: 1, backgroundColor: C.paper, paddingTop: ins.top }}>
       <StatusBar style="dark" />
       {/* Bloco laranja ao centro; o rodapé fica no papel, como no desenho. */}
-      <View style={{ flex: 1, backgroundColor: C.accent, paddingVertical: 30, paddingHorizontal: GUTTER, gap: 16, justifyContent: 'center', overflow: 'hidden' }}>
+      <ScrollView style={{flex:1,backgroundColor:C.paper}} contentContainerStyle={{flexGrow:1,padding:24,gap:16,justifyContent:"center",backgroundColor:C.accent,overflow:"hidden",borderRadius:28,margin:GUTTER}}>
         <Confetti />
         <Animated.View entering={FadeIn.delay(100).duration(500)} style={{ width: 110, height: 110, borderRadius: 55, borderWidth: 3, borderColor: C.ink, padding: 4, margin: -7 }}>
           {me?.foto ? (
@@ -984,7 +1022,7 @@ export function ProntoScreen() {
           )}
         </Animated.View>
         <Animated.Text entering={FadeInDown.delay(220).duration(520)} style={{ fontFamily: 'Outfit_400Regular', fontSize: 34, lineHeight: 36, letterSpacing: 4.76, textTransform: 'uppercase', color: C.ink }}>
-          {me ? `${hello}, ${first(me.nome)}` : ' '}
+          {me ? `${hello}, ${first(me.nome)}` : 'Bem-vindo ao MUNTU Run'}
         </Animated.Text>
         <View>
           {items.map(([t, ok], i) => (
@@ -999,8 +1037,8 @@ export function ProntoScreen() {
         <Press href="/grupo-novo?conta=1" style={{ alignSelf: 'flex-start', height: 30, paddingHorizontal: 11, marginTop: 6, justifyContent: 'center', borderWidth: 1, borderColor: C.ink }}>
           <Text style={[T.mini, { color: C.ink }]}>Criar o meu grupo</Text>
         </Press>
-      </View>
-      <View style={{ paddingHorizontal: GUTTER, paddingTop: 12, paddingBottom: Math.max(ins.bottom, 12), borderTopWidth: 1, borderColor: C.line }}>
+      </ScrollView>
+      <View style={{ marginHorizontal:GUTTER,marginTop:6,marginBottom:ins.bottom+10,padding:10,borderRadius:27,borderWidth:1,backgroundColor:'#fff',borderColor:C.lineStrong }}>
         <Two ratio={[1, 1.5]}>
           <Btn2 label="Ir para o Início" onPress={() => router.replace('/inicio')} />
           <Btn label="Primeira corrida" onPress={() => (router.replace('/inicio'), setTimeout(() => router.push('/nova-corrida'), 60))} />

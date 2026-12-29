@@ -7,12 +7,12 @@ import { Icon } from '../brand';
 import { Bar, Btn, Btn2, Card, Chips, Empty, Input, KV, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, St, Stats, Toggle, Two, Txt, Up } from '../ui';
 import { Choices, Composer, Done, IconBox, InkHero, KAV, kz, MessageList, Person, Progress, SegSimple, shareText, Summary, type Msg } from '../kit';
 import { api, useSession } from '../lib/api';
-import { useApi } from '../lib/query';
+import { useAction,useApi } from '../lib/query';
 import { createRoom, dmKey, patchMember, patchRoom, sendMessage, useMessages, useRoom, useRooms } from '../lib/rooms';
 import { flush, pendingList } from '../lib/pending';
 import { dayMonth, dur, first, km, num, pace, toDate, when } from '../lib/fmt';
 import {CommentComposer,CommentRows} from './community-chat-design';
-import {GroupMetric,GroupPanel,GroupDetails,GroupSection} from './group-design';
+import {GroupMetric,GroupPanel,GroupDetails,GroupSection,GroupAction,GroupToggle,GroupChoice,Stat,groupText} from './group-design';
 
 /* Histórico de corridas. A rota original /publicacoes mantém os links guardados. */
 export function PublicacoesScreen() {
@@ -23,6 +23,7 @@ export function PublicacoesScreen() {
   const tones = [C.ink, C.sand, C.accent, C.sand, C.ink, C.dk2];
   return (
     <Screen back eyebrow="Corridas recentes" title="Histórico" footer={list.length ? <Two><Btn2 label="Cartão" href={`/cartao?id=${list[0].id}`} /><Btn label="Nova corrida" href="/nova-corrida" /></Two> : undefined}>
+      <GroupMetric title='Corridas registadas' value={String(runs.length)} detail='O teu histórico de atividade' icon='run'/>
       <SegSimple options={['Todas', 'Recordes']} value={f} onChange={setF} />
       {acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : null}
       {acts.data && !list.length ? (
@@ -36,8 +37,8 @@ export function PublicacoesScreen() {
           const dark = bg === C.ink || bg === C.dk2;
           const fg = dark ? C.paper : C.ink;
           return (
-            <Up key={a.id} delay={Math.min(i * 30, 240)} style={{ width: '32.4%' }}>
-              <Press href={`/actividade?id=${a.id}`} scaleTo={0.96} style={{ aspectRatio: 1, backgroundColor: bg, padding: 8, justifyContent: 'flex-end' }}>
+            <Up key={a.id} delay={Math.min(i * 30, 240)} style={{ flexBasis:'47%',flexGrow:1,minWidth:120 }}>
+              <Press href={`/actividade?id=${a.id}`} scaleTo={0.96} style={{ minHeight:112,borderRadius:19,backgroundColor:bg,padding:13,justifyContent:'flex-end' }}>
                 {i % 3 === 2 ? (
                   <>
                     <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 24, color: fg }}>{dur(a.tempoMovimentoS)}</Text>
@@ -120,14 +121,9 @@ export function ComentariosScreen() {
   const me = useSession((s) => s.userId);
   const d = a.data;
   const mine = d?.atletaId === me;
-  const clap = async () => {
-    if (!d) return;
-    await api(`/actividades/${id}/aplausos`, { method: d.aplausos?.meu ? 'DELETE' : 'POST' }).catch(() => {});
-    haptic('success');
-    a.reload();
-  };
+  const clap=useAction(async()=>{if(!d)return;await api(`/actividades/${id}/aplausos`,{method:d.aplausos?.meu?'DELETE':'POST'});haptic('success');a.reload();});
   return (
-    <Screen back eyebrow={d ? `${mine ? 'Tu' : owner.data?.nome ?? '…'} · ${when(d.inicio)}` : 'Corrida'} title={d ? `${km(d.distanciaM, 1)} km · ${dur(d.tempoMovimentoS)}` : '…'} footer={d ? <CommentComposer onSend={async t=>{await sendMessage(`act:${id}`,{texto:t});m.reload();}}/> : undefined}>
+    <Screen back eyebrow={d ? `${mine ? 'Tu' : owner.data?.nome ?? '…'} · ${when(d.inicio)}` : 'Corrida'} title={d ? `${km(d.distanciaM, 1)} km · ${dur(d.tempoMovimentoS)}` : '…'} footer={d?.desporto==='corrida' ? <CommentComposer onSend={async t=>{await sendMessage(`act:${id}`,{texto:t});m.reload();}}/> : undefined}>
       {!d ? (
         a.error ? <Problem error={a.error} /> : <Loading />
       ) : (
@@ -137,13 +133,13 @@ export function ComentariosScreen() {
           </Up>
           <Up delay={60}>
             <Two>
-              <Btn label={`${d.aplausos?.meu ? 'Aplaudiste' : 'Aplaudir'} · ${d.aplausos?.total ?? 0}`} onPress={clap} />
+              <Btn label={`${d.aplausos?.meu ? 'Aplaudiste' : 'Aplaudir'} · ${d.aplausos?.total ?? 0}`} disabled={clap.busy||d.desporto!=='corrida'} onPress={clap.run} />
               <Btn2 label={mine?'Ver corrida':'Ver cartão'} href={mine?`/actividade?id=${id}`:`/cartao?id=${id}`}/>
             </Two>
           </Up>
           <Up delay={120}>
             <Lab>{`Comentários · ${m.data?.length ?? 0}`}</Lab>
-            <CommentRows items={m.data??[]}/>
+            {clap.error?<Problem error={clap.error}/>:null}{m.error?<Problem error={m.error} onRetry={m.reload}/>:m.loading&&!m.data?<Loading/>:<CommentRows items={m.data??[]}/>}
             {m.data && !m.data.length ? <P>Ainda sem comentários.</P> : null}
           </Up>
         </>
@@ -187,6 +183,7 @@ export function SincronizarScreen() {
   const rows = items?.length ? items : (recent.data ?? []).filter((a) => a.desporto === 'corrida').slice(0, 3).map((a) => ({ id: a.id, desporto: a.desporto, inicio: a.inicio, distanciaM: a.distanciaM, pontos: -1, enviada: true }));
   return (
     <Screen back eyebrow={left ? 'Corridas por enviar' : 'Corridas'} title={busy ? 'A sincronizar' : 'Sincronização'} footer={left ? <Btn label={busy ? 'A enviar…' : 'Tentar de novo'} disabled={busy} onPress={run} /> : <Btn label="Ver histórico" href="/publicacoes" />}>
+      <GroupMetric title='Sincronização de corridas' value={err?'Não confirmado':items===null?'A consultar':left?`${left} pendentes`:'Tudo sincronizado'} detail={err?'A sincronização não foi concluída':items?.length?`${done} de ${items.length} enviadas`:'Corridas guardadas no dispositivo'} icon='up'/>
       {items === null ? (
         <Loading />
       ) : (
@@ -278,25 +275,22 @@ export function PatrocinaMeScreen() {
     if (kit.data?.pacotes?.length === 3) setPrices(kit.data.pacotes.map((p: any) => String(p.valorKz)));
   }, [kit.data]);
   const on = aceita ?? !!kit.data?.aceita;
-  const save = async (a = on) => {
-    await api('/eu/media-kit', { method: 'PUT', body: { aceita: a, pacotes: OFFERS.map(([t, sub], i) => ({ t, s: sub, valorKz: Number(prices[i]) || 0 })) } }).catch(() => {});
-    setSaved(true);
-  };
+  const save=useAction(async(a=on,preview=false)=>{setSaved(false);await api('/eu/media-kit',{method:'PUT',body:{aceita:a,pacotes:OFFERS.map(([t,sub],i)=>({t,s:sub,valorKz:Number(prices[i])||0}))}});setSaved(true);kit.reload();if(preview)router.push('/media-kit');});
   const text = me.data ? `${me.data.nome} no MUNTU RUN: ${pub.data?.seguidores ?? 0} seguidores, ${month} corridas no último mês. Patrocina-me: camisola ${kz(+prices[0]!)}, acessório ${kz(+prices[1]!)}, conteúdo ${kz(+prices[2]!)}. treinos.muntu.ao/@${me.data.utilizador ?? ''}` : '';
   return (
-    <Screen flush footer={<View style={{ gap: 6 }}><Two><Btn2 label="Pré-visualizar" onPress={async () => (await save(), router.push('/media-kit'))} /><Btn label="Guardar" onPress={() => save()} /></Two><Two><Btn2 label="Propostas" href="/propostas" /><Btn2 label="Partilhar media kit" onPress={() => shareText(text)} /></Two></View>}>
-      <InkHero back eyebrow="Disponível para marcas" title="Leva a tua marca nas minhas corridas" sub="Uso o material da tua marca nas corridas, despiques e eventos." />
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+    <Screen back eyebrow="Patrocínios" title="Media kit" footer={<View style={{ gap: 6 }}><Two><Btn2 label="Pré-visualizar" onPress={()=>!save.busy&&save.run(on,true)} /><Btn label={save.busy?"A guardar…":"Guardar"} disabled={save.busy||!kit.data} onPress={()=>save.run()}/></Two><Two><Btn2 label="Propostas" href="/propostas" /><Btn2 label="Partilhar media kit" onPress={() => shareText(text)} /></Two></View>}>
+      <GroupMetric title="Disponível para marcas" value="Media kit" detail="Uso o material da tua marca nas corridas, desafios e eventos." icon="gift"/>
+      <View style={{gap:12}}>
         <Up>
           <Stats items={[[String(pub.data?.seguidores ?? '–'), 'Seguidores'], [String(month), 'Corridas/mês'], [String(pub.data?.corridas ?? '–'), 'Corridas']]} />
         </Up>
         <Up delay={80}>
           <Lab>O que uso da marca · preço</Lab>
           {OFFERS.map(([t, s, ic], i) => (
-            <Row key={t} first={i === 0} left={<IconBox name={ic as never} />} title={t} sub={s} right={<TextInput value={prices[i]} onChangeText={(v) => setPrices(prices.map((p, j) => (j === i ? v.replace(/\D/g, '') : p)))} keyboardType="number-pad" style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { width: 90, textAlign: 'right', fontFamily: 'Outfit_500Medium', fontSize: 15, color: C.ink, borderBottomWidth: 1, borderColor: C.lineStrong }]} />} />
+            <Row key={t} first={i === 0} left={<IconBox name={ic as never} />} title={t} sub={s} right={<TextInput accessibilityLabel={`Preço de ${t} em Kz`} value={prices[i]} onChangeText={(v) => setPrices(prices.map((p, j) => (j === i ? v.replace(/\D/g, '') : p)))} keyboardType="number-pad" style={[Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null, { width: 90, textAlign: 'right', fontFamily: 'Outfit_500Medium', fontSize: 15, color: C.ink, borderBottomWidth: 1, borderColor: C.lineStrong }]} />} />
           ))}
         </Up>
-        <Toggle title="Aceito patrocínios" sub="O botão Patrocinar aparece no teu perfil" value={on} onChange={(v) => (setAceita(v), save(v))} />
+        <GroupToggle title="Aceito patrocínios" sub="O botão Patrocinar aparece no teu perfil após guardar" value={on} disabled={save.busy} onChange={v=>{setAceita(v);setSaved(false);}}/>{save.error?<Problem error={save.error}/>:null}{kit.error?<Problem error={kit.error} onRetry={kit.reload}/>:null}
         {saved ? <Note tone="g">Media kit guardado.</Note> : null}
         <Up delay={140}>
           <Note tone="g">A marca combina contigo no chat e paga-te directamente. O MUNTU não fica com nada.</Note>
@@ -316,10 +310,10 @@ export function PropostasScreen() {
   return (
     <Screen back eyebrow="Patrocínios" title="Propostas" footer={<Two><Btn2 label="Media kit" href="/patrocina-me" /><Btn label="Receber pagamentos" href="/pagamentos" /></Two>}>
       <SegSimple options={[`Novas ${counts[0]}`, `Activas ${counts[1]}`, `Concluídas ${counts[2]}`]} value={t} onChange={setT} />
-      {list.error ? <Problem error={list.error} onRetry={list.reload} /> : null}
+      {list.error ? <Problem error={list.error} onRetry={list.reload} /> : !list.data?<Loading/>:null}
       {items.map((r, i) => (
         <Up key={r.id} delay={i * 60}>
-          <Card tone={t === 0 ? 'ink' : 'sand'} href={`/acordo?id=${r.id}`}>
+          <Card style={{borderRadius:21,padding:15}} tone={t === 0 ? 'ink' : 'sand'} href={`/acordo?id=${r.id}`}>
             <Lab color={t === 0 ? C.accent : undefined}>{t === 0 ? 'Nova proposta · abre o chat' : r.estado === 'terminada' ? 'Concluída' : 'Activa'}</Lab>
             <Txt style={T.h3}>{r.dados.marca ?? r.titulo}</Txt>
             <P>{r.titulo}</P>
@@ -345,20 +339,24 @@ export function ProporScreen() {
   const [valor, setValor] = useState('');
   const [entregas, setEntregas] = useState('Despique de 10 km com a camisola\n2 publicações no Instagram');
   const [ate, setAte] = useState('');
-  const [err, setErr] = useState<string | null>(null);
+  const [err,setErr]=useState<string|null>(null);
+  const [created,setCreated]=useState<string|null>(null),[busy,setBusy]=useState(false);
   const send = async () => {
-    setErr(null);
+    if(busy)return;setBusy(true);setErr(null);
     try {
-      const r = await createRoom({ tipo: 'proposta', titulo: o.trim(), convidados: [atleta], dados: { marca: marca.trim(), valorKz: Number(valor.replace(/\D/g, '')), entregas: entregas.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, feito: false })), responderAte: ate.trim(), transferencias: [] } });
+      const r = created?{id:created}:await createRoom({ tipo: 'proposta', titulo: o.trim(), convidados: [atleta], dados: { marca: marca.trim(), valorKz: Number(valor.replace(/\D/g, '')), entregas: entregas.split('\n').map((t) => t.trim()).filter(Boolean).map((t) => ({ t, feito: false })), responderAte: ate.trim(), transferencias: [] } });
+      setCreated(r.id);
       await sendMessage(`sala:${r.id}`, { tipo: 'proposta', texto: o.trim(), dados: { detalhe: `${kz(Number(valor.replace(/\D/g, '')))} · ${marca.trim()}` } });
       haptic('success');
       router.replace(`/acordo?id=${r.id}`);
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   return (
-    <Screen back eyebrow={a.data ? `Para ${a.data.nome}` : 'Patrocínio'} title="Propor acordo" footer={<Btn label="Enviar proposta" disabled={marca.trim().length < 2 || o.trim().length < 3 || !Number(valor.replace(/\D/g, ''))} onPress={send} />}>
+    <Screen back eyebrow={a.data ? `Para ${a.data.nome}` : 'Patrocínio'} title="Propor acordo" footer={<Btn label={busy?"A enviar…":created?"Enviar no chat":"Enviar proposta"} disabled={busy||!atleta||!a.data||marca.trim().length<2||o.trim().length<3||!Number(valor.replace(/\D/g,''))} onPress={send}/>}>
+      <GroupMetric title="Proposta para" value={a.data?.nome??"Atleta"} detail="Combina condições e entregas antes de publicar." icon="gift"/>
+      {created?<Note>O acordo já foi criado. Reenvia a mensagem ao chat sem duplicar o acordo.</Note>:null}
       <Input label="Marca" value={marca} onChangeText={setMarca} placeholder="SportZone Luanda" maxLength={40} />
       <Input label="O que propões" value={o} onChangeText={setO} placeholder="Camisola SportZone em 4 corridas" maxLength={80} />
       <Two>
@@ -374,73 +372,28 @@ export function ProporScreen() {
 
 /* ═════════════ PF6 · Acordo e pagamento ═════════════ */
 export function AcordoScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const q = useRoom(id);
-  const r = q.data;
-  const pay = useApi<any>('/eu/pagamentos');
-  if (!r) return <Screen back eyebrow="Patrocínio" title="Acordo">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
-  const brandSide = r.gerir;
-  const athlete = r.membros.find((m) => !m.eu && m.papel !== 'organizador') ?? r.membros.find((m) => m.papel !== 'organizador');
-  const accepted = r.estado !== 'aberta' || r.membros.some((m) => m.papel !== 'organizador' && m.estado === 'pronto');
-  const entregas: { t: string; feito: boolean; quando?: string }[] = r.dados.entregas ?? [];
-  const transf: { valorKz: number; em: string }[] = r.dados.transferencias ?? [];
-  const accept = async () => {
-    await patchMember(r.id, athlete!.atletaId, { estado: 'pronto' });
-    await sendMessage(`sala:${r.id}`, { texto: 'Aceito a proposta.' });
-    haptic('success');
-    q.reload();
-  };
-  const toggle = async (i: number) => {
-    if (!brandSide && !r.eu) return;
-    const n = entregas.map((e, j) => (j === i ? { ...e, feito: !e.feito, quando: new Date().toISOString() } : e));
-    await patchRoom(r.id, { dados: { entregas: n }, estado: r.estado === 'aberta' ? 'a_decorrer' : r.estado }).catch(() => {});
-    q.reload();
-  };
-  const transfer = async () => {
-    const half = Math.round((r.dados.valorKz ?? 0) / 2);
-    await patchRoom(r.id, { dados: { transferencias: [...transf, { valorKz: transf.length ? (r.dados.valorKz ?? 0) - half : half, em: new Date().toISOString() }] }, estado: 'a_decorrer' });
-    await sendMessage(`sala:${r.id}`, { texto: `Transferência enviada para o teu IBAN.` });
-    q.reload();
-  };
-  const got: number[] = athlete?.dados.recebidas ?? [];
-  const received = async (i: number) => {
-    const me = r.membros.find((m) => m.eu);
-    if (!me) return;
-    await patchMember(r.id, me.atletaId, { dados: { recebidas: [...got, i] } });
-    await sendMessage(`sala:${r.id}`, { texto: `Recebi ${kz(transf[i]!.valorKz)}. Obrigado!` }).catch(() => {});
-    router.push(`/pagamento-recebido?id=${r.id}&i=${i}`);
-  };
-  return (
-    <Screen
-      back
-      eyebrow={`${r.dados.marca ?? 'Marca'} · ${accepted ? 'acordo aceite' : 'proposta'}`}
-      title="Acordo"
-      footer={
-        <Two>
-          <Btn2 label="Abrir chat" href={`/sala-chat?id=${r.id}`} />
-          {!accepted && !brandSide ? <Btn label="Aceitar" onPress={accept} /> : brandSide ? <Btn label="Transferi" disabled={transf.length >= 2} onPress={transfer} /> : <Btn label="Ver propostas" href="/propostas" />}
-        </Two>
-      }
-    >
-      <Summary rows={[['Valor', kz(r.dados.valorKz ?? 0)], ['Paga', `${r.dados.marca ?? 'A marca'}, directamente para ti`], ['Para', brandSide ? athlete?.nome ?? '–' : pay.data?.iban ? `${pay.data.iban.slice(0, 8)} **** ${pay.data.iban.slice(-4)} · ${pay.data.banco}` : 'Falta o IBAN']]} />
-      {!brandSide && !pay.data?.iban ? <Mini label="Adicionar IBAN" href="/pagamentos" /> : null}
-      <Lab>Entregas</Lab>
-      {entregas.map((e, i) => (
-        <Row key={e.t} first={i === 0} left={<IconBox name={e.feito ? 'check' : 'timer'} />} title={e.t} sub={e.feito && e.quando ? `Feito ${dayMonth(e.quando)}` : 'Por fazer'} right={<View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}><St t={e.feito ? 'Feito' : 'Por fazer'} tone={e.feito ? 'g' : 'a'} />{accepted ? <Mini label={e.feito ? 'Desfazer' : 'Feito'} onPress={() => toggle(i)} /> : null}</View>} />
-      ))}
-      {transf.map((t, i) => (
-        <Card key={i}>
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Txt style={T.bodyStrong}>{`${i + 1}.ª transferência · ${kz(t.valorKz)}`}</Txt>
-            <St t={got.includes(i) ? 'Recebida' : 'A caminho'} tone={got.includes(i) ? 'g' : 'a'} />
-          </View>
-          <P>A marca confirmou o envio. O MUNTU não recebe este valor.</P>
-          {!brandSide && !got.includes(i) ? <Mini label="Recebi" filled onPress={() => received(i)} /> : null}
-        </Card>
-      ))}
-      {!accepted && !brandSide ? <Note>Se quiseres outro valor ou outras entregas, responde no chat com a tua contraproposta.</Note> : null}
-    </Screen>
-  );
+ const {id}=useLocalSearchParams<{id:string}>(),q=useRoom(id),r=q.data,pay=useApi<any>('/eu/pagamentos');
+ const [confirm,setConfirm]=useState<'transferir'|number|null>(null),[status,setStatus]=useState<string|null>(null);
+ const action=useAction(async(fn:()=>Promise<void>)=>{setStatus(null);await fn();q.reload()});
+ if(!r)return <Screen back eyebrow="Patrocínio" title="Acordo">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ const brandSide=r.gerir,me=r.membros.find(m=>m.eu),athlete=r.membros.find(m=>m.papel!=='organizador');
+ const accepted=r.estado==='a_decorrer'||r.estado==='terminada'||r.membros.some(m=>m.papel!=='organizador'&&m.estado==='pronto');
+ const editable=accepted&&r.estado!=='terminada'&&r.estado!=='cancelada',entregas:{t:string;feito:boolean;quando?:string}[]=r.dados.entregas??[],transf:{valorKz:number;em:string}[]=r.dados.transferencias??[],got:number[]=athlete?.dados.recebidas??[],total=Number(r.dados.valorKz??0),sent=transf.reduce((sum,t)=>sum+Number(t.valorKz),0),next=Math.min(Math.max(0,total-sent),transf.length?Math.max(0,total-sent):Math.ceil(total/2));
+ const notify=async(texto:string)=>{try{await sendMessage(`sala:${id}`,{texto})}catch(e){setStatus('A ação foi registada; não foi possível enviar o aviso no chat.')}};
+ const accept=()=>action.run(async()=>{if(!me||brandSide||accepted||r.estado!=='aberta')return;await patchMember(r.id,me.atletaId,{estado:'pronto'});await notify('Aceito a proposta.');haptic('success');});
+ const toggle=(i:number)=>action.run(async()=>{if(!brandSide||!editable)return;const n=entregas.map((e,j)=>j===i?{...e,feito:!e.feito,quando:e.feito?undefined:new Date().toISOString()}:e);await patchRoom(r.id,{dados:{entregas:n},estado:r.estado==='aberta'?'a_decorrer':r.estado});});
+ const transfer=()=>action.run(async()=>{if(!brandSide||!editable||next<=0)return;await patchRoom(r.id,{dados:{transferencias:[...transf,{valorKz:next,em:new Date().toISOString()}]},estado:'a_decorrer'});setConfirm(null);await notify(`Declarei o envio de ${kz(next)} para o teu IBAN. Confirma quando receberes.`);});
+ const received=(i:number)=>action.run(async()=>{if(!me||brandSide||got.includes(i)||!transf[i])return;await patchMember(r.id,me.atletaId,{dados:{recebidas:[...got,i]}});setConfirm(null);await notify(`Confirmo ter recebido ${kz(transf[i]!.valorKz)}. Obrigado!`);router.push(`/pagamento-recebido?id=${r.id}&i=${i}`);});
+ const canAccept=!!me&&!brandSide&&!accepted&&r.estado==='aberta';
+ return <Screen back eyebrow={r.dados.marca??'Marca'} title="Acordo de patrocínio" footer={<Two><Btn2 label="Abrir chat" href={`/sala-chat?id=${r.id}`}/>{canAccept?<Btn label="Aceitar proposta" disabled={action.busy} onPress={accept}/>:brandSide&&editable&&next>0?<Btn label="Declarar transferência" disabled={action.busy} onPress={()=>setConfirm('transferir')}/>:<Btn label="Ver propostas" href="/propostas"/>}</Two>}>
+  <GroupMetric title={r.estado==='cancelada'?'Acordo cancelado':accepted?'Acordo aceite':'Proposta pendente'} value={kz(total)} detail={r.titulo} icon="gift"/>
+  <GroupDetails rows={[[ 'Marca',r.dados.marca??'—'],['Atleta',athlete?.nome??'—'],['Recebimento',brandSide?'Direto ao atleta':pay.data?.iban?`${pay.data.iban.slice(0,8)} **** ${pay.data.iban.slice(-4)}`:'Falta o IBAN'],['Transferências declaradas',kz(sent)]]}/>
+  {!brandSide&&!pay.data?.iban?<GroupAction title="Adicionar IBAN" subtitle="Conta para receber" icon="bank" href="/pagamentos"/>:null}
+  <GroupSection title="Entregas" detail={`${entregas.filter(e=>e.feito).length} de ${entregas.length} concluídas`}>{entregas.map((e,i)=><GroupAction key={i} title={e.t} subtitle={e.feito?'Concluída':'Por fazer'} icon={e.feito?'check':'clock'} disabled={!brandSide||!editable||action.busy} onPress={()=>toggle(i)}/>)}{!entregas.length?<Empty title="Ainda sem entregas"/>:null}</GroupSection>
+  <GroupSection title="Transferências" detail="Registo manual entre marca e atleta, sem movimentar fundos na MUNTU.">{transf.map((t,i)=><GroupPanel key={i}><Text style={groupText(18,500)}>{kz(t.valorKz)}</Text><Text style={groupText(12,400,C.muted)}>{got.includes(i)?'Recebimento confirmado pelo atleta':'Envio declarado pela marca · aguarda confirmação'}</Text>{!brandSide&&!got.includes(i)?<Btn2 label="Confirmar recebimento" onPress={()=>setConfirm(i)}/>:null}</GroupPanel>)}{!transf.length?<Empty title="Sem transferências declaradas"/>:null}</GroupSection>
+  {confirm!==null?<GroupPanel><Text style={groupText(17,500)}>{confirm==='transferir'?`Declarar envio de ${kz(next)}?`:`Confirmas que recebeste ${kz(transf[confirm]?.valorKz??0)}?`}</Text><P>Confirma apenas se a operação bancária externa realmente aconteceu.</P><Two><Btn2 label="Cancelar" onPress={()=>setConfirm(null)}/><Btn label="Confirmar" disabled={action.busy} onPress={()=>confirm==='transferir'?transfer():received(confirm)}/></Two></GroupPanel>:null}
+  {action.error?<Problem error={action.error}/>:null}{status?<Note tone="a">{status}</Note>:null}
+ </Screen>;
 }
 
 /* ═════════════ PF7 · Chat de uma sala (marca, despique, Foge!, corrida em grupo) ═════════════ */
@@ -453,9 +406,10 @@ export function SalaChatScreen() {
 export function PagamentoRecebidoScreen() {
  const {id,i}=useLocalSearchParams<{id:string;i?:string}>();
  const r=useRoom(id),n=Number(i??0),t=r.data?.dados.transferencias?.[n],[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const confirmed=!!r.data?.membros.find(m=>m.eu)?.dados.recebidas?.includes(n);
  const thank=async()=>{if(busy)return;setBusy(true);setError('');try{await sendMessage(`sala:${id}`,{texto:'Obrigado! 🙌'});router.replace(`/sala-chat?id=${id}`);}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}};
- return <Screen back eyebrow={r.data?.dados.marca??'Patrocínio'} title="Transferência" footer={<Two><Btn2 label="Ver acordo" href={`/acordo?id=${id}`}/><Btn label={busy?'A enviar…':'Agradecer no chat'} disabled={!t||busy} onPress={thank}/></Two>}>
-  {r.error?<Problem error={r.error}/>:!r.data?<Loading/>:t?<><GroupMetric title="Transferência registada" value={kz(t.valorKz)} detail={`${n+1}.ª de ${r.data?.dados.transferencias?.length??1} transferências`} icon="bank"/><GroupDetails rows={[[ 'Marca',r.data.dados.marca??'—'],['Destino','IBAN registado'],['Valor',kz(t.valorKz)]]}/></>:<Empty title="Transferência indisponível"/>}
+ return <Screen back eyebrow={r.data?.dados.marca??'Patrocínio'} title="Transferência" footer={<Two><Btn2 label="Ver acordo" href={`/acordo?id=${id}`}/><Btn label={busy?'A enviar…':'Agradecer no chat'} disabled={!t||!confirmed||busy} onPress={thank}/></Two>}>
+  {r.error?<Problem error={r.error}/>:!r.data?<Loading/>:t?<><GroupMetric title={confirmed?'Recebimento declarado':'Envio declarado pela marca'} value={kz(t.valorKz)} detail={`${n+1}.ª de ${r.data?.dados.transferencias?.length??1} transferências`} icon="bank"/><GroupDetails rows={[[ 'Marca',r.data.dados.marca??'—'],['Destino','IBAN registado · operação externa'],['Valor',kz(t.valorKz)]]}/></>:<Empty title="Transferência indisponível"/>}
   {error?<Problem error={error}/>:null}
  </Screen>
 }

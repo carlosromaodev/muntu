@@ -1,3 +1,4 @@
+import { CompetitionRoomMap } from './competition-room-map';
 import React, { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,7 +17,7 @@ import { useFit } from '../responsive';
 import { useHere } from './tabs';
 import { saveLive, useLiveRoom } from './corrida';
 import { useSession } from '../lib/api';
-import { useApi } from '../lib/query';
+import { useAction, useApi } from '../lib/query';
 import { createRoom, inviteRoom, isRunParticipant, joinRoom, leaveRoom, patchMember, patchRoom, sendMessage, useMessages, useRoom, useRooms, type Room, type RoomMember } from '../lib/rooms';
 import { dayMonth, dur, first, hhmm, km, pace, weekday } from '../lib/fmt';
 import { LUANDA } from '../lib/geo';
@@ -61,7 +62,7 @@ export function DespiqueVivoScreen() {
 function Lista() {
   const list = useRooms('despique-vivo');
   return (
-    <Screen back eyebrow="Revezamento ao vivo · equipas" title="Despique ao vivo" footer={<Btn label="Criar jogo" href="/despique-vivo?criar=1" />}>
+    <CompetitionRoomMap back eyebrow="Revezamento ao vivo · equipas" title="Despique ao vivo" footer={<Btn label="Criar jogo" href="/despique-vivo?criar=1" />}>
       {list.error ? <Problem error={list.error} onRetry={list.reload} /> : null}
       {(list.data ?? []).map((r, i) => (
         <Up key={r.id} delay={Math.min(i * 40, 200)}>
@@ -74,7 +75,7 @@ function Lista() {
       ))}
       {list.data && !list.data.length ? <Empty title="Sem jogos" sub="Cria um revezamento: equipas de 2 a 6, cada corredor faz uma etapa e passa a tocha com QR." /> : null}
       {!list.data && !list.error ? <Loading /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -219,11 +220,11 @@ function Convite({ r, reload }: { r: DV; reload: () => void }) {
     }
   };
   return (
-    <Screen back eyebrow={`Convite · ${r.titulo}`} title="Escolhe a equipa" footer={<Two><Btn2 label="Rejeitar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label={v ? 'Aceitar e pagar' : 'Aceitar'} onPress={accept} /></Two>}>
+    <CompetitionRoomMap room={r} back eyebrow={`Convite · ${r.titulo}`} title="Escolhe a equipa" footer={<Two><Btn2 label="Rejeitar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label={v ? 'Aceitar e pagar' : 'Aceitar'} onPress={accept} /></Two>}>
       <Summary rows={[['Inscrição', v ? kz(v) : 'Grátis'], ['Percurso', `${km((r.dados.kmEtapa ?? 1) * 1000 * (r.dados.etapas ?? 4), 1)} km · revezamento · ${r.dados.etapas ?? 4} etapas`], ['Data e hora', r.comeca ? `${dayMonth(r.comeca)} · ${hhmm(r.comeca)}` : '–']]} />
       <Choices options={teams.map((x) => ({ t: x, s: `${teamMembers(r, x).length} de ${r.dados.porEquipa ?? 4} lugares` }))} value={t} onChange={setT} />
       {err ? <Problem error={err} /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -259,7 +260,7 @@ function Espera({ r, reload }: { r: DV; reload: () => void }) {
     reload();
   };
   return (
-    <Screen
+    <CompetitionRoomMap room={r}
       back
       eyebrow={`${r.titulo}${mine ? ` · ${mine}` : ''}`}
       title={teams.join(' vs ')}
@@ -339,7 +340,7 @@ function Espera({ r, reload }: { r: DV; reload: () => void }) {
         <Row left={<IconBox name="message" />} title="Chat da sala" sub="Combinem a partida e as passagens" href={`/sala-chat?id=${r.id}`} />
       )}
       {r.gerir ? <Row left={<IconBox name="list" />} title="Estados do jogo" sub="Cancelar, suspender, adiar" href={`/despique-vivo/estados?id=${r.id}`} /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -366,9 +367,10 @@ function Financeiro({ r, reload }: { r: DV; reload: () => void }) {
 
 /** DV10 · Ordem dos corredores. */
 export function DespiqueOrdemScreen() {
-  const { id, equipa } = useLocalSearchParams<{ id: string; equipa: string }>();
+  const { id, equipa: requestedTeam } = useLocalSearchParams<{ id: string; equipa?: string }>();
   const q = useRoom(id, 0, 'despique-vivo');
   const r = q.data;
+  const equipa=requestedTeam??r?.eu?.equipa??(r?teamsOf(r)[0]:undefined)??'';
   const [order, setOrder] = useState<string[] | null>(null);
   const cur = order ?? (r ? orderOf(r, equipa) : []);
   const move = (i: number, d: number) => {
@@ -379,23 +381,24 @@ export function DespiqueOrdemScreen() {
     setOrder(n);
     haptic('select');
   };
-  const save = async () => {
-    if (!r) return;
+  const save = useAction(async () => {
+    if (!r || !equipa || !cur.length) return;
     // A ordem fica nos dados de cada corredor (o capitão não muda a sala).
-    await Promise.all(cur.map((a, i) => patchMember(r.id, a, { dados: { etapa: i + 1 } }).catch(() => {})));
-    if (r.gerir) await patchRoom(r.id, { dados: { ordem: { ...(r.dados.ordem ?? {}), [equipa]: cur } } }).catch(() => {});
+    await Promise.all(cur.map((a, i) => patchMember(r.id, a, { dados: { etapa: i + 1 } })));
+    if (r.gerir) await patchRoom(r.id, { dados: { ordem: { ...(r.dados.ordem ?? {}), [equipa]: cur } } });
     haptic('success');
     router.back();
-  };
+  });
   return (
-    <Screen back eyebrow={`${equipa} · ordena com as setas`} title="Ordem" footer={<Btn label="Confirmar ordem" onPress={save} />}>
-      {!r ? <Loading /> : null}
+    <CompetitionRoomMap room={r} back eyebrow={equipa ? `${equipa} · ordena com as setas` : "Equipa"} title="Ordem" footer={<Btn label={save.busy ? "A guardar…" : "Confirmar ordem"} disabled={!r || !cur.length || save.busy} onPress={save.run} />}>
+      {q.error ? <Problem error={q.error} onRetry={q.reload} /> : !r ? <Loading /> : null}
+      {save.error ? <Problem error={save.error} /> : null}
       {cur.map((a, i) => {
-        const m = r!.membros.find((x) => x.atletaId === a)!;
+        const m = r?.membros.find((x) => x.atletaId === a); if(!m)return null;
         return <Person key={a} first={i === 0} name={`${i + 1}. ${m.eu ? 'Tu' : m.nome}`} color={m.cor} me={m.eu} sub={i ? `Etapa ${i + 1} · recebe em T${i}` : 'Etapa 1 · parte'} right={<View style={{ flexDirection: 'row', gap: 4 }}><Mini label="↑" onPress={() => move(i, -1)} /><Mini label="↓" onPress={() => move(i, 1)} /></View>} />;
       })}
       <Note>{`Mudar a ordem só até 1 h antes da partida. A reserva entra se alguém faltar ${r?.dados.regras?.esperaMin ?? 5} min.`}</Note>
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -408,7 +411,7 @@ function Equipa({ r }: { r: DV }) {
   const activeId = order[st - 1];
   const active = r.membros.find((m) => m.atletaId === activeId);
   return (
-    <Screen back eyebrow={`${mine} · etapa ${Math.min(st, order.length)} de ${order.length}`} title="A equipa" footer={myStage && myStage === st ? <Btn label="Correr a minha etapa" href={`/despique-vivo/corredor?id=${r.id}`} /> : myStage === st + 1 ? <Btn label="Receber a tocha" href={`/despique-vivo/proximo?id=${r.id}`} /> : <Btn2 label="Ver como espectador" href={`/despique-vivo/espectador?id=${r.id}`} />}>
+    <CompetitionRoomMap room={r} back eyebrow={`${mine} · etapa ${Math.min(st, order.length)} de ${order.length}`} title="A equipa" footer={myStage && myStage === st ? <Btn label="Correr a minha etapa" href={`/despique-vivo/corredor?id=${r.id}`} /> : myStage === st + 1 ? <Btn label="Receber a tocha" href={`/despique-vivo/proximo?id=${r.id}`} /> : <Btn2 label="Ver como espectador" href={`/despique-vivo/espectador?id=${r.id}`} />}>
       <View style={{ flexDirection: 'row', gap: 4 }}>
         {order.map((a, i) => (
           <View key={a} style={{ flex: 1, height: 6, backgroundColor: i + 1 < st ? C.ink : i + 1 === st ? C.accent : C.lineStrong }} />
@@ -422,7 +425,7 @@ function Equipa({ r }: { r: DV }) {
       })}
       <Lab>Registo</Lab>
       {(r.dados.passagens ?? []).concat(order.map((a) => r.membros.find((x) => x.atletaId === a)!).filter((m) => m.dados.passagemEm).map((m) => ({ em: m.dados.passagemEm, t: `${first(m.nome)} passou a tocha` }))).slice(-6).map((x: any, i: number) => <Row key={i} first={i === 0} title={x.t} sub={hhmm(x.em)} />)}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -671,5 +674,5 @@ export function DespiquePartilharScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const r = useRoom(id, 0, 'despique-vivo').data;
   const teams = r ? [...teamsOf(r)].sort((a, b) => teamTime(r, a) - teamTime(r, b)) : [];
-  return <ShareScreen kicker="Despique ao vivo" title={r ? (r.estado === 'terminada' ? `${teams[0]} vencem o ${r.titulo}` : `${r.titulo}: ${teamsOf(r).join(' vs ')}`) : '…'} sub={r && r.estado === 'terminada' ? `${dur(teamTime(r, teams[0]!))} em ${teamsOf(r).length} equipas` : 'Revezamento ao vivo no MUNTU RUN'} />;
+  return <ShareScreen kicker="Despique ao vivo" title={r ? (r.estado === 'terminada' ? `${teams[0]} vencem o ${r.titulo}` : `${r.titulo}: ${teamsOf(r).join(' vs ')}`) : '…'} sub={r && r.estado === 'terminada' ? `${dur(teamTime(r, teams[0]!))} em ${teamsOf(r).length} equipas` : 'Revezamento ao vivo no MUNTU RUN'} allowPublish={!!r&&(!!r.eu||r.gerir)&&r.estado==='terminada'&&teams.length>0} stats={r?.estado==='terminada'?teams.slice(0,3).map(t=>({label:t,value:dur(teamTime(r,t))})):undefined} />;
 }

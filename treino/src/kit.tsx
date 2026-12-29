@@ -13,7 +13,13 @@ import { useFit } from './responsive';
 import { RealMap as RealMapK } from './realmap';
 import Svg, { Circle as SvgCircle, Line as SvgLine } from 'react-native-svg';
 import type { SharedValue } from 'react-native-reanimated';
-import { useApi as useApiK } from './lib/query';
+import { useApi as useApiK,useAction as useActionK } from './lib/query';
+import {ShareArtwork,type ArtworkReady} from './share-artwork';
+import {putShareDraft} from './lib/share-draft';
+import type {ArtworkStat} from './lib/share-artwork';
+import type {LL} from './lib/geo';
+import {DEMO_WORLD} from './lib/demo-config';
+import {pickMedia} from './lib/access';
 
 /* ═════════════ Peças partilhadas pelas telas novas (salas, grupo, jogos) ═════════════ */
 
@@ -261,56 +267,25 @@ export function Poster({ kicker, title, sub, foot, tone = 'ink', children }: { k
 }
 
 /** Ecrã de partilha (CR5, TT7, RC8, SH7, DV19, FG21, TE11, GV28, CG9). */
-export function ShareScreen({ eyebrow = 'Partilhar', kicker, title, sub, foot, link, children,publishHref }: { eyebrow?: string; kicker: string; title: string; sub?: string; foot?: string; link?: string; children?: React.ReactNode;publishHref?:string }) {
-  const [fmt, setFmt] = useState(0);
-  const text = `${title}${sub ? ` · ${sub}` : ''} no MUNTU RUN${link ? ` ${link}` : ''}`;
-  return (
-    <Screen
-      back
-      eyebrow={eyebrow}
-      title="Partilhar"
-      footer={
-        <View style={{gap:8}}>
-          {publishHref?<Btn label="Publicar foto da corrida" href={publishHref}/>:null}
-          <Two ratio={[1, 1.5]}>
-            <Btn2 label="Voltar" onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
-            <Btn label="Partilhar" onPress={() => shareText(text)} />
-          </Two>
-        </View>
-      }
-    >
-      <Up>
-        <SegSimple options={['Story', 'Post', 'Link']} value={fmt} onChange={setFmt} />
-      </Up>
-      <Up delay={80}>
-        {fmt === 2 ? (
-          <Card>
-            <Lab>Link</Lab>
-            <Txt style={T.bodyStrong}>{link ?? 'muntu.ao/treinos'}</Txt>
-          </Card>
-        ) : (
-          <View>
-            <Poster kicker={kicker} title={title} sub={sub} foot={foot}>
-              {children}
-            </Poster>
-          </View>
-        )}
-      </Up>
-      <Up delay={160}>
-        {/* .pro: contorno fino, prenda e duas linhas. */}
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 10, paddingHorizontal: 12, borderWidth: 1, borderColor: C.lineStrong }}>
-          <Icon name="gift" size={22} />
-          <View style={{ flex: 1 }}>
-            <Txt style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13, lineHeight: 17 }}>O link é um convite</Txt>
-            <Txt style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, lineHeight: 17 }}>Quem entrar pelo teu link fica teu amigo na app e ganhas pontos.</Txt>
-          </View>
-        </View>
-      </Up>
-      <Up delay={220}>
-        <ShareTiles text={text} link={link} />
-      </Up>
-    </Screen>
-  );
+export function ShareScreen({eyebrow='Partilhar',kicker,title,sub,foot,link,children,publishHref,activityId,route,stats,allowPublish=false}:{
+ eyebrow?:string;kicker:string;title:string;sub?:string;foot?:string;link?:string;children?:React.ReactNode;publishHref?:string;activityId?:string;route?:LL[];stats?:ArtworkStat[];allowPublish?:boolean;
+}){
+ const [fmt,setFmt]=useState(1),[photo,setPhoto]=useState<string|null>(null),[art,setArt]=useState<ArtworkReady|null>(null),[notice,setNotice]=useState<string|null>(null);
+ const canPublish=(allowPublish||!!publishHref||!!activityId)&&title!=='…'&&title.trim().length>0;
+ const caption=title+(sub?' · '+sub:'');
+ const pick=useActionK(async()=>{const p=await pickMedia('foto');if(p){setArt(null);setPhoto(p.dados)}});
+ const publish=()=>{if(!art||fmt===2)return;try{const key=putShareDraft({...art,caption,activityId});router.push(('/publicar?tipo=foto&shareDraft='+key+(activityId?'&actividadeId='+encodeURIComponent(activityId)+'&publico=1':''))as never)}catch(e){setNotice((e as Error).message)}};
+ const text=caption+' no MUNTU RUN'+(link?' '+link:'');
+ return <Screen back eyebrow={eyebrow} title="Partilhar" footer={<View style={{gap:8}}>
+  {canPublish?<Btn label={fmt===2?'Escolhe um formato de imagem':art?'Publicar esta imagem':'A preparar imagem…'} disabled={!art||fmt===2} onPress={publish}/>:null}
+  {notice?<P>{notice}</P>:null}
+  <Two ratio={[1,1.5]}><Btn2 label="Voltar" onPress={()=>router.canGoBack()?router.back():router.replace('/inicio')}/><Btn label="Partilhar link" onPress={()=>shareText(text)}/></Two>
+ </View>}>
+  <SegSimple options={['Story','Post','Link']} value={fmt} onChange={i=>{setArt(null);setFmt(i)}}/>
+  {fmt===2?<Card><Lab>Link</Lab><Txt style={T.bodyStrong}>{link??'MUNTU RUN'}</Txt></Card>:canPublish?<ShareArtwork input={{title,kicker,sub,route,stats,photo,story:fmt===0,demo:DEMO_WORLD,hideEnds:true}} onReady={setArt}/>:<Poster kicker={kicker} title={title} sub={sub} foot={foot}>{children}</Poster>}
+  {canPublish&&fmt!==2?<View style={{gap:8}}><P>Esta é a imagem que aparecerá na comunidade, sem cortes nem uma segunda sobreposição. As pontas do percurso são ocultadas.</P>{photo?<Two><Btn2 label="Mudar foto" onPress={pick.run}/><Btn2 label="Retirar foto" onPress={()=>{setArt(null);setPhoto(null)}}/></Two>:<Btn2 label="Adicionar foto" onPress={pick.run}/>}{pick.error?<P>{pick.error}</P>:null}</View>:null}
+  {link?<ShareTiles text={text} link={link}/>:null}
+ </Screen>;
 }
 
 /** Seg sem dependências de largura (para cartões estreitos). */

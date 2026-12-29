@@ -1,3 +1,5 @@
+import { CompetitionRoomMap } from './competition-room-map';
+import { GameCreationMap } from './game-creation-map';
 import React, { useEffect, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -13,14 +15,15 @@ import { api, useSession } from '../lib/api';
 import { useApi } from '../lib/query';
 import { createRoom, joinRoom, leaveRoom, paidCount, patchMember, patchRoom, useRoom, useRooms } from '../lib/rooms';
 import { dayMonth, dur, first, km, METRIC, num, pace, when } from '../lib/fmt';
-import { toLL, type LL } from '../lib/geo';
+import { LUANDA, toLL, type LL } from '../lib/geo';
 
 /* ═════════════ RC6 · Repetição até à meta ═════════════ */
 export function RaceRepeticaoScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const race = useApi<any>(`/corridas/${id}`, { refocus: false });
-  const board = useApi<any>(`/corridas/${id}/classificacao`);
-  const list: any[] = (board.data?.lista ?? []).slice(0, 6);
+  const { id, origem } = useLocalSearchParams<{ id: string; origem?:string }>();
+  const challenge=origem==='desafio';
+  const race = useApi<any>(id?(challenge?`/salas/${id}`:`/corridas/${id}`):null, { refocus: false });
+  const board = useApi<any>(id?(challenge?`/salas/${id}/resultados`:`/corridas/${id}/classificacao`):null);
+  const list: any[] = (challenge?(board.data?.classificacao??[]).map((x:any)=>({...x,pos:x.lugar,tempoS:x.totalS})):board.data?.lista??[]).filter((x:any)=>Number.isFinite(x.tempoS)&&x.tempoS>0).slice(0, 6);
   const max = Math.max(1, ...list.map((x) => x.tempoS));
   const [speed, setSpeed] = useState(2);
   const [only, setOnly] = useState(false);
@@ -33,26 +36,19 @@ export function RaceRepeticaoScreen() {
     return () => clearInterval(id2);
   }, [playing, speed, list.length, max]);
   const shown = only ? list.filter((x) => x.eu) : list;
-  const d = race.data?.distanciaM ?? 1;
+  const d = race.data?.distanciaM ?? race.data?.dados?.distanciaM ?? 1;
   const mine = useApi<any>(list.find((x) => x.eu)?.actividadeId ? `/actividades/${list.find((x) => x.eu)!.actividadeId}` : null, { refocus: false }).data;
   const route = ((mine?.percurso ?? []) as number[][]).map((p) => ({ latitude: p[0]!, longitude: p[1]! }));
   return (
-    <Screen dark bare flush footer={<Btn label="Partilhar" href={`/race/partilhar?id=${id}`} />}>
-      {/* RC6: o mapa em cima, sem cabeçalho, com o ‹ por cima. */}
-      <View>
-        <RealMap dark height={390} route={route.length ? route : undefined} fit={route.length ? route : undefined} interactive={false} />
-        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/competir'))} accessibilityLabel="Voltar" style={{ position: 'absolute', left: 16, top: 12, width: 26, height: 26, borderWidth: 1, borderColor: C.ink, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={{ color: C.ink, fontSize: 17, lineHeight: 19, marginTop: -2 }}>‹</Text>
-        </Press>
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-      {board.error ? <Problem error={board.error} /> : null}
+    <GameCreationMap back title="Repetição da corrida" eyebrow={race.data?.nome??race.data?.titulo??'RESULTADOS'} contextLabel="COMPETIR" map={{center:route[0]??LUANDA,route:route.length?route:undefined,fit:route.length?route:undefined,me:null,dark:true}} footer={<Btn label="Partilhar" href={`/${challenge?'desafio':'race'}/partilhar?id=${id}`} />}>
+      <View style={{gap:14}}>
+      {board.error||race.error ? <Problem error={board.error??race.error} onRetry={board.reload}/> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Press onPress={() => (t >= max ? (setT(0), setPlaying(true)) : setPlaying(!playing))} style={{ width: 44, height: 44, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={() => (t >= max ? (setT(0), setPlaying(true)) : setPlaying(!playing))} style={{ width: 44, height: 44, backgroundColor: C.accent, borderRadius:22, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ color: C.ink, fontSize: 18 }}>{playing ? '❚❚' : '▶'}</Text>
         </Press>
         <View style={{ flex: 1, gap: 4 }}>
-          <View style={{ height: 4, backgroundColor: C.dk3 }}>
+          <View style={{ height: 4, backgroundColor: C.sand }}>
             <View style={{ height: 4, width: `${(t / max) * 100}%`, backgroundColor: C.accent }} />
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -72,7 +68,7 @@ export function RaceRepeticaoScreen() {
         {list.map((x) => (
           <View key={x.atletaId} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: x.eu ? C.accent : x.cor ?? C.faint }} />
-            <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: C.dkMuted }}>{x.eu ? 'Tu' : first(x.nome)}</Text>
+            <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: C.grey }}>{x.eu ? 'Tu' : first(x.nome)}</Text>
           </View>
         ))}
       </View>
@@ -83,7 +79,7 @@ export function RaceRepeticaoScreen() {
       {board.data && !list.length ? <Empty title="Ainda ninguém correu" /> : null}
       <P>Cada linha avança ao ritmo médio de cada atleta, do início até à meta.</P>
       </View>
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -93,7 +89,7 @@ export function RacePartilharScreen() {
   const race = useApi<any>(`/corridas/${id}`, { refocus: false });
   const res = useApi<any>(`/corridas/${id}/resultado`);
   const r = race.data;
-  return <ShareScreen kicker="Despique" title={r ? (res.data ? `${res.data.posicao}.º de ${res.data.de} no ${r.nome}` : `Corre comigo: ${r.nome}`) : '…'} sub={res.data ? `${dur(res.data.tempoS)}${res.data.recordePessoal ? ' · recorde pessoal' : ''}` : r ? `${km(r.distanciaM, 0)} km` : undefined} />;
+  return <ShareScreen kicker="Despique" title={r ? (res.data ? `${res.data.posicao}.º de ${res.data.de} no ${r.nome}` : `Corre comigo: ${r.nome}`) : '…'} sub={res.data ? `${dur(res.data.tempoS)}${res.data.recordePessoal ? ' · recorde pessoal' : ''}` : r ? `${km(r.distanciaM, 0)} km` : undefined} allowPublish={!!res.data} stats={res.data?[{label:'Posição',value:String(res.data.posicao)+'º'},{label:'Tempo',value:dur(res.data.tempoS)}]:undefined} />;
 }
 
 /* ═════════════ RC2 · Inscritos e classificação provisória (quem organiza) ═════════════ */
@@ -103,7 +99,7 @@ export function RaceInscricoesScreen() {
   const board = useApi<any>(`/corridas/${id}/classificacao`);
   const r = race.data;
   return (
-    <Screen back eyebrow={r ? `${r.nome} · ${km(r.distanciaM, 0)} km` : 'Despique'} title="Inscrições" footer={<Btn label="Partilhar convite" href={`/race/partilhar?id=${id}`} />}>
+    <CompetitionRoomMap back eyebrow={r ? `${r.nome} · ${km(r.distanciaM, 0)} km` : 'Despique'} title="Inscrições" footer={<Btn label="Partilhar convite" href={`/race/partilhar?id=${id}`} />}>
       {r ? (
         <>
           <Stats items={[[String(r.inscritos), r.vagas ? `de ${r.vagas} vagas` : 'Inscritos'], [String(r.jaCorreram), 'Já correram'], [String(board.data?.porCorrer ?? 0), 'Por correr']]} />
@@ -118,7 +114,7 @@ export function RaceInscricoesScreen() {
       ) : (
         <Loading />
       )}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -144,7 +140,7 @@ export function SombraDesafiarScreen() {
     }
   };
   return (
-    <Screen back eyebrow="Sombra · desafio" title={sel ? `Batam os ${dur(sel.segundos)}` : 'Desafiar'} footer={<Btn label={`Enviar a ${quem.length} amigo${quem.length === 1 ? '' : 's'}`} disabled={!sel || !quem.length} onPress={send} />}>
+    <CompetitionRoomMap back eyebrow="Sombra · desafio" title={sel ? `Batam os ${dur(sel.segundos)}` : 'Desafiar'} footer={<Btn label={`Enviar a ${quem.length} amigo${quem.length === 1 ? '' : 's'}`} disabled={!sel || !quem.length} onPress={send} />}>
       {!ev.data ? (
         ev.error ? <Problem error={ev.error} /> : <Loading />
       ) : !marcas.length ? (
@@ -167,7 +163,7 @@ export function SombraDesafiarScreen() {
         </>
       )}
       {err ? <Problem error={err} /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -206,7 +202,7 @@ export function SombraDesafioScreen() {
       </Screen>
     );
   return (
-    <Screen back eyebrow={`Sombra · ${METRIC[metric] ?? metric}`} title={r.titulo} footer={<Two><Btn2 label="Partilhar" href={`/sombra/partilhar?id=${r.id}`} /><Btn label="Correr agora" href={`/correr?modo=shadow&metrica=${metric}`} /></Two>}>
+    <CompetitionRoomMap room={r} back eyebrow={`Sombra · ${METRIC[metric] ?? metric}`} title={r.titulo} footer={<Two><Btn2 label="Partilhar" href={`/sombra/partilhar?id=${r.id}`} /><Btn label="Correr agora" href={`/correr?modo=shadow&metrica=${metric}`} /></Two>}>
       <Card tone="ink">
         <Lab color={C.accent}>Tempo a bater</Lab>
         <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 44 }}>{dur(r.dados.tempoS)}</Txt>
@@ -217,18 +213,18 @@ export function SombraDesafioScreen() {
       ))}
       {results.length ? <Note tone="g">{`Melhor até agora: ${first(results[0]!.nome)} em ${dur(results[0]!.dados.tempoS)}.`}</Note> : <P>Corre a distância com o GPS: o teu tempo entra aqui sozinho.</P>}
       <Row left={<IconBox name="community" />} title="Correr ao mesmo tempo" sub="Sala a dois com partida juntas" href={`/corrida-grupo?id=${r.id}`} />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
 export function SombraListaScreen() {
   const list = useRooms('sombra-dupla');
   return (
-    <Screen back eyebrow="Sombra" title="Desafios" footer={<Btn label="Desafiar amigos" href="/sombra/desafiar" />}>
+    <CompetitionRoomMap back eyebrow="Sombra" title="Desafios" footer={<Btn label="Desafiar amigos" href="/sombra/desafiar" />}>
       {(list.data ?? []).map((r, i) => <Row key={r.id} first={i === 0} left={<IconBox name="ghost" tone={r.euEstado === 'convidado' ? 'orange' : 'sand'} />} title={r.titulo} sub={`${METRIC[r.dados.metrica] ?? ''} · ${r.participantes} na sala`} right={r.euEstado === 'convidado' ? <St t="Novo" tone="o" /> : undefined} href={`/sombra/desafio?id=${r.id}`} />)}
       {list.data && !list.data.length ? <Empty title="Sem desafios" sub="Transforma uma marca tua num desafio para os amigos." /> : null}
       {list.error ? <Problem error={list.error} /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -244,7 +240,7 @@ export function SombraPartilharScreen() {
   const s = act?.sombra;
   if (s)
     return (
-      <ShareScreen kicker={`Sombra · ${s.diferencaS >= 0 ? '−' : '+'}${dur(Math.abs(s.diferencaS))}`} title={s.venceu ? `${first(me?.nome ?? 'Eu')} bateu a própria sombra` : `${first(me?.nome ?? 'Eu')} correu contra a sombra`} sub={`${km(s.distanciaM, 0)} km · ${dur(s.tempoS)}`}>
+      <ShareScreen kicker={`Sombra · ${s.diferencaS >= 0 ? '−' : '+'}${dur(Math.abs(s.diferencaS))}`} title={s.venceu ? `${first(me?.nome ?? 'Eu')} bateu a própria sombra` : `${first(me?.nome ?? 'Eu')} correu contra a sombra`} sub={`${km(s.distanciaM, 0)} km · ${dur(s.tempoS)}`} activityId={act.atletaId===me?.id?act.id:undefined} route={(act.percurso??[]).map(toLL)} stats={[{label:'Hoje',value:dur(s.tempoS)},{label:'Sombra',value:dur(s.sombraS)}]}>
         <View style={{ backgroundColor: C.ink, paddingHorizontal: 14, paddingVertical: 8 }}>
           <Dark>
             <LiveLine pos={'H' as any} name="Hoje" me pct={100} value={dur(s.tempoS)} />
@@ -314,9 +310,10 @@ export function PontosHistoricoScreen() {
 export function CupaoScreen() {
   const p = useLocalSearchParams<{ codigo: string; titulo?: string; parceiro?: string; ate?: string; pontos?: string }>();
   const [copied, setCopied] = useState(false);
+  if (!p.codigo?.trim()) return <Screen back eyebrow="Recompensas" title="Cupão"><Empty title="Nenhum cupão selecionado" sub="Escolhe uma recompensa no catálogo para obteres um código." action={<Mini label="Ver recompensas" href="/recompensas/catalogo" />} /></Screen>;
   return (
     <Screen back eyebrow={p.pontos ? `Trocado por ${p.pontos} pontos` : 'Cupão'} title="O teu cupão" footer={<Two><Btn2 label={copied ? 'Copiado' : 'Copiar código'} onPress={async () => (await copy(p.codigo), setCopied(true))} /><Btn label="Prémios" href="/recompensas" /></Two>}>
-      <View style={{ backgroundColor: C.ink, padding: 18, gap: 8 }}>
+      <View style={{ backgroundColor: C.ink, padding: 18, gap: 8, borderRadius:24 }}>
         <Lab color={C.accent}>{p.parceiro ?? 'Parceiro'}</Lab>
         <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 24, color: C.paper }}>{p.titulo ?? ''}</Text>
         <View style={{ borderTopWidth: 1, borderStyle: 'dashed', borderColor: C.dkLine, paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -327,7 +324,7 @@ export function CupaoScreen() {
       <View style={{ alignItems: 'center', paddingVertical: 10 }}>
         <QR text={p.codigo} size={170} />
       </View>
-      <Note>Mostra o código ou o QR no parceiro. Cada código só se usa uma vez.</Note>
+      <Note>{p.codigo.startsWith('DEMO-') ? 'Cupão de demonstração, sem valor comercial. Não pode ser utilizado num parceiro.' : 'Mostra o código ou o QR no parceiro. Cada código só se usa uma vez.'}</Note>
     </Screen>
   );
 }
@@ -350,9 +347,8 @@ export function SegmentoScreen() {
     );
   }
   return (
-    <Screen back flush eyebrow={d ? `Segmento · ${km(d.distanciaM, 1)} km` : 'Segmento'} title={d?.nome ?? 'Segmento'} footer={d && actId ? <Btn label="Correr contra o meu melhor" href={`/correr?modo=shadow&sombra=${actId}`} /> : undefined}>
-      {route.length ? <RealMap height={200} route={route} start={route[0]} fit={route} interactive={false} /> : null}
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+    <GameCreationMap back map={{center:route[0]??LUANDA,route,start:route[0],fit:route.length?route:undefined,me:null}} contextLabel="CORRER" eyebrow={d ? `Segmento · ${km(d.distanciaM, 1)} km` : 'Segmento'} title={d?.nome ?? 'Segmento'} footer={d && actId ? <Btn label="Correr contra o meu melhor" href={`/correr?modo=shadow&sombra=${actId}`} /> : undefined}>
+      <View style={{gap:12}}>
         {d ? <Stats items={[[me ? dur(me.tempoS) : '–', 'O teu melhor'], [d.lider ? dur(d.lider.tempoS) : '–', 'Líder'], [me ? `${me.posicao}.º` : '–', `de ${d.total}`]]} /> : q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}
         {d ? <Lab>Classificação</Lab> : null}
         <View>
@@ -361,7 +357,7 @@ export function SegmentoScreen() {
           ))}
         </View>
       </View>
-    </Screen>
+    </GameCreationMap>
   );
 }
 

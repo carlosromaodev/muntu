@@ -13,7 +13,7 @@ import { FrameCtx, MAX_W } from '../src/responsive';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 /** Ecrãs ao vivo (grafite, sobem de baixo, sem gesto para sair a meio). */
-const LIVE = ['corrida-grupo-ao-vivo', 'despique-vivo/corredor', 'despique-vivo/proximo', 'foge/ao-vivo', 'gvg/piloto', 'grupo-alerta'];
+const LIVE = ['corrida-grupo-ao-vivo', 'desafio/ao-vivo', 'despique-vivo/corredor', 'despique-vivo/proximo', 'foge/ao-vivo', 'gvg/piloto', 'grupo-alerta'];
 
 /* Web: transições de cor de 200 ms nos elementos tocáveis, como nos desenhos. */
 if (Platform.OS === 'web' && typeof document !== 'undefined' && !document.getElementById('treino-motion')) {

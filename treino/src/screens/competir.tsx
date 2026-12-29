@@ -14,6 +14,8 @@ import { useApi } from '../lib/query';
 import { closesIn, dayMonth, dur, first, initials, km, METRIC, pace, weekday, when } from '../lib/fmt';
 import { lastResult } from '../lib/pending';
 import { LiveLine } from '../kit';
+import {RunMapPage} from './run-map-surface';
+import { toLL } from '../lib/geo';
 
 const CAT: Record<string, string> = { geral: 'Geral', feminino: 'Feminino', masculino: 'Masculino', amigos: 'Amigos' };
 const catLabel = (c: string) => CAT[c] ?? c;
@@ -179,8 +181,8 @@ export function RaceClassificacaoScreen() {
       ) : null}
       <Up delay={80}>
         {q.data ? (
-          q.data.lista.length ? (
-            q.data.lista.map((x: any, i: number) => <Row key={x.atletaId} first={i === 0} left={<Av t={String(x.pos)} me={x.eu} />} title={x.nome} sub={race.data ? `${pace(x.tempoS / (race.data.distanciaM / 1000))} /km` : undefined} right={<Txt style={T.value}>{dur(x.tempoS)}</Txt>} href={x.eu ? undefined : `/atleta?id=${x.atletaId}`} />)
+          (q.data.lista??[]).length ? (
+            (q.data.lista??[]).map((x: any, i: number) => <Row key={x.atletaId} first={i === 0} left={<Av t={String(x.pos)} me={x.eu} />} title={x.nome} sub={race.data ? `${pace(x.tempoS / (race.data.distanciaM / 1000))} /km` : undefined} right={<Txt style={T.value}>{dur(x.tempoS)}</Txt>} href={x.eu ? undefined : `/atleta?id=${x.atletaId}`} />)
           ) : (
             <Empty title="Ainda ninguém correu nesta categoria" />
           )
@@ -222,7 +224,7 @@ export function RaceResultadoScreen() {
           </Up>
           <Up delay={80}>
             <Lab>Race Moments</Lab>
-            {r.momentos.length ? r.momentos.map((m: any, i: number) => <Row key={i} first={i === 0} left={<Av t={`K${m.km}`} me={m.tipo === 'recorde'} />} title={m.titulo} sub={m.detalhe} />) : <P>Os momentos aparecem quando mais pessoas tiverem corrido.</P>}
+            {(r.momentos??[]).length ? r.momentos.map((m: any, i: number) => <Row key={i} first={i === 0} left={<Av t={`K${m.km}`} me={m.tipo === 'recorde'} />} title={m.titulo} sub={m.detalhe} />) : <P>Os momentos aparecem quando mais pessoas tiverem corrido.</P>}
           </Up>
           {r.recordePessoal ? (
             <Up delay={160}>
@@ -254,9 +256,10 @@ export function ShadowScreen() {
   const setHaptics = useTreino((x) => x.setHaptics);
   // Três fontes: as tuas marcas, as tuas corridas, as de quem segues. Cada uma vira uma linha escolhível.
   type Opt = { key: string; av: string; t: string; sub: string; secs: number; href: string; cor?: string };
+  const marks=Array.isArray(ev.data?.marcas)?ev.data.marcas:Object.entries(ev.data?.marcas??{}).map(([metrica,segundos])=>({metrica,segundos,data:new Date().toISOString()}));
   const opts: Opt[] =
     tab === 0
-      ? (ev.data?.marcas ?? []).map((m: any) => ({ key: `m:${m.metrica}`, av: m.metrica.toUpperCase(), t: `${METRIC[m.metrica] ?? m.metrica} · ${dur(m.segundos)}`, sub: `${dayMonth(m.data)} · recorde`, secs: m.segundos, href: `/shadow/ao-vivo?metrica=${m.metrica}` }))
+      ? marks.map((m: any) => ({ key: `m:${m.metrica}`, av: m.metrica.toUpperCase(), t: `${METRIC[m.metrica] ?? m.metrica} · ${dur(m.segundos)}`, sub: `${dayMonth(m.data)} · recorde`, secs: m.segundos, href: `/shadow/ao-vivo?metrica=${m.metrica}` }))
       : tab === 1
         ? (acts.data ?? []).filter((a) => a.desporto === 'corrida' && a.distanciaM >= 1000).slice(0, 6).map((a) => ({ key: a.id, av: `${Math.round(a.distanciaM / 1000)}K`, t: `${km(a.distanciaM, 1)} km · ${dur(a.tempoMovimentoS)}`, sub: when(a.inicio), secs: a.tempoMovimentoS, href: `/shadow/ao-vivo?id=${a.id}` }))
         : (feed.data?.lista ?? []).filter((f: any) => f.desporto === 'corrida' && f.distanciaM >= 1000).slice(0, 6).map((f: any) => ({ key: f.actividadeId, av: initials(f.nome), t: `${first(f.nome)} · ${km(f.distanciaM, 1)} km`, sub: `${when(f.inicio)} · ${dur(f.tempoS)}`, secs: f.tempoS, href: `/shadow/ao-vivo?id=${f.actividadeId}`, cor: f.cor }));
@@ -301,7 +304,8 @@ export function ShadowResultadoScreen() {
   const max = Math.max(1, ...kmEu, ...kmSo);
   const n = Math.min(kmEu.length, kmSo.length, 8);
   return (
-    <Screen
+    <RunMapPage
+      map={q.data?.percurso?.length>1?{route:q.data.percurso.map(toLL),fit:q.data.percurso.map(toLL),center:toLL(q.data.percurso[0])}:undefined}
       back
       eyebrow={`Sombra${place?.zona ? ` · ${place.zona}` : ''}${s ? ` ${km(s.distanciaM, 0)} km` : ''}`}
       title={s ? (won ? 'Venceste a sombra' : 'A sombra ganhou') : 'Resultado'}
@@ -357,7 +361,7 @@ export function ShadowResultadoScreen() {
       ) : (
         <Empty title="Sem resultado de sombra" sub="Escolhe uma sombra e corre contra ela." />
       )}
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -422,7 +426,7 @@ function EstafetaDetalhe({ id }: { id: string }) {
           </Up>
           <Up delay={80}>
             <Lab>Contribuição</Lab>
-            {r.contribuicao.map((c: any, i: number) => (
+            {(r.contribuicao??[]).map((c: any, i: number) => (
               <Row
                 key={c.atletaId}
                 first={i === 0}
@@ -473,7 +477,7 @@ function EstafetaCriar() {
   };
   const friends = (people.data ?? []).filter((p) => p.segues);
   return (
-    <Screen back eyebrow="Estafeta" title="Criar" footer={<Btn label={`Criar · ${sel.length + 1} pessoas`} disabled={nome.trim().length < 3 || !sel.length || !Number(meta.replace(',', '.'))} onPress={create} />}>
+    <Screen back eyebrow="Estafeta" title="Criar" footer={<Btn label={`Criar · ${sel.length + 1} pessoas`} disabled={nome.trim().length < 3 || !sel.length || !Number.isFinite(Number(meta.replace(',','.'))) || Number(meta.replace(',','.'))<1 || Number(meta.replace(',','.'))>5000} onPress={create} />}>
       <Up>
         <Input label="Nome" value={nome} onChangeText={setNome} placeholder="Estafeta Kanzala" maxLength={60} />
       </Up>
@@ -514,16 +518,14 @@ export function ChaseScreen() {
 function ChaseLista() {
   const q = useApi<any[]>('/chase');
   const people = useApi<any[]>('/atletas?q=');
-  const respond = async (id: string, aceitar: boolean) => {
-    await api(`/chase/${id}/resposta`, { method: 'POST', body: { aceitar } }).catch(() => {});
-    haptic(aceitar ? 'success' : 'select');
-    q.reload();
-  };
+  const [responseError,setResponseError]=useState<string|null>(null);
+  const respond=async(id:string,aceitar:boolean)=>{setResponseError(null);try{await api(`/chase/${id}/resposta`,{method:'POST',body:{aceitar}});haptic(aceitar?'success':'select');q.reload()}catch(e){setResponseError((e as Error).message)}};
   return (
     <Screen back eyebrow="Perseguição com vantagem" title="Chase">
       <Up>
-        <P>Quem é mais rápido persegue; quem é mais lento parte com vantagem. A app calcula a vantagem justa pelas marcas dos dois.</P>
+        <P>Quem é mais rápido persegue; quem é mais lento parte com vantagem. A app calcula a vantagem pelas marcas dos dois. A corrida fica no teu histórico; o resultado automático do Chase ainda não está ligado.</P>
       </Up>
+      {responseError?<Problem error={responseError}/>:null}
       <Up delay={80}>
         <Lab>Os teus Chase</Lab>
         {q.data ? (
@@ -535,18 +537,18 @@ function ChaseLista() {
                 left={<Av t={initials(c.adversario.nome)} color={c.adversario.cor} />}
                 title={`${c.papel === 'perseguidor' ? 'Persegues' : 'Foges de'} ${first(c.adversario.nome)} · ${km(c.distanciaM, 0)} km`}
                 sub={`Vantagem ${c.vantagem.tipo === 'tempo' ? `${c.vantagem.valor} s` : `${c.vantagem.valor} m`} · hipótese de apanhar ${Math.round(c.hipotesePerseguidor * 100)}% · ${c.estado}`}
-                right={c.estado === 'enviado' ? (
+                right={c.estado === 'enviado' && c.euRecebi!==false ? (
                   <View style={{ flexDirection: 'row', gap: 6 }}>
                     <Mini label="Não" onPress={() => respond(c.id, false)} />
                     <Mini label="Aceitar" filled onPress={() => respond(c.id, true)} />
                   </View>
-                ) : c.estado === 'aceite' ? <Mini label="Correr" filled href="/correr" /> : undefined}
+                ) : c.estado === 'aceite' ? <Mini label="Preparar corrida" filled href="/nova-corrida" /> : undefined}
               />
             ))
           ) : (
             <P>Ainda sem Chase.</P>
           )
-        ) : (
+        ) : q.error?<Problem error={q.error} onRetry={q.reload}/>: (
           <Loading />
         )}
       </Up>
@@ -622,8 +624,8 @@ export function RankingsScreen() {
       ) : null}
       <Up delay={80}>
         {q.data ? (
-          q.data.lista.length ? (
-            q.data.lista.map((x: any, i: number) => <Row key={x.atletaId} first={i === 0} left={<Av t={String(x.pos)} me={x.eu} />} title={x.nome} sub={x.detalhe} right={<Txt style={T.value}>{t === 0 ? dur(x.valor) : t === 2 ? `${x.valor}%` : String(x.valor)}</Txt>} />)
+          (q.data.lista??[]).length ? (
+            (q.data.lista??[]).map((x: any, i: number) => <Row key={x.atletaId} first={i === 0} left={<Av t={String(x.pos)} me={x.eu} />} title={x.nome} sub={x.detalhe} right={<Txt style={T.value}>{t === 0 ? dur(x.valor) : t === 2 ? `${x.valor}%` : String(x.valor)}</Txt>} />)
           ) : (
             <Empty title="Ainda sem lugares este mês" sub="Os rankings são entre amigos (quem se segue mutuamente). Segue atletas e pede que te sigam." action={<Mini label="Procurar atletas" href="/atleta" />} />
           )

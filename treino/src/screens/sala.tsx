@@ -32,5 +32,5 @@ export function SalaScreen() {
       </Screen>
     );
   }
-  return <Screen back eyebrow="A abrir" title="Sala">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
+  return <Screen back eyebrow="A abrir" title="Sala">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : room&&!route?<Empty title="Sala não suportada" sub="Volta às corridas para escolher outra." action={<Mini label="Ver desafios" href="/desafios/abertos" />}/>:<Loading />}</Screen>;
 }

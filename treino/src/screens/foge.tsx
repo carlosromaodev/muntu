@@ -1,3 +1,4 @@
+import { CompetitionRoomMap } from './competition-room-map';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Text, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -76,7 +77,7 @@ export function FogeScreen() {
 function Lista() {
   const list = useRooms('foge');
   return (
-    <Screen back eyebrow="Foge ou apanha · ao vivo" title="Foge!" footer={<Two><Btn2 label="Rankings" href="/foge/rankings" /><Btn label="Criar partida" href="/foge?criar=1" /></Two>}>
+    <CompetitionRoomMap back eyebrow="Foge ou apanha · ao vivo" title="Foge!" footer={<Two><Btn2 label="Rankings" href="/foge/rankings" /><Btn label="Criar partida" href="/foge?criar=1" /></Two>}>
       <Up>
         <P>Um foge, os outros perseguem. Quem persegue nunca vê o GPS exacto: só um rasto com atraso, avisos de curvas e poderes. Captura a menos de 15 m, confirmada com QR.</P>
       </Up>
@@ -92,7 +93,7 @@ function Lista() {
       ))}
       {list.data && !list.data.length ? <Empty title="Sem partidas" sub="Cria uma partida e convida 2 a 5 amigos." /> : null}
       {!list.data && !list.error ? <Loading /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -249,12 +250,12 @@ function Convite({ r, reload }: { r: FG; reload: () => void }) {
     reload();
   };
   return (
-    <Screen back eyebrow={`${owner ? first(owner.nome) : 'Alguém'} convidou-te para o Foge!`} title={r.titulo} footer={<Two><Btn2 label="Recusar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label={v ? `Pagar ${kz(v)}` : 'Aceitar'} onPress={accept} /></Two>}>
+    <CompetitionRoomMap room={r} back eyebrow={`${owner ? first(owner.nome) : 'Alguém'} convidou-te para o Foge!`} title={r.titulo} footer={<Two><Btn2 label="Recusar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label={v ? `Pagar ${kz(v)}` : 'Aceitar'} onPress={accept} /></Two>}>
       <P>{`${r.comeca ? `${weekday(r.comeca)} ${hhmm(r.comeca)} · ` : ''}${r.dados.formato ?? '1×3'} · ${r.dados.duracaoMin ?? 15} min`}</P>
       <Choices row options={[{ t: 'Fugir', s: fugitiveOf(r) ? 'Já há fugitivo' : '1 lugar', icon: 'run' }, { t: 'Perseguir', s: `${chasersOf(r).length} de ${r.dados.perseguidores ?? 3}`, icon: 'chase' }]} value={papel} onChange={(i) => (i === 0 && fugitiveOf(r) ? null : setPapel(i))} />
       {v ? <Pot value={all.filter(paid).length * v * 0.9} of={n * v} paid={all.filter(paid).length} total={n} /> : null}
       <Note>Só joga quem pagar. A vaga fica reservada 30 min enquanto pagas.</Note>
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -284,7 +285,7 @@ const ready = async (r: FG, reload: () => void) => {
 
 function SalaFugitivo({ r, reload }: { r: FG; reload: () => void }) {
   return (
-    <Screen back eyebrow={`Tu foges · ${r.dados.vantagemS ?? 60} s de vantagem`} title={r.titulo} footer={r.eu?.estado !== 'pago' && r.eu?.estado !== 'pronto' && r.dados.valorKz ? <Btn label={`Pagar ${kz(r.dados.valorKz)}`} href={`/pagar?id=${r.id}`} /> : <Btn label={r.eu?.dados.pronto ? 'Pronto · desfazer' : 'Estou pronto'} onPress={() => ready(r, reload)} />}>
+    <CompetitionRoomMap room={r} back eyebrow={`Tu foges · ${r.dados.vantagemS ?? 60} s de vantagem`} title={r.titulo} footer={r.eu?.estado !== 'pago' && r.eu?.estado !== 'pronto' && r.dados.valorKz ? <Btn label={`Pagar ${kz(r.dados.valorKz)}`} href={`/pagar?id=${r.id}`} /> : <Btn label={r.eu?.dados.pronto ? 'Pronto · desfazer' : 'Estou pronto'} onPress={() => ready(r, reload)} />}>
       <Starts r={r} />
       <Card>
         <Lab>Energia</Lab>
@@ -293,7 +294,7 @@ function SalaFugitivo({ r, reload }: { r: FG; reload: () => void }) {
       <Lab>Os teus 3 poderes</Lab>
       {(r.dados.poderes?.fugitivo ?? []).map((k: string, i: number) => <Row key={k} first={i === 0} left={<IconBox name="hiit" />} title={powerOf(k).t} sub={`${powerOf(k).s} · ${powerOf(k).dur} s`} right={<Txt style={T.value}>{`${powerOf(k).custo} ⚡`}</Txt>} />)}
       <Row left={<IconBox name="territory" />} title="Zona de jogo" sub={`Raio ${km(r.dados.raioM ?? 1100, 1)} km`} href={`/foge/zona?id=${r.id}`} />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -301,7 +302,7 @@ function SalaPerseguidores({ r, reload }: { r: FG; reload: () => void }) {
   const msgs = useMessages(`sala:${r.id}`, 6000);
   const last = (msgs.data ?? []).filter((m: any) => m.dados?.canal === 'perseguidores').slice(-1)[0];
   return (
-    <Screen back eyebrow={`Perseguidores · ${chasersOf(r).length}`} title={r.titulo} footer={r.eu?.estado !== 'pago' && r.eu?.estado !== 'pronto' && r.dados.valorKz ? <Btn label={`Pagar ${kz(r.dados.valorKz)}`} href={`/pagar?id=${r.id}`} /> : <Btn label={r.eu?.dados.pronto ? 'Pronta · desfazer' : 'Estou pronta'} onPress={() => ready(r, reload)} />}>
+    <CompetitionRoomMap room={r} back eyebrow={`Perseguidores · ${chasersOf(r).length}`} title={r.titulo} footer={r.eu?.estado !== 'pago' && r.eu?.estado !== 'pronto' && r.dados.valorKz ? <Btn label={`Pagar ${kz(r.dados.valorKz)}`} href={`/pagar?id=${r.id}`} /> : <Btn label={r.eu?.dados.pronto ? 'Pronta · desfazer' : 'Estou pronta'} onPress={() => ready(r, reload)} />}>
       <Starts r={r} />
       <Card href={`/foge/canal?id=${r.id}`}>
         <Txt style={T.bodyStrong} numberOfLines={1}>{last ? `${last.eu ? 'Tu' : first(last.nome)}: “${last.texto}”` : 'Combinem por onde vão'}</Txt>
@@ -309,7 +310,7 @@ function SalaPerseguidores({ r, reload }: { r: FG; reload: () => void }) {
       </Card>
       {chasersOf(r).map((m, i) => <Person key={m.atletaId} first={i === 0} name={m.eu ? 'Tu' : m.nome} color={m.cor} me={m.eu} status={m.dados.pronto ? 'Pronto' : paid(m) || !r.dados.valorKz ? 'Falta' : 'A pagar'} tone={m.dados.pronto ? 'g' : 'a'} />)}
       <Summary rows={[['Captura', 'Menos de 15 m durante 5 s + QR'], ['Os vossos poderes', (r.dados.poderes?.perseguidores ?? []).map((k: string) => powerOf(k).t).join(' · ')]]} />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -323,7 +324,7 @@ function SalaOrganizador({ r, reload }: { r: FG; reload: () => void }) {
     router.push(`/foge/ao-vivo?id=${r.id}`);
   };
   return (
-    <Screen back eyebrow={`${r.titulo} · ${ok} de ${players.length} prontos`} title="Verificação" footer={<Two><Btn2 label="Convidar" href={`/sala-convidar?id=${r.id}`} /><Btn label="Iniciar partida" disabled={!fugitiveOf(r) || !chasersOf(r).length} onPress={start} /></Two>}>
+    <CompetitionRoomMap room={r} back eyebrow={`${r.titulo} · ${ok} de ${players.length} prontos`} title="Verificação" footer={<Two><Btn2 label="Convidar" href={`/sala-convidar?id=${r.id}`} /><Btn label="Iniciar partida" disabled={!fugitiveOf(r) || !chasersOf(r).length} onPress={start} /></Two>}>
       <Starts r={r} />
       {players.map((m, i) => (
         <Row key={m.atletaId} first={i === 0} title={`${m.eu ? 'Tu' : first(m.nome)} · ${m.papel === 'fugitivo' ? 'fugitivo' : 'perseguidor'}`} sub={r.dados.valorKz && !paid(m) ? (m.dados.declarou ? `Diz que pagou (${m.dados.metodo ?? ''})` : 'Pagamento por fazer') : m.dados.pronto ? 'Pronto' : 'Ainda não carregou em pronto'} right={r.dados.valorKz && !paid(m) ? <Mini label="Confirmar" filled onPress={async () => (await patchMember(r.id, m.atletaId, { estado: 'pago' }).catch(() => {}), reload())} /> : <St t={m.dados.pronto ? 'OK' : 'Falta'} tone={m.dados.pronto ? 'g' : 'a'} />} />
@@ -332,7 +333,7 @@ function SalaOrganizador({ r, reload }: { r: FG; reload: () => void }) {
       <Row left={<IconBox name="territory" />} title="Zona de jogo" sub={`${km(r.dados.raioM ?? 1100, 1)} km de raio`} href={`/foge/zona?id=${r.id}`} right={<St t="OK" tone="g" />} />
       <Row left={<IconBox name="message" />} title="Chat da sala" sub="Avisos para todos" href={`/sala-chat?id=${r.id}`} />
       <Note>O MUNTU RUN não recebe dinheiro: confirma aqui quem te pagou. Reembolso total até 2 h antes.</Note>
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -716,5 +717,5 @@ export function FogePartilharScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const r = useRoom(id, 0, 'foge').data;
   const x = r?.dados.resultado;
-  return <ShareScreen kicker="Foge!" title={x ? (x.capturado ? `${x.por} apanhou ${x.fugitivo}` : `${x.fugitivo} escapou`) : r?.titulo ?? '…'} sub={x ? `${dur(x.fugaS)} em fuga` : 'Foge ou apanha no MUNTU RUN'} />;
+  return <ShareScreen kicker="Foge!" title={x ? (x.capturado ? `${x.por} apanhou ${x.fugitivo}` : `${x.fugitivo} escapou`) : r?.titulo ?? '…'} sub={x ? `${dur(x.fugaS)} em fuga` : 'Foge ou apanha no MUNTU RUN'} allowPublish={!!x&&!!(r?.eu||r?.gerir)} stats={x?[{label:'Tempo de fuga',value:dur(x.fugaS)}]:undefined} />;
 }

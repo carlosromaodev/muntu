@@ -1,4 +1,4 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useEffect,useState, useSyncExternalStore } from 'react';
 import { Image, Platform, Pressable, ScrollView, Text, View, StyleSheet, Share, type ImageSourcePropType } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -58,6 +58,17 @@ export async function shareMuntu(path:string,message:string){
 function Action({icon,label,onPress,active,disabled,count}:{icon:IconName|'repost';label:string;onPress:()=>void;active?:boolean;disabled?:boolean;count?:number|string}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={({pressed})=>[s.action,active&&s.actionOn,(pressed||disabled)&&{opacity:.55}]}>{icon==='repost'?<RepostGlyph color={active?C.accent:C.muted}/>:<Icon name={icon} size={20} color={active?C.accent:C.muted}/>}<Text numberOfLines={1} adjustsFontSizeToFit style={[s.actionText,active&&{color:C.accent}]}>{count??label}</Text></Pressable>;
 }
+/** Respect the uploaded image's actual aspect ratio. A Story/post is never
+ * cropped into the former landscape placeholder; the same bytes stay visible. */
+function FeedPhoto({url}:{url:string}){
+ const source=feedImageSource(url),[ratio,setRatio]=useState(1.35);
+ useEffect(()=>{let live=true;setRatio(1.35);const src=typeof source==='number'?Image.resolveAssetSource?.(source):source as any;
+  if(src?.width&&src?.height)setRatio(src.width/src.height);
+  else if(src?.uri)Image.getSize(src.uri,(w,h)=>{if(live&&w>0&&h>0)setRatio(w/h)},()=>{});
+  return()=>{live=false};
+ },[url]);
+ return <Image accessibilityLabel="Fotografia da publicação" source={source} style={{width:'100%',aspectRatio:Math.max(.45,Math.min(3,ratio)),borderRadius:18,backgroundColor:C.sand}} resizeMode="contain" onLoad={e=>{const d=e.nativeEvent?.source;if(d?.width&&d?.height)setRatio(d.width/d.height)}}/>;
+}
 export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entry:FeedEntry;post?:boolean;detail?:boolean;onClap?:(c:Clap)=>void;flat?:boolean}){
  const id=post?entry.id:entry.actividadeId??entry.id;
  const running=post?entry.actividade:entry;
@@ -80,7 +91,7 @@ export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entr
    {entry.recorde||running?.recorde?<View style={s.record}><Icon name="trophy" size={13} color={C.ink}/><Text style={s.recordText}>Recorde</Text></View>:null}
   </View>
   {entry.legenda||entry.texto?<Text style={s.caption}>{entry.legenda||entry.texto}</Text>:null}
-  {media.slice(0,3).map((m,i)=>m.tipo==='foto'?<Image key={i} accessibilityLabel="Fotografia da publicação" source={feedImageSource(m.url)} style={s.photo} resizeMode="cover"/>:m.tipo==='video'?<InlineVideo key={i} media={m}/>:null)}
+  {media.slice(0,3).map((m,i)=>m.tipo==='foto'?<FeedPhoto key={i} url={m.url}/>:m.tipo==='video'?<InlineVideo key={i} media={m}/>:null)}
   {running&&(!post||entry.sobreposicao!==false||entry.tipo==='corrida')?<Pressable accessibilityRole="button" accessibilityLabel="Ver corrida" onPress={()=>router.push((running.id?'/actividade?id='+running.id:path) as never)} style={({pressed})=>[s.run,pressed&&{opacity:.8}]}>
     <View style={s.runTop}><View style={s.brandRow}><Mark size={19} color={C.accent}/><Text style={s.brand}>MUNTU RUN</Text></View><Icon name="chevron" color={C.dkMuted} size={16}/></View>
     <View style={s.stats}><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{km(running.distanciaM??0,1)}</Text><Text style={s.metricLabel}>QUILÓMETROS</Text></View><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{dur(running.tempoS??running.tempoMovimentoS??0)}</Text><Text style={s.metricLabel}>TEMPO</Text></View><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{pace(running.ritmoSKm??null)}</Text><Text style={s.metricLabel}>RITMO / KM</Text></View></View>
@@ -105,7 +116,7 @@ function EventCard({event,race=false}:{event:EventItem;race?:boolean}){
  <View style={{flex:1,minWidth:0,gap:3}}><Text style={s.eventType}>{race?'PROVA COM INSCRIÇÕES':'CORRIDA / EVENTO ABERTO'}</Text><Text style={s.name}>{event.titulo??event.nome}</Text><Text style={s.sub}>{[event.local,date?hhmm(date):null,event.distanciaM?km(event.distanciaM,1)+' km':null,event.inscritos!=null?event.inscritos+' inscritos':null].filter(Boolean).join(' · ')}</Text></View>
  <Icon name="chevron" color={C.muted} size={17}/></Pressable>;
 }
-export function CommunityFeed({compact=false}:{compact?:boolean}){
+export function CommunityFeed({compact=false,hideCompose=false}:{compact?:boolean;hideCompose?:boolean}){
  const opts:Scope[]=['publico','amigos','grupos'];
  const [tab,setTab]=useState(0),[filter,setFilter]=useState<Filter>('tudo');const scope=opts[tab];
  const q=useApi<{ambito:Scope;lista:FeedEntry[];publicacoes?:FeedEntry[]}>( '/feed?ambito='+scope);
@@ -119,7 +130,7 @@ export function CommunityFeed({compact=false}:{compact?:boolean}){
  const displayCalendar=scope==='publico'&&filter==='agenda';
  const setScope=(i:number)=>{setTab(i);if(i!==0&&filter==='agenda')setFilter('tudo');};
  return <View style={{gap:14,paddingBottom:compact?8:20}}>
-   <View style={s.feedHeading}><View style={{flex:1,minWidth:0}}><Text style={s.title}>O mundo corre contigo.</Text><Text style={s.sub} numberOfLines={1}>Histórias de quem corre.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Nova publicação" onPress={()=>router.push('/publicar')} style={s.compose}><Icon name="plus" size={22} color={C.paper}/></Pressable></View>
+   <View style={s.feedHeading}><View style={{flex:1,minWidth:0}}><Text style={s.title}>O mundo corre contigo.</Text><Text style={s.sub} numberOfLines={1}>Histórias de quem corre.</Text></View>{!hideCompose?<Pressable accessibilityRole="button" accessibilityLabel="Nova publicação" onPress={()=>router.push('/publicar')} style={s.compose}><Icon name="plus" size={22} color={C.paper}/></Pressable>:null}</View>
    <RunnerSegment items={['Público','Quem sigo','Grupos']} selected={tab} onChange={setScope}/>
    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}} keyboardShouldPersistTaps="handled">{filters.filter(f=>f.id!=='agenda'||scope==='publico').map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>setFilter(f.id)} style={[s.filter,filter===f.id&&s.filterActive]}><Icon name={f.icon} size={16} color={filter===f.id?C.paper:C.muted}/><Text style={{...type(12,500),color:filter===f.id?C.paper:C.ink}}>{f.label}</Text></Pressable>)}</ScrollView>
    {scope==='publico'&&filter==='tudo'?<Pressable accessibilityRole="button" accessibilityLabel="Ver agenda de corridas" onPress={()=>setFilter('agenda')} style={{flexDirection:'row',alignItems:'center',gap:9,paddingVertical:9,paddingHorizontal:11,borderRadius:16,backgroundColor:C.sand}}><Icon name="calendar" size={18} color={C.earth}/><View style={{flex:1,minWidth:0}}><Text style={{...type(12,600),color:C.ink}}>Próximas corridas</Text><Text numberOfLines={1} style={{...type(10),color:C.muted}}>{calendar.length?calendar.length+' eventos abertos':'Ver calendário da comunidade'}</Text></View><Text style={{...type(11,500),color:C.earth}}>Agenda</Text><Icon name="chevron" size={15} color={C.earth}/></Pressable>:null}

@@ -20,8 +20,8 @@ export function zoneRing(center: LL, metres: number): LL[] {
  return Array.from({length:73},(_,i)=>{const a=i*Math.PI/36;return {latitude:center.latitude+Math.cos(a)*metres/111320,longitude:center.longitude+Math.sin(a)*metres/lonScale};});
 }
 /** Same map-led surface at every step. Collapse the form without losing state. */
-export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,map,drawing=false}: {
- title?:string;eyebrow?:string;back?:boolean|(()=>void);footer?:React.ReactNode;children:React.ReactNode;map?:RealMapProps;drawing?:boolean;
+export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,map,drawing=false,contextLabel='COMPETIR'}: {
+ title?:string;eyebrow?:string;back?:boolean|(()=>void);footer?:React.ReactNode;children:React.ReactNode;map?:RealMapProps;drawing?:boolean;contextLabel?:string;
 }) {
  const {width,height}=useWindowDimensions(),ins=useSafeAreaInsets(),loc=useMapLocation(!map?.center);
  const [frame,setFrame]=useState(0),[expanded,setExpanded]=useState(true),[keyboard,setKeyboard]=useState(false);
@@ -32,7 +32,7 @@ export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,
  useEffect(()=>{h.value=reduce?panelHeight:withSpring(panelHeight,{damping:26,stiffness:250,mass:.86,overshootClamping:true});},[panelHeight,reduce]);
  useEffect(()=>{const a=Keyboard.addListener('keyboardDidShow',()=>{setKeyboard(true);setExpanded(true)}),b=Keyboard.addListener('keyboardDidHide',()=>setKeyboard(false));return()=>{a.remove();b.remove();};},[]);
  const motion=useAnimatedStyle(()=>({height:h.value}));
- const goBack=()=>{haptic('tap');if(typeof back==='function'){back();return;}if(router.canGoBack())router.back();else router.replace('/competir');};
+ const goBack=()=>{haptic('tap');if(typeof back==='function'){back();return;}if(router.canGoBack())router.back();else router.replace(contextLabel==='CORRER'?'/inicio':'/competir');};
  const toggle=()=>{haptic('select');if(expanded)Keyboard.dismiss();setExpanded(v=>!v);};
  const pad=Math.min(available*.65,panelHeight+ins.bottom+10);
  const center=map?.center??(DEMO_WORLD?DEMO_CENTER:loc.center??LUANDA);
@@ -40,7 +40,7 @@ export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,
  <RealMap center={center} zoom={14} bottomPadding={pad} follow={map?.center&&!map.onRegion?map.center:loc.camera} recenterKey={loc.recenterKey} me={map?.me??(DEMO_WORLD?DEMO_CENTER:loc.here)} {...map} height={available} interactive={map?.interactive??true}/>
  <>{drawing?<View pointerEvents="none" style={{position:'absolute',top:(available-pad)/2-13,left:width/2-13,width:26,height:26,borderRadius:13,borderColor:C.accent,borderWidth:2,alignItems:'center',justifyContent:'center'}}><View style={{width:4,height:4,borderRadius:2,backgroundColor:C.accent}}/></View>:null}</>
  <View pointerEvents="box-none" style={{position:'absolute',top:10,left:16,right:16,alignItems:'center',gap:7}}>
- <StatusIsland label="MUNTU RUN" detail={DEMO_WORLD?'SIMULAÇÃO':'COMPETIR'} />
+ <StatusIsland label="MUNTU RUN" detail={DEMO_WORLD?'SIMULAÇÃO':contextLabel} />
  <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={goBack} style={s.back}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" color={C.ink} size={22}/></View></Pressable></View>
  <Animated.View testID="game-creation-island" style={[s.surface,{left:16,right:16,maxWidth:600,width:Math.min(width-32,600),alignSelf:'center',bottom:ins.bottom+10},motion]}>
  <Pressable accessibilityRole="button" accessibilityLabel={expanded?'Recolher opções':'Expandir opções'} accessibilityState={{expanded}} onPress={toggle} style={s.head}>

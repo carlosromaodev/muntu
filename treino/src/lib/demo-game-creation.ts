@@ -3,11 +3,11 @@
 import {DEMO_ME,DEMO_PEOPLE,demoId} from './demo-community';
 import type {Room,RoomMember,RoomKind,RoomSummary} from './rooms';
 
-const types=['foge','despique-vivo','gvg','desafio','sombra-dupla'] as const;
+const types=['corrida-grupo','foge','despique-vivo','gvg','desafio','sombra-dupla'] as const;
 const games=['corrida','percurso','sombra','foge','revezamento'] as const;
 type GameRoom=Room&{dono:boolean;participantes:number;euEstado:string|null};
 const rooms=new Map<string,GameRoom>();
-const pending=new Map<string,string[]>();
+const pending=new Map<string,string[]>(),roomChat=new Map<string,any[]>();
 let serial=20000;
 const copy=<T,>(x:T):T=>JSON.parse(JSON.stringify(x));
 const asRecord=(x:unknown):Record<string,any>=>x&&typeof x==='object'&&!Array.isArray(x)?x as Record<string,any>:{};
@@ -42,7 +42,11 @@ export function demoGameCreationRequest(path:string,method:string,body?:unknown)
   return{handled:true,data:copy(r)};
  }
  const chat=p?.match(/^\/conversas\/sala:([^/]+)\/mensagens$/);
- if(method==='GET'&&chat&&rooms.has(chat[1]!))return{handled:true,data:[]};
+ if(chat&&rooms.has(chat[1]!)){
+  const id=chat[1]!,messages=roomChat.get(id)??[];
+  if(method==='GET')return{handled:true,data:copy(messages)};
+  if(method==='POST'&&typeof b.texto==='string'&&b.texto.trim()&&b.texto.length<=1000){const m={id:demoId(serial++),autorId:DEMO_ME.id,nome:DEMO_ME.nome,foto:null,cor:DEMO_ME.cor,tipo:'texto',texto:b.texto,em:new Date().toISOString(),eu:true,dados:{}};messages.push(m);roomChat.set(id,messages);return{handled:true,data:copy(m)}}
+ }
  const match=p?.match(/^\/salas\/([^/]+)(?:\/(.*))?$/),r=match?rooms.get(match[1]!):undefined;
  if(!r)return{handled:false};
  const action=match?.[2];
@@ -50,6 +54,17 @@ export function demoGameCreationRequest(path:string,method:string,body?:unknown)
  if(method==='GET'&&action==='membros')return{handled:true,data:copy(r.membros)};
  if(method==='POST'&&action==='enviar'&&Number(r.dados.entradaKz??0)===0){open(r);return{handled:true,data:copy(r)};}
  if(method==='POST'&&action==='link')return{handled:true,data:{link:'https://example.invalid/muntu-demo/'+r.id,lugaresLivres:slots(r),validoAte:r.comeca??new Date(Date.now()+86400000).toISOString()}};
+ // Legacy group run: only this fictional own room; no paid status is set.
+ if(r.tipo==='corrida-grupo'||r.tipo==='sombra-dupla'){
+  const free=Number(r.dados.valorKz??0)===0;
+  const self=r.membros.find(m=>m.eu);
+  const mirror=()=>{if(self){r.euEstado=self.estado;r.eu={papel:self.papel,estado:self.estado,equipa:self.equipa,dados:self.dados};}r.participantes=r.membros.filter(m=>!['saiu','recusado'].includes(m.estado)).length;};
+  if(method==='POST'&&action==='convidar'){for(const id of invited(b.atletas)){const p=DEMO_PEOPLE.find(p=>p.id===id)!;if(!r.membros.some(m=>m.atletaId===id))r.membros.push(member(p,false,'participante','convidado'));}mirror();return{handled:true,data:copy(r)}}
+  if(method==='PATCH'&&!action&&free&&r.gerir&&['a_decorrer','terminada'].includes(b.estado)){r.estado=b.estado;if(b.estado==='a_decorrer')r.dados.inicioEm=typeof b.dados?.inicioEm==='string'?b.dados.inicioEm:new Date().toISOString();return{handled:true,data:copy(r)}}
+  if(method==='PATCH'&&action==='membros/'+DEMO_ME.id&&self&&free){if(b.estado==='pronto')self.estado='pronto';const d=asRecord(b.dados);for(const k of ['distanciaM','tempoS','ritmo','chegadaS'])if(typeof d[k]==='number'&&Number.isFinite(d[k])&&d[k]>=0)self.dados[k]=d[k];for(const k of ['terminou','pausado','desistiu'])if(typeof d[k]==='boolean')self.dados[k]=d[k];if(typeof d.actividadeId==='string'&&/^[0-9a-f-]{36}$/i.test(d.actividadeId))self.dados.actividadeId=d.actividadeId;mirror();return{handled:true,data:copy(r)}}
+  if(method==='POST'&&action==='entrar'&&self){self.estado='aceite';mirror();return{handled:true,data:copy(r)}}
+  if(method==='POST'&&action==='sair'&&self){self.estado=b.recusar?'recusado':'saiu';mirror();return{handled:true,data:{ok:true}}}
+ }
  // Room chats start empty: not a real conversation.
  if(method==='GET'&&action==='mensagens')return{handled:true,data:[]};
  return{handled:false};

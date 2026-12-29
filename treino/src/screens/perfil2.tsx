@@ -20,6 +20,7 @@ import { DEMO_WORLD } from '../lib/demo-config';
 import { api, apiUrl, useSession } from '../lib/api';
 import { useAction, useApi } from '../lib/query';
 import { pickMedia } from '../lib/access';
+import {getShareDraft,removeShareDraft} from '../lib/share-draft';
 import { dayMonth, dur, first, hhmm, km, pace, when } from '../lib/fmt';
 import {NoticeAvatar,toneFor,relativeTime,destination,actionLabel,type Notice} from './home-notice-island';
 
@@ -135,7 +136,7 @@ export function PerfilScreen(){
     </>}
    </Animated.ScrollView>
    <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><ProfileIsland top expanded={top} onToggle={()=>{setTop(v=>!v);setBottom(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></Animated.View>
-   <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:3,paddingBottom:Math.max(ins.bottom,7),opacity:overlay?0:1}}><ProfileIsland expanded={bottom} onToggle={()=>{setBottom(v=>!v);setTop(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></View>
+   <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:3,paddingBottom:7,opacity:overlay?0:1}}><ProfileIsland expanded={bottom} onToggle={()=>{setBottom(v=>!v);setTop(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></View>
   </View>
  </Screen>;
 }
@@ -178,7 +179,7 @@ function Atleta({id}:{id:string}){
         <RunnerSection title="Marcas pessoais" eyebrow="Competição">
    <View style={{backgroundColor:C.ink,borderRadius:23,padding:16,gap:10}}><Text style={{...T.lab,color:C.dkMuted}}>Tu vs {name}</Text><Text style={{fontFamily:'Outfit_500Medium',fontSize:36,color:C.paper}}>{r.frenteAFrente??'—'}</Text><Text style={{...T.small,color:C.dkMuted}}>Histórico de desafios entre vocês</Text><View style={{flexDirection:'row',gap:5}}>{(['5k','10k','21k'] as const).map(k=><View key={k} style={{flex:1,minWidth:0,borderRadius:15,padding:10,backgroundColor:C.dk2,gap:4}}><Text style={{...T.small,color:C.dkMuted}}>{k.replace('k',' km')}</Text><Text style={{fontFamily:'Outfit_500Medium',fontSize:15,color:C.paper}} adjustsFontSizeToFit numberOfLines={1}>{fmtTime(p.marcas?.[k])}</Text></View>)}</View></View>
    <RunnerTile label="Desafiar na sombra" icon="ghost" desc="Corre contra a marca do atleta" href={`/sombra/desafiar?atleta=${id}`}/>
-   {p.aceitaPatrocinios?<RunnerTile label="Patrocinar" icon="star" desc="Consultar media kit" href={`/media-kit?id=${id}`}/>:null}
+   {(p.aceitaPatrocinios||DEMO_WORLD)?<RunnerTile label="Patrocinar" icon="star" desc="Consultar media kit" href={`/media-kit?id=${id}`}/>:null}
   </RunnerSection>
     </View>
    </Animated.ScrollView>
@@ -234,20 +235,20 @@ export function DenunciarScreen() {
   ];
   const send = useAction(async () => setDone(await api('/denuncias', { method: 'POST', body: { alvo: p.alvo ?? 'atleta', id: p.msg ?? p.id, motivo: reasons[motivo]![0], texto, anexarMensagens: anexar, bloquear: bloq } })));
   const name = first(who.data?.nome ?? '');
+  const unblock=useAction(async()=>{await api(`/bloqueios/${p.id}`,{method:'DELETE'});router.canGoBack()?router.back():router.replace('/comunidade');});
   if (done)
     return (
-      <Screen eyebrow="Em análise" title="Denúncia enviada" footer={<Two><Btn2 label="Desbloquear" onPress={async () => (await api(`/bloqueios/${p.id}`, { method: 'DELETE' }).catch(() => {}), router.back())} /><Btn label="Voltar à Comunidade" onPress={() => router.replace('/comunidade')} /></Two>}>
+      <Screen eyebrow="Em análise" title="Denúncia enviada" footer={<Two>{done.bloqueado?<Btn2 label={unblock.busy?'A desbloquear…':'Desbloquear'} onPress={()=>{if(!unblock.busy)void unblock.run();}}/>:<Btn2 label="Voltar" onPress={()=>router.canGoBack()?router.back():router.replace('/comunidade')}/>}<Btn label="Voltar à Comunidade" onPress={() => router.replace('/comunidade')} /></Two>}>
+        {unblock.error?<Problem error={unblock.error}/>:null}
         {done.bloqueado ? <Note tone="g">{`${name} foi bloqueado.`}</Note> : null}
         <Summary rows={[['Referência', done.ref], ['Resposta', 'Até 24 h, por notificação'], ...(done.bloqueado ? [['Bloqueio', 'Ele deixa de te ver e de te escrever'] as [string, string]] : []), ...(done.desafiosSuspensos ? [['Desafios entre os dois', 'Suspensos · entradas devolvidas'] as [string, string]] : [])]} />
       </Screen>
     );
   return (
-    <Screen back eyebrow={who.data?.nome ?? ''} title="Denunciar" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : 'Enviar denúncia'} onPress={send.run} /></View>}>
-      <Lab>Motivo</Lab>
-      {reasons.map(([k, t, s], i) => (
-        <Choice key={k} t={t} s={s} on={motivo === i} onPress={() => setMotivo(i)} />
-      ))}
-      <Input label="O que aconteceu" value={texto} onChangeText={setTexto} multiline placeholder="Mensagens ofensivas depois do desafio" />
+    <Screen back eyebrow={who.data?.nome ?? ''} title="Denunciar" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : 'Enviar denúncia'} disabled={send.busy||!(p.msg||p.id)||motivo===5&&!texto.trim()} onPress={send.run} /></View>}>
+      <View style={{padding:14,borderRadius:22,backgroundColor:C.ink,gap:7}}><Icon name="shield" color={C.accent} size={28}/><Text style={{...T.h3,color:C.paper}}>Protege a comunidade</Text><Text style={{...T.small,color:C.dkMuted}}>Escolhe o motivo. A equipa de moderação analisa a denúncia; podes decidir se também queres bloquear o contacto.</Text></View>
+      <RunnerSection title="Motivo da denúncia">{reasons.map(([k,t,desc],i)=><Press key={k} accessibilityRole="radio" accessibilityState={{checked:motivo===i}} onPress={()=>setMotivo(i)} style={{borderRadius:20,borderWidth:1,borderColor:motivo===i?C.accent:C.line,padding:13,flexDirection:'row',gap:10,alignItems:'center'}}><Check on={motivo===i}/><View style={{flex:1,minWidth:0}}><Text style={T.bodyStrong}>{t}</Text><P>{desc}</P></View></Press>)}</RunnerSection>
+      <Input label="O que aconteceu" value={texto} onChangeText={setTexto} maxLength={1000} multiline placeholder="Mensagens ofensivas depois do desafio" />
       <Toggle title="Anexar as últimas mensagens" sub="Só as que ele te enviou" value={anexar} onChange={setAnexar} />
       <Toggle title="Bloquear também" sub="Podes desbloquear depois" value={bloq} onChange={setBloq} />
       <Note>{`A denúncia é anónima. ${name || 'A pessoa'} não sabe quem denunciou. Respondemos em 24 h.`}</Note>
@@ -265,10 +266,10 @@ export function SeguidoresScreen(){
  const d=q.data,raw=Array.isArray(d?.lista)?d.lista:[],items=raw.filter((a:any)=>!qq.trim()||normalizedName(a.nome+' '+(a.utilizador??'')).includes(normalizedName(qq.trim())));
  const toggle=async(a:any)=>{if(busy)return;setBusy(a.atletaId);setError(null);try{await api(`/atletas/${a.atletaId}/seguir`,{method:a.segues?'DELETE':'POST'});q.reload();}catch(e){setError((e as Error).message);}finally{setBusy(null);}};
  const row=(a:any)=><AthleteListRow key={a.atletaId} person={{...a,id:a.atletaId}} sub={a.sub||undefined} following={!!a.segues} busy={busy===a.atletaId} onFollow={a.eu||a.atletaId===me?undefined:()=>toggle(a)} onOpen={()=>go(`/atleta?id=${a.atletaId}`)}/>;
- const ct=d?.contagem,labels=[ct?.seguidores!=null?`Seguidores ${total(ct.seguidores)}`:'Seguidores',ct?.seguindo!=null?`A seguir ${total(ct.seguindo)}`:'A seguir',ct?.pedidos!=null?`Pedidos ${ct.pedidos}`:'Pedidos'].slice(0,lists.length);
+ const ct=d?.contagem,labels=[ct?.seguidores!=null?`Seguidores ${total(ct.seguidores)}`:'Seguidores',ct?.seguindo!=null?`A seguir ${total(ct.seguindo)}`:'A seguir',ct?.pedidos!=null?`Por retribuir ${ct.pedidos}`:'Por retribuir'].slice(0,lists.length);
  const following=items.filter((a:any)=>a.segues),others=items.filter((a:any)=>!a.segues);
  return <Screen back eyebrow={who.data?.nome??'Comunidade'} title="Conexões">
-  <RunnerSearch value={qq} onChange={setQq}/>
+  <RunnerSearch value={qq} onChange={v=>setQq(v.slice(0,60))}/>
   <RunnerSegment items={labels} selected={selected} onChange={setTab}/>
   {error?<Problem error={error}/>:null}{q.error?<Problem error={q.error} onRetry={q.reload}/>:!d?<Loading/>:!items.length?<Empty title="Ninguém aqui ainda" sub={qq?'Não há resultados para essa pesquisa.':'Segue amigos para veres aqui as corridas deles.'}/>:selected===0?<>{following.length?<RunnerSection title="Segues de volta">{following.map(row)}</RunnerSection>:null}{others.length?<RunnerSection title="Outras conexões">{others.map(row)}</RunnerSection>:null}</>:<RunnerSection title={labels[selected]}>{items.map(row)}</RunnerSection>}
  </Screen>;
@@ -288,35 +289,38 @@ export function GruposDeScreen(){
 
 /* ═════════════ PF9 · Nova publicação ═════════════ */
 export function PublicarScreen() {
-  const params=useLocalSearchParams<{actividadeId?:string;tipo?:string;publico?:string;grupo?:string}>();
+  const params=useLocalSearchParams<{actividadeId?:string;tipo?:string;publico?:string;grupo?:string;shareDraft?:string}>();
+  const draft=getShareDraft(params.shareDraft);
   const tipos=['foto','video','corrida','texto'] as const;
   const group=useApi<any>(params.grupo?'/grupos/'+encodeURIComponent(params.grupo)+'/pagina':null);
   const [tipo, setTipo] = useState(()=>Math.max(0,tipos.indexOf(params.tipo as typeof tipos[number])));
-  const [file, setFile] = useState<{ dados: string; duracaoS?: number } | null>(null);
-  const [legenda, setLegenda] = useState('');
-  const [act, setAct] = useState<string | null>(params.actividadeId??null);
-  const [overlay, setOverlay] = useState(true);
+  const [file, setFile] = useState<{ dados: string; duracaoS?: number;poster?:boolean;width?:number;height?:number } | null>(()=>draft?{dados:draft.image,poster:true,width:draft.width,height:draft.height}:null);
+  const [legenda, setLegenda] = useState(draft?.caption??'');
+  const [act, setAct] = useState<string | null>(draft?.activityId??params.actividadeId??null);
+  const [overlay, setOverlay] = useState(!draft);
   const [ends, setEnds] = useState(true);
   const [vis, setVis] = useState(params.publico==='1'?0:1);
   const acts = useApi<any[]>('/actividades');
   const allRuns=(acts.data ?? []).filter(a=>a.desporto==='corrida');
   const runs=allRuns.filter((a,i)=>i<5||a.id===act);
   const valid=(!params.grupo||group.data?.eu?.estado==='activo')&&(tipo<2?!!file:tipo===2?!!act:!!legenda.trim());
-  const pick = useAction(async () => setFile(await pickMedia(tipo === 1 ? 'video' : 'foto')));
+  const pick = useAction(async () => {const picked=await pickMedia(tipo===1?'video':'foto');if(picked){setFile(picked);setOverlay(true)}});
   const pub = useAction(async () => {
     let m: any[] = [];
     if (tipo < 2 && file) {
       const up = await api<any>('/media', { method: 'POST', body: { dados: file.dados }, timeoutMs: 120000 });
       m = [{ url: up.url, tipo: up.tipo, duracaoS: file.duracaoS }];
     }
-    const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: tipos[tipo], legenda:legenda.trim(), media: m, actividadeId: act ?? undefined, sobreposicao: overlay, esconderPontas: ends, visibilidade: params.grupo?'todos':['todos', 'seguidores', 'amigos'][vis],grupoId:params.grupo??undefined } });
+    const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: tipos[tipo], legenda:legenda.trim(), media: m, actividadeId: act ?? undefined, sobreposicao: file?.poster?false:overlay, esconderPontas: file?.poster?true:ends, visibilidade: params.grupo?'todos':['todos', 'seguidores', 'amigos'][vis],grupoId:params.grupo??undefined } });
+    if(params.shareDraft)removeShareDraft(params.shareDraft);
     if(params.grupo){if(router.canGoBack())router.back();else router.replace(`/grupo?id=${params.grupo}`);}else router.replace(`/publicacao?id=${r.id}`);
   });
   return (
     <Screen back eyebrow={params.grupo?(group.data?.nome??"Comunidade do grupo"):"Comunidade"} title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || !valid} onPress={pub.run} /></View>}>
-      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida','Texto']} selected={tipo} onChange={(i) => (setTipo(i), setFile(null))} />
+      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida','Texto']} selected={tipo} onChange={(i) => {setTipo(i);setFile(i===0&&draft?{dados:draft.image,poster:true,width:draft.width,height:draft.height}:null);setOverlay(!(i===0&&draft))}} />
       <P>{params.grupo?"Partilha um momento com os membros desta comunidade.":"Partilha um momento, uma marca ou a tua última corrida com a comunidade."}</P>{params.grupo&&group.error?<Problem error={group.error} onRetry={group.reload}/>:null}
-      {tipo < 2 ? (
+      {params.shareDraft&&!draft&&!file?<Note tone="a">A imagem de partilha já não está disponível. Volta ao resultado para a recriar.</Note>:null}
+      {tipo===0&&file?.poster?<View style={{gap:8}}><Image testID="composer-exact-share-image" accessibilityLabel="Imagem que será publicada" source={{uri:file.dados}} style={{width:'100%',aspectRatio:(file.width??1080)/(file.height??1350),borderRadius:20,backgroundColor:C.ink}} resizeMode="contain"/><Note tone="g">Esta é a imagem final. A publicação não vai cortar ou voltar a desenhar o cartaz.</Note><Btn2 label="Substituir por outra fotografia" onPress={pick.run}/></View>:tipo < 2 ? (
         <Press onPress={pick.run} style={{ height: 200, borderRadius:24, overflow:'hidden', backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
           {file && tipo === 0 ? <Image source={{ uri: file.dados }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" /> : null}
           <Icon name={file ? 'check' : tipo ? 'camera' : 'image'} color={C.accent} size={30} />
@@ -324,13 +328,13 @@ export function PublicarScreen() {
         </Press>
       ) : null}
       <Input label={tipo===3?'O que queres partilhar?':'Legenda'} value={legenda} onChangeText={t=>setLegenda(t.slice(0,500))} placeholder={tipo===3?'Partilha uma ideia ou um momento da corrida…':'Marginal ao nascer. Recorde dos 10 km.'} multiline />
-      <View style={{gap:5}}><Text style={T.h3}>Ligar a uma corrida</Text><P>{tipo===2?'Escolhe a corrida que queres partilhar.':'Opcional: adiciona os dados de uma corrida à publicação.'}</P></View>
+      {!file?.poster?<><View style={{gap:5}}><Text style={T.h3}>Ligar a uma corrida</Text><P>{tipo===2?'Escolhe a corrida que queres partilhar.':'Opcional: adiciona os dados de uma corrida à publicação.'}</P></View>
       {acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : !acts.data ? <Loading /> : !runs.length ? <Empty title="Ainda sem corridas" sub="Grava uma corrida para a poderes partilhar." action={<Mini label="Nova corrida" href="/nova-corrida" />} /> : null}
       {runs.map((a, i) => (
         <Pressable accessibilityRole="radio" accessibilityState={{checked:act===a.id}} key={a.id} onPress={()=>setAct(act===a.id?null:a.id)} style={{padding:13,backgroundColor:C.paper,borderRadius:19,borderColor:act===a.id?C.accent:C.line,borderWidth:1,flexDirection:'row',alignItems:'center',gap:10}}><View style={{width:42,height:42,borderRadius:21,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name="run" size={22}/></View><View style={{flex:1}}><Text style={T.bodyStrong}>{km(a.distanciaM,1)} km · {dur(a.tempoMovimentoS)}</Text><Text style={[T.small,{color:C.muted}]}>{when(a.inicio)} · {pace(a.distanciaM>0?a.tempoMovimentoS*1000/a.distanciaM:null)} /km</Text></View><Check on={act===a.id}/></Pressable>
       ))}
       {act && tipo < 2 ? <Toggle title="Mapa e ritmo por cima" sub={tipo === 1 ? 'Por cima do vídeo' : 'Por cima da foto'} value={overlay} onChange={setOverlay} /> : null}
-      {act ? <Toggle title="Esconder início e fim" sub="Os primeiros e últimos 200 m" value={ends} onChange={setEnds} /> : null}
+      {act ? <Toggle title="Esconder início e fim" sub="Os primeiros e últimos 200 m" value={ends} onChange={setEnds} /> : null}</>:<P>{act?'Corrida ligada aos dados do cartaz · início e fim ocultos.':'Resultado partilhado como imagem.'}</P>}
       {params.grupo?<View style={{gap:6,backgroundColor:C.sand,padding:15,borderRadius:20}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Icon name="community" color={C.earth} size={21}/><Text style={T.bodyStrong}>Só membros da comunidade</Text></View><P>A publicação aparece no mural de {group.data?.nome??'este grupo'}, não no teu perfil público.</P></View>:<View style={{gap:8,backgroundColor:C.paper,padding:16,borderRadius:24,borderWidth:1,borderColor:C.line}}><Text style={T.h3}>Quem pode ver?</Text><RunnerSegment items={['Público', 'Seguidores', 'Amigos']} selected={vis} onChange={setVis}/><P>{['Aparece no feed público de todos os atletas.','Só quem te segue pode ver.','Só os teus amigos MUNTU podem ver.'][vis]}</P></View>}
     </Screen>
   );
@@ -344,7 +348,7 @@ export function PublicacaoScreen() {
  const remove=useAction(async()=>{await api('/publicacoes/'+id,{method:'DELETE'});router.canGoBack()?router.back():router.replace('/comunidade?section=feed');});
  const [confirm,setConfirm]=useState(false);
  const p=q.data;
- if(!p)return <Screen back eyebrow="Comunidade" title="Publicação" footer={<CommentComposer onSend={async t=>{await api('/conversas/pub:'+id+'/mensagens',{method:'POST',body:{texto:t}});c.reload();}}/>}>{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ if(!p)return <Screen back eyebrow="Comunidade" title="Publicação">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
  return <Screen back eyebrow="Comunidade" title="Publicação" footer={<CommentComposer onSend={async t=>{await api('/conversas/pub:'+id+'/mensagens',{method:'POST',body:{texto:t}});c.reload();}}/>}>
    <FeedCard entry={p} post detail onClap={aplausos=>q.setData({...p,aplausos})}/>
    {p.actividade&&!p.eu?<RunnerTile icon="flag" label="Desafiar no percurso" desc="Cria um novo desafio" href={'/desafio?contra='+p.atletaId+'&jogo=percurso'}/>:null}
@@ -362,19 +366,20 @@ export function MediaKitScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const me = useSession((s) => s.userId);
   const mine = !id || id === me;
-  const q = useApi<any>(`/atletas/${id ?? me}/media-kit`);
+  const q = useApi<any>(id||me?`/atletas/${id ?? me}/media-kit`:null);
   const k = q.data;
-  if (!k) return <Screen back eyebrow="Media kit" title="…">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
+  if (!k) return <Screen back eyebrow="Media kit" title="Media kit">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   return (
-    <Screen back eyebrow={mine ? 'Assim te vêem as marcas' : 'Patrocínio'} title={k.nome} footer={mine ? <Btn2 label="Voltar ao meu kit" href="/patrocina-me" /> : <Btn label="Propor patrocínio" href={`/proposta-patrocinio?id=${k.atletaId}`} />}>
+    <Screen back eyebrow={mine ? 'Assim te vêem as marcas' : 'Patrocínio'} title={k.nome} footer={mine ? <Btn2 label="Voltar ao meu kit" href="/patrocina-me" /> : <Btn label="Propor patrocínio" disabled={!k.aceita||!(k.pacotes??[]).length} href={`/proposta-patrocinio?id=${k.atletaId}`} />}>
       {mine ? <Note tone="a">Pré-visualização. Só tu vês esta faixa.</Note> : null}
-      <Person first name={k.nome} color={k.cor} photo={k.foto} sub={`${k.aceita ? 'Aceita patrocínios' : 'Não aceita patrocínios agora'} · ${k.cidade ?? 'Luanda'}`} />
+      <RunnerHero person={{...k,id:k.atletaId}} mine={mine} relation={k.aceita?'Disponível para patrocínio':'Não disponível para patrocínio'}><Text style={{...T.small,color:C.dkMuted}}>Media kit · Corrida e comunidade</Text></RunnerHero>
       <StatsRow items={[[mil(k.seguidores), 'Seguidores'], [String(k.corridasMes), 'Corridas/mês'], [mine ? String(k.eventosAno) : String(k.vitorias), mine ? 'Eventos' : 'Vitórias']]} />
-      <Lab>Pacotes</Lab>
-      {k.pacotes.map((p: any, i: number) => (
-        <Row key={i} first={i === 0} title={p.t} sub={p.s} right={<Txt style={T.bodyStrong}>{kz(p.valorKz)}</Txt>} />
+      <RunnerSection title="Pacotes de colaboração" eyebrow="Patrocínio">
+      {(k.pacotes??[]).map((p: any, i: number) => (
+        <View key={i} style={{backgroundColor:C.sand,borderRadius:20,padding:15,gap:7}}><Text style={T.h3}>{p.t}</Text><P>{p.s}</P><Text style={{...type(21,600),color:C.ink}}>{kz(p.valorKz)}</Text></View>
       ))}
-      {!k.pacotes.length ? <P>Ainda sem pacotes.</P> : null}
+      {!(k.pacotes??[]).length ? <Empty title="Sem pacotes disponíveis" sub="Este atleta ainda não disponibilizou uma oferta."/> : null}
+      </RunnerSection>
       <Summary rows={[...(k.publicoLuandaPct != null ? [['Público em Luanda', `${k.publicoLuandaPct}%`] as [string, string]] : []), ['Entregas', k.entregas]]} />
       <Note>A marca paga directamente ao atleta. O MUNTU verifica as entregas e não recebe comissão.</Note>
     </Screen>
@@ -384,28 +389,34 @@ export function MediaKitScreen() {
 /* ═════════════ PB2 · Proposta de patrocínio ═════════════ */
 export function PropostaPatrocinioScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const k = useApi<any>(`/atletas/${id}/media-kit`).data;
-  const [pick, setPick] = useState<number[]>([0]);
+  const info=useApi<any>(id?`/atletas/${id}/media-kit`:null),k=info.data;
+  const [pick, setPick] = useState<number[]>([]);
   const [meses, setMeses] = useState(1);
   const [gps, setGps] = useState(true);
   const [two, setTwo] = useState(true);
   const [marca, setMarca] = useState('');
+  const [demoDone,setDemoDone]=useState(false);
   const total = (k?.pacotes ?? []).filter((_: any, i: number) => pick.includes(i)).reduce((s: number, p: any) => s + p.valorKz, 0) * meses;
   const send = useAction(async () => {
+    if(DEMO_WORLD){setDemoDone(true);haptic('success');return;}
     const r = await api<any>('/salas', { method: 'POST', body: { tipo: 'proposta', titulo: `${marca || 'Marca'} → ${k.nome}`.slice(0, 80), convidados: [id], dados: { marca, pacotes: (k.pacotes ?? []).filter((_: any, i: number) => pick.includes(i)), valorKz: total, meses, verificarGps: gps, duasPartes: two, comissao: 0 } } });
     router.replace(`/acordo?id=${r.id}`);
   });
-  if (!k) return <Screen back eyebrow="Proposta" title="…"><Loading /></Screen>;
+  if (!k) return <Screen back eyebrow="Proposta" title="Proposta de patrocínio">{info.error?<Problem error={info.error} onRetry={info.reload}/>:<Loading/>}</Screen>;
+  if(demoDone)return <Screen back eyebrow="Patrocínio · simulação" title="Proposta preparada" footer={<Btn label="Voltar ao atleta" href={'/atleta?id='+id}/>}>
+    <Note tone="g">Proposta de demonstração preparada. Nenhuma mensagem, contrato ou cobrança foi enviado.</Note><Summary rows={[["Marca",marca],["Atleta",k.nome],["Valor simulado",kz(total)]]}/></Screen>;
+  if(!k.aceita||!(k.pacotes??[]).length)return <Screen back eyebrow="Patrocínio" title="Proposta indisponível"><Empty title="O atleta não recebe propostas agora" sub="Volta ao seu perfil para outras opções." action={<Mini href={'/atleta?id='+id} label="Perfil do atleta"/>}/></Screen>;
   return (
-    <Screen back eyebrow={`${marca || 'A tua marca'} → ${k.nome}`} title="Proposta" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : 'Enviar proposta'} disabled={!pick.length || !marca.trim()} onPress={send.run} /></View>}>
-      <Input label="Marca" value={marca} onChangeText={setMarca} placeholder="SportZone" />
+    <Screen back eyebrow={`${marca || 'A tua marca'} → ${k.nome}`} title="Proposta" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : 'Enviar proposta'} disabled={send.busy||!pick.length || !marca.trim()} onPress={send.run} /></View>}>
+      <RunnerHero person={{...k,id:k.atletaId}} relation="Proposta comercial · sem cobrança nesta etapa"/>
+      <Input label="Marca" value={marca} onChangeText={setMarca} maxLength={60} placeholder="Nome da marca" />
       <Lab>Pacotes</Lab>
-      <Chips multi options={k.pacotes.map((p: any) => p.t)} value={pick} onChange={setPick} />
+      {k.pacotes.map((p:any,i:number)=><Press key={i} accessibilityRole="checkbox" accessibilityState={{checked:pick.includes(i)}} onPress={()=>setPick(old=>old.includes(i)?old.filter(x=>x!==i):[...old,i])} style={{flexDirection:'row',gap:12,borderRadius:20,borderWidth:1,borderColor:pick.includes(i)?C.accent:C.line,padding:14,alignItems:'center'}}><Check on={pick.includes(i)}/><View style={{flex:1,minWidth:0}}><Text style={T.bodyStrong}>{p.t}</Text><P>{p.s}</P><Txt style={T.bodyStrong}>{kz(p.valorKz)}/mês</Txt></View></Press>)}
       <Lab>Duração</Lab>
-      <Seg options={['1 mês', '3 meses', '6 meses']} value={[1, 3, 6].indexOf(meses)} onChange={(i) => setMeses([1, 3, 6][i]!)} />
+      <RunnerSegment items={['1 mês','3 meses','6 meses']} selected={[1,3,6].indexOf(meses)} onChange={i=>setMeses([1,3,6][i]!)}/>
       <Toggle title="Verificar por GPS" sub="Cada corrida conta como entrega" value={gps} onChange={setGps} />
       <Toggle title="Pagar em 2 partes" sub="50% ao aceitar, 50% no fim" value={two} onChange={setTwo} />
-      <Summary rows={[['Valor total', kz(total)], ['Quem paga', 'A marca, directamente ao atleta'], ['Comissão MUNTU', '0 Kz']]} />
+      <View style={{padding:16,borderRadius:23,backgroundColor:C.ink,gap:7}}><Text style={{...T.small,color:C.dkMuted}}>TOTAL PROPOSTO · {meses} {meses===1?'MÊS':'MESES'}</Text><Text style={{...type(30,600),color:C.paper}}>{kz(total)}</Text><Text style={{...T.small,color:C.dkMuted}}>A marca paga directamente ao atleta. Comissão MUNTU: 0 Kz. Nenhuma cobrança é feita ao enviar a proposta.</Text></View>
     </Screen>
   );
 }
@@ -426,7 +437,7 @@ export function NotificacoesScreen() {
  const today=new Date().toDateString(),week=Date.now()-7*86400000;
  const blocks=[['Hoje',list.filter(n=>new Date(n.quando).toDateString()===today)],['Esta semana',list.filter(n=>new Date(n.quando).toDateString()!==today&&Date.parse(n.quando)>=week)],['Antes',list.filter(n=>Date.parse(n.quando)<week)]] as const;
  return <Screen back eyebrow={unread?unread+' por ler':'Estás em dia'} title="Notificações" right={<Mini label="Preferências" href="/avisos"/>}>
- <Seg options={['Tudo','Por ler','Desafios','Grupo','Dinheiro']} value={tab} onChange={setTab}/>
+ <RunnerSegment items={['Tudo','Por ler','Desafios','Grupo','Dinheiro']} selected={tab} onChange={setTab}/>
  {unread>0?<Mini label="Marcar tudo como lido" onPress={()=>void mark()}/>:null}
  {q.error?<Problem error={q.error} onRetry={q.reload}/>:null}
  {error?<Note tone="r">{error}</Note>:null}

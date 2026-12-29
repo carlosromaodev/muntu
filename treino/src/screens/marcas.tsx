@@ -8,7 +8,8 @@ import { QrScanner } from '../qr';
 import { Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Problem, Row, Screen, St, Stats, Toggle, Two, Txt, Up } from '../ui';
 import { BigStat, Check, copy, IconBox, ini, kz, Person, Progress, QR, SegSimple, ShareScreen, Summary } from '../kit';
 import { api, useSession, uuidv7 } from '../lib/api';
-import { useApi } from '../lib/query';
+import { useAction, useApi } from '../lib/query';
+import { OrgPanel, OrgSection, validClock } from './organizer-ui';
 import { createRoom, joinRoom, patchMember, patchRoom, useRoom, useRooms, type Room, type RoomMember } from '../lib/rooms';
 import { dayMonth, first, hhmm, km, num, weekday } from '../lib/fmt';
 
@@ -48,12 +49,12 @@ export function MarcasScreen() {
     <Screen back eyebrow="Empresas que te desafiam" title="Desafios de marca">
       {(list.data ?? []).filter((r) => r.estado !== 'rascunho' || r.dono).map((r, i) => (
         <Up key={r.id} delay={Math.min(i * 40, 200)}>
-          <Card tone={i === 0 ? 'ink' : 'sand'} href={`/marca?id=${r.id}`}>
+          <OrgPanel tone={i===0?"ink":"paper"} icon="trophy" label={r.dados.marca} title={r.titulo} onPress={()=>router.push(`/marca?id=${r.id}`)}>
             <Lab color={i === 0 ? C.accent : undefined}>{r.dono ? 'O teu desafio' : 'Desafio de marca'}</Lab>
-            <Txt style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 20, color: i === 0 ? C.paper : C.ink }}>{r.dados.marca}</Txt>
-            <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 16, color: i === 0 ? C.paper : C.ink }}>{r.titulo}</Txt>
+
+
             <Text style={[T.body, { color: i === 0 ? C.dkMuted : C.grey }]}>{`Prémio: ${r.dados.premio} · ${r.participantes} inscritos${daysLeft(r.dados.ate) !== null ? ` · faltam ${daysLeft(r.dados.ate)} dias` : ''}`}</Text>
-          </Card>
+          </OrgPanel>
         </Up>
       ))}
       {list.data && !list.data.length ? <Empty title="Ainda sem desafios de marca" sub="Quando uma marca lançar um desafio na tua cidade, aparece aqui." /> : null}
@@ -74,14 +75,15 @@ export function MarcaScreen() {
   const r = q.data;
   const prog = useProgress(r);
   const me = useSession((s) => s.userId);
-  const [err, setErr] = useState<string | null>(null);
+  const [err,setErr]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
   if (!r) return <Screen back eyebrow="Desafio de marca" title="…">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
-  if (r.gerir) return <Painel r={r} />;
+  if (r.gerir) return <Painel r={r} reload={q.reload} />;
   const joined = !!r.eu && !['convidado', 'recusado', 'saiu'].includes(r.eu.estado);
   const done = prog.feito >= prog.meta;
   if (joined && done) return <Premio r={r} />;
   const join = async () => {
-    setErr(null);
+    if(busy)return;setBusy(true);setErr(null);
     try {
       await joinRoom(r.id);
       if (me) await patchMember(r.id, me, { dados: { desde: new Date().toISOString() } });
@@ -89,15 +91,12 @@ export function MarcaScreen() {
       q.reload();
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   const unit = r.dados.tipo === 'km' ? 'km' : r.dados.tipo === 'territorio' ? 'círculos' : '';
   return (
-    <Screen back eyebrow={`Patrocinado por ${r.dados.marca}`} title={r.titulo} footer={<Two><Btn2 label="Partilhar" href={`/marca/partilhar?id=${r.id}`} />{joined ? <Btn label={r.dados.tipo === 'territorio' ? 'Fechar um círculo' : 'Correr'} href={r.dados.tipo === 'territorio' ? '/territorio/fechar' : '/correr'} /> : <Btn label="Inscrever-me grátis" onPress={join} />}</Two>}>
-      <Card tone="ink">
-        <Lab color={C.accent}>Prémio para quem completar</Lab>
-        <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 20, color: C.paper }}>{r.dados.premio}</Txt>
-      </Card>
+    <Screen back eyebrow={`Patrocinado por ${r.dados.marca}`} title={r.titulo} footer={<Two><Btn2 label="Partilhar" href={`/marca/partilhar?id=${r.id}`} />{joined ? <Btn label={r.dados.tipo === 'territorio' ? 'Fechar um círculo' : 'Correr'} href={r.dados.tipo === 'territorio' ? '/territorio/fechar' : '/correr'} /> : <Btn label={busy?"A inscrever…":"Inscrever-me grátis"} disabled={busy||r.estado!=="aberta"} onPress={join} />}</Two>}>
+      <OrgPanel tone="ink" label="PRÉMIO PARA QUEM COMPLETAR" icon="gift" title={r.dados.premio} detail={`${r.dados.meta ?? "–"} ${unit} · ${r.dados.ate?dayMonth(r.dados.ate):"Sem prazo indicado"}`} />
       {r.dados.descricao ? <P>{r.dados.descricao}</P> : null}
       {joined ? <Progress left={`Os teus ${unit}`} right={`${unit === 'km' ? prog.feito.toFixed(1).replace('.', ',') : prog.feito} de ${prog.meta}`} pct={prog.feito / prog.meta} /> : null}
       {(r.dados.redes ?? []).map((x: any, i: number) => <Row key={x.rede} first={i === 0} left={<IconBox name="share" />} title={x.conta} sub={x.rede} right={<Mini label="Seguir" onPress={() => copy(x.conta)} />} />)}
@@ -111,13 +110,14 @@ export function MarcaScreen() {
 function Premio({ r }: { r: Room }) {
   const me = useSession((s) => s.userId)!;
   const code = r.eu?.dados.premio?.codigo ?? prizeCode(r, me);
+  const [confirmed,setConfirmed]=useState(!!r.eu?.dados.premio);
+  const [issue,setIssue]=useState<string|null>(null);
   React.useEffect(() => {
     if (!r.eu?.dados.premio) {
-      patchMember(r.id, me, { dados: { premio: { codigo: code, em: new Date().toISOString() } } }).catch(() => {});
-      haptic('success');
-      sound('sucesso');
+      patchMember(r.id, me, { dados: { premio: { codigo: code, em: new Date().toISOString() } } }).then(()=>{setConfirmed(true);haptic("success");sound("sucesso");}).catch(e=>setIssue(String(e.message??e)));
     }
   }, []);
+  if(!confirmed)return <Screen back eyebrow="PRÉMIO" title="A confirmar prémio">{issue?<Problem error={issue}/>:<Loading/>}</Screen>;
   return (
     <Screen back eyebrow={`${r.dados.meta} de ${r.dados.meta} · feito`} title="Ganhaste!" footer={<Two><Btn2 label="Partilhar" href={`/marca/partilhar?id=${r.id}`} /><Btn label="Guardar" onPress={() => copy(code)} /></Two>}>
       <Card tone="orange">
@@ -134,21 +134,21 @@ function Premio({ r }: { r: Room }) {
 }
 
 /* ═════════════ PA3 · Painel da marca ═════════════ */
-function Painel({ r }: { r: Room }) {
+function Painel({r,reload}:{r:Room;reload:()=>void}) {
   const ath = r.membros.filter((m) => !m.eu);
   const done = ath.filter((m) => m.dados.premio);
   const [code, setCode] = useState('');
   const [scan, setScan] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg,setMsg]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
+  const stateChange=useAction(async(i:number)=>{await patchRoom(r.id,{estado:(["rascunho","aberta","terminada"] as const)[i]});reload();});
   const redeem = async (raw: string) => {
     const c = raw.replace(/^PR:/, '').trim().toUpperCase();
     const m = done.find((x) => String(x.dados.premio.codigo).toUpperCase() === c);
     setScan(false);
     if (!m) return setMsg('Código não encontrado neste desafio.');
     if (m.dados.levantado) return setMsg('Este prémio já foi levantado.');
-    await patchMember(r.id, m.atletaId, { dados: { levantado: new Date().toISOString() } }).catch(() => {});
-    haptic('success');
-    setMsg(`Prémio entregue (${c}).`);
+    if(busy)return;setBusy(true);try{await patchMember(r.id,m.atletaId,{dados:{levantado:new Date().toISOString()}});reload();haptic("success");setMsg(`Prémio entregue (${c}).`);}catch(e){setMsg(`Erro: ${(e as Error).message}`);}finally{setBusy(false);}
   };
   if (scan) return <Screen dark back={() => setScan(false)} eyebrow="Prémio" title="Ler código"><QrScanner hint="Lê o QR do prémio" onCode={redeem} accept={(x) => (x.startsWith('PR:') ? x : null)} /></Screen>;
   const byDay = new Map<string, number>();
@@ -168,8 +168,9 @@ function Painel({ r }: { r: Room }) {
       <Input label="Código de prémio" value={code} onChangeText={setCode} placeholder="AP-7731-CB" />
       <Mini label="Validar código" filled onPress={() => redeem(code)} />
       {msg ? <Note tone="k">{msg}</Note> : null}
+      {stateChange.error?<Problem error={stateChange.error}/>:null}
       <Lab>Estado</Lab>
-      <SegSimple options={['Rascunho', 'Publicado', 'Terminado']} value={r.estado === 'rascunho' ? 0 : r.estado === 'terminada' ? 2 : 1} onChange={(i) => patchRoom(r.id, { estado: (['rascunho', 'aberta', 'terminada'] as const)[i] }).catch(() => {})} />
+      <SegSimple options={['Rascunho', 'Publicado', 'Terminado']} value={r.estado === 'rascunho' ? 0 : r.estado === 'terminada' ? 2 : 1} onChange={i=>!stateChange.busy&&stateChange.run(i)} />
       <Note>Só vês números e os códigos de quem completou: nunca nomes, percursos ou localização.</Note>
     </Screen>
   );
@@ -189,19 +190,23 @@ export function MarcaProporScreen() {
   const [conta, setConta] = useState('');
   const [kit, setKit] = useState('');
   const [err, setErr] = useState<string | null>(null);
-  const o = Number(orc.replace(/\D/g, '')) || 0;
+  const o = Number(orc.replace(/\D/g,''))||0;
+  const [busy,setBusy]=useState(false);
+  const [review,setReview]=useState(false);
   const send = async () => {
-    setErr(null);
+    if(busy)return;setBusy(true);setErr(null);
     try {
       const r = await createRoom({ tipo: 'desafio-marca', titulo: titulo.trim(), visibilidade: 'publica', estado: 'aberta', dados: { marca: marca.trim(), objectivo: ['notoriedade', 'seguidores', 'vendas'][obj], tipo: TYPES[tipo]!.k, meta: Number(meta) || 1, premio: premio.trim(), orcamentoKz: o, ate: new Date(Date.now() + dias * 86_400_000).toISOString(), redes: redes.map((x) => ({ rede: x, conta: conta.trim() || `@${marca.trim().toLowerCase().replace(/\s/g, '')}` })), kit: kit.trim() || null } });
       haptic('success');
       router.replace(`/marca?id=${r.id}`);
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   return (
-    <Screen back eyebrow="Para empresas" title="Novo desafio" footer={<Btn label="Publicar desafio" disabled={marca.trim().length < 2 || titulo.trim().length < 3 || !premio.trim()} onPress={send} />}>
+    <Screen back eyebrow="Para empresas" title="Novo desafio" footer={<Btn label={busy?"A publicar…":review?"Confirmar publicação":"Rever desafio"} disabled={busy||marca.trim().length<2||titulo.trim().length<3||!premio.trim()||!Number.isFinite(Number(meta))||Number(meta)<=0} onPress={()=>review?send():setReview(true)} />}>
+      <OrgPanel label="PARCERIA MUNTU" title="Cria uma experiência de corrida" detail="Define um desafio, um objectivo e uma recompensa." icon="trophy" />
+      {review?<Note tone="a">Confirma a publicação depois de rever os dados da campanha.</Note>:null}
       <Input label="Marca" value={marca} onChangeText={setMarca} placeholder="Água Pura" />
       <Input label="Título" value={titulo} onChangeText={setTitulo} placeholder="50 km em Novembro" />
       <Lab>Objectivo</Lab>
@@ -221,7 +226,7 @@ export function MarcaProporScreen() {
       <Lab>Redes a promover</Lab>
       <Chips multi options={['Instagram', 'TikTok', 'Facebook', 'Site']} value={['Instagram', 'TikTok', 'Facebook', 'Site'].map((x, i) => (redes.includes(x) ? i : -1)).filter((i) => i >= 0)} onChange={(x) => setRedes(x.map((i) => ['Instagram', 'TikTok', 'Facebook', 'Site'][i]!))} />
       <Input label="Conta" value={conta} onChangeText={setConta} placeholder="@aguapura.ao" />
-      {o ? <Summary rows={[['Alcance estimado', `${num(Math.round(o / 1800))}–${num(Math.round(o / 1450))} pessoas`]]} /> : null}
+      {o?<Note>Orçamento indicativo da campanha. Não representa cobrança nem garantia de alcance.</Note>:null}
       {err ? <Problem error={err} /> : null}
     </Screen>
   );
@@ -229,7 +234,8 @@ export function MarcaProporScreen() {
 
 export function MarcaPartilharScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const r = useRoom(id, 0, 'desafio-marca').data;
+  const q=useRoom(id,0,"desafio-marca"),r=q.data;
+  if(!r)return <Screen back eyebrow="Partilhar" title="Desafio de marca">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
   return <ShareScreen kicker={r ? `Desafio ${r.dados.marca}` : 'Desafio de marca'} title={r?.titulo ?? '…'} sub={r ? `Prémio: ${r.dados.premio}` : ''} />;
 }
 
@@ -243,6 +249,7 @@ export function ParceirosScreen() {
   const list = (cat.data ?? []).filter((x) => x.ambito === 'parceiro' && (!c || catOf(`${x.parceiro} ${x.titulo}`) === c));
   return (
     <Screen back eyebrow={`${num(r.data?.pontos ?? 0)} pontos · Luanda`} title="Parceiros">
+      <OrgPanel label="RECOMPENSAS" title="Corre e ganha benefícios" detail="Descobre os parceiros e troca os pontos que conquistaste." icon="gift" tone="ink"/>
       <SegSimple options={CATS} value={c} onChange={setC} />
       {list.map((x, i) => <Row key={x.id} first={i === 0} left={<IconBox name="gift" />} title={x.parceiro} sub={`${x.titulo} · ${num(x.pontos)} pts`} right={<Mini label="Ver" href={`/parceiro?id=${x.id}`} />} />)}
       {cat.data && !list.length ? <Empty title="Sem parceiros nesta categoria" /> : null}
@@ -258,25 +265,27 @@ export function ParceiroScreen() {
   const r = useApi<any>('/recompensas');
   const [err, setErr] = useState<string | null>(null);
   const x = (cat.data ?? []).find((i) => i.id === id && i.ambito === 'parceiro');
-  const pts = r.data?.pontos ?? 0;
+  const pts=r.data?.pontos??0;
+  const [busy,setBusy]=useState(false);
+  const [confirm,setConfirm]=useState(false);
+  const [key]=useState(uuidv7);
   const trade = async () => {
-    setErr(null);
+    if(busy)return;setBusy(true);setErr(null);
     try {
-      const t = await api('/recompensas/trocas', { method: 'POST', body: { itemId: id, chaveIdempotencia: uuidv7() } });
+      const t = await api('/recompensas/trocas', { method: 'POST', body: { itemId: id, chaveIdempotencia:key } });
       haptic('success');
       sound('sucesso');
       router.replace({ pathname: '/cupao', params: { codigo: t.codigo, titulo: x.titulo, parceiro: x.parceiro, ate: t.validoAte, pontos: String(x.pontos) } } as any);
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   if (!x) return <Screen back eyebrow="Parceiro" title="…">{cat.data ? <Empty title="Benefício não encontrado" /> : cat.error ? <Problem error={cat.error} onRetry={cat.reload} /> : <Loading />}</Screen>;
   return (
-    <Screen back eyebrow={x.parceiro} title={x.titulo} footer={<Btn label={pts >= x.pontos ? `Trocar ${num(x.pontos)} pontos` : `Faltam ${num(x.pontos - pts)} pontos`} disabled={pts < x.pontos || x.restantes === 0} onPress={trade} />}>
-      <Card tone="ink">
-        <Lab color={C.accent}>{`Parceiro · ${x.parceiro}`}</Lab>
-        <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 36, color: C.paper }}>{x.titulo}</Txt>
-      </Card>
+    <Screen back eyebrow={x.parceiro} title={x.titulo} footer={<Btn label={busy?"A trocar…":confirm?"Confirmar troca":pts>=x.pontos?`Trocar ${num(x.pontos)} pontos`:`Faltam ${num(x.pontos-pts)} pontos`} disabled={!r.data||busy||pts<x.pontos||x.restantes===0} onPress={()=>confirm?trade():setConfirm(true)} />}>
+      <OrgPanel tone="ink" label={`PARCEIRO · ${x.parceiro}`} title={x.titulo} icon="gift" />
+      {confirm?<Note tone="a">A confirmação debita {num(x.pontos)} pontos do teu saldo.</Note>:null}
+      {r.error?<Problem error={r.error} onRetry={r.reload}/>:null}
       <Summary rows={[['Custa', `${num(x.pontos)} pontos`], ['Ficas com', `${num(Math.max(0, pts - x.pontos))} pontos`], ['Validade', '30 dias'], ...(x.restantes != null ? [['Restantes', String(x.restantes)] as [string, string]] : [])]} />
       <Lab>Condições</Lab>
       <P>Uma troca por pessoa por mês. Não acumula com outras promoções.</P>
@@ -311,11 +320,11 @@ function ListaEventos() {
     <Screen back eyebrow="Corridas da cidade" title="Eventos" footer={<Btn label="Criar evento" href="/eventos?criar=1" />}>
       {events.map((r, i) => (
         <Up key={r.id} delay={Math.min(i * 40, 200)}>
-          <Card tone={r.euEstado && r.euEstado !== 'convidado' ? 'orange' : 'sand'} href={`/eventos?id=${r.id}`}>
+          <OrgPanel icon="calendar" label={r.comeca?`${weekday(r.comeca)} ${dayMonth(r.comeca)}`:"EVENTO"} title={r.titulo} onPress={()=>router.push(`/eventos?id=${r.id}`)}>
             <Lab color={r.euEstado && r.euEstado !== 'convidado' ? C.ink : undefined}>{r.comeca ? `${weekday(r.comeca)} ${dayMonth(r.comeca)} · ${hhmm(r.comeca)}` : ''}</Lab>
-            <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 18 }}>{r.titulo}</Txt>
+
             <P>{`${r.dados.local ?? ''} · ${raceCategories(r.dados.categorias).join(' · ')} · ${r.participantes} inscritos`}</P>
-          </Card>
+          </OrgPanel>
         </Up>
       ))}
       {list.data && !events.length ? <Empty title="Sem eventos de corrida" sub="Os gestores de comunidade publicam aqui corridas abertas à cidade." /> : null}
@@ -336,9 +345,11 @@ function CriarEvento({ grupo }: { grupo?: string }) {
   const [vol, setVol] = useState('12');
   const [aberto, setAberto] = useState(true);
   const [err, setErr] = useState<string | null>(null);
+  const [busy,setBusy]=useState(false);
+  const [review,setReview]=useState(false);
   const days = Array.from({ length: 60 }, (_, i) => new Date(Date.now() + i * 86_400_000));
   const create = async () => {
-    setErr(null);
+    if(busy)return;setBusy(true);setErr(null);
     const d = new Date(days[dia]!);
     const [h, m] = hora.split(':').map((x) => Number(x) || 0);
     d.setHours(h ?? 6, m ?? 30, 0, 0);
@@ -348,10 +359,13 @@ function CriarEvento({ grupo }: { grupo?: string }) {
       router.replace(`/eventos?id=${r.id}`);
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   return (
-    <Screen back eyebrow="Gestão de comunidade" title="Novo evento" footer={<Btn label="Publicar evento" disabled={nome.trim().length < 3 || !cats.length} onPress={create} />}>
+    <Screen back eyebrow="Gestão de comunidade" title="Novo evento" footer={<Btn label={busy?"A publicar…":review?"Confirmar evento":"Rever evento"} disabled={busy||nome.trim().length<3||!cats.length||!validClock(hora)||!local.trim()||!Number.isInteger(Number(vagas))||Number(vagas)<1||(insc!==0&&Number(valor)<=0)} onPress={()=>review?create():setReview(true)} />}>
+      <OrgPanel label="GESTÃO DE COMUNIDADE" title="Uma corrida, uma equipa" detail="Escolhe a data, o local e as condições de participação." icon="calendar"/>
+      {!validClock(hora)?<Note tone="r">Indica a hora em formato 24 h (ex.: 06:30).</Note>:null}
+      {review?<Note tone="a">Revê os dados antes de confirmar publicação.</Note>:null}
       <Input label="Nome" value={nome} onChangeText={setNome} placeholder="Corrida de Natal" maxLength={60} />
       <Lab>Data</Lab>
       <Chips options={days.filter((_, i) => i % 7 === 0 || i < 7).slice(0, 12).map((d) => `${weekday(d).slice(0, 3)} ${dayMonth(d)}`)} value={[Math.max(0, days.filter((_, i) => i % 7 === 0 || i < 7).findIndex((d) => d === days[dia]))]} onChange={(x) => setDia(days.indexOf(days.filter((_, i) => i % 7 === 0 || i < 7)[x[0] ?? 0]!))} />
@@ -379,7 +393,8 @@ function Evento({ id }: { id: string }) {
   const r = q.data;
   const me = useSession((s) => s.userId);
   const [cat, setCat] = useState(0);
-  const [err, setErr] = useState<string | null>(null);
+  const [err,setErr]=useState<string|null>(null);
+  const [busy,setBusy]=useState(false);
   if (!r) return <Screen back eyebrow="Evento" title="…">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
   const categories = raceCategories(r.dados.categorias);
   const joined = !!r.eu && !['convidado', 'recusado', 'saiu'].includes(r.eu.estado);
@@ -391,8 +406,9 @@ function Evento({ id }: { id: string }) {
     );
   }
   if (r.gerir) return <Inscritos r={r} reload={q.reload} />;
+  const pending=joined&&!!r.dados.valorKz&&!["pago","pronto"].includes(r.eu?.estado??"");
   const join = async () => {
-    setErr(null);
+    if(busy)return;setBusy(true);setErr(null);
     try {
       await joinRoom(r.id);
       const n = r.membros.filter((m) => m.dados.dorsal).length;
@@ -402,11 +418,11 @@ function Evento({ id }: { id: string }) {
       q.reload();
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   return (
-    <Screen back eyebrow={`${r.comeca ? `${dayMonth(r.comeca)} · ${hhmm(r.comeca)} · ` : ''}${r.dados.local ?? ''}`} title={r.titulo} footer={joined ? <Btn2 label="Chat do evento" href={`/sala-chat?id=${r.id}`} /> : <Btn label={r.dados.valorKz ? `Inscrever-me · ${kz(r.dados.valorKz)}` : 'Inscrever-me'} disabled={!categories[cat]} onPress={join} />}>
-      {joined ? (
+    <Screen back eyebrow={`${r.comeca ? `${dayMonth(r.comeca)} · ${hhmm(r.comeca)} · ` : ''}${r.dados.local ?? ''}`} title={r.titulo} footer={pending?<Btn label="Concluir pagamento" href={`/pagar?id=${r.id}`} />:joined ? <Btn2 label="Chat do evento" href={`/sala-chat?id=${r.id}`} /> : <Btn label={r.dados.valorKz ? `Inscrever-me · ${kz(r.dados.valorKz)}` : 'Inscrever-me'} disabled={!categories[cat]||busy||r.estado!=="aberta"} onPress={join} />}>
+      {pending?<OrgPanel tone="warn" label="INSCRIÇÃO PENDENTE" title="A confirmar pagamento" detail="O dorsal e check-in ficam disponíveis quando o pagamento for confirmado." icon="wallet" />:joined ? (
         <>
           <Card tone="orange">
             <Lab color={C.ink}>{`Dorsal · ${r.eu?.dados.categoria ?? ''}`}</Lab>
@@ -436,9 +452,8 @@ function Inscritos({ r, reload }: { r: Room; reload: () => void }) {
   const ath = r.membros.filter((m) => !m.eu && m.estado !== 'convidado' && categories.includes(m.dados.categoria));
   const shown = ath.filter((m) => (f === 2 ? !m.dados.checkin : true)).sort((a, b) => (f === 1 ? String(a.dados.categoria).localeCompare(String(b.dados.categoria)) : 0));
   const check = async (m: RoomMember) => {
-    await patchMember(r.id, m.atletaId, { dados: { checkin: new Date().toISOString() } }).catch(() => {});
-    haptic('success');
-    reload();
+    if(r.dados.valorKz&&!["pago","pronto"].includes(m.estado)){setMsg("Pagamento ainda não confirmado.");return false;}
+    try{await patchMember(r.id,m.atletaId,{dados:{checkin:new Date().toISOString()}});haptic("success");reload();return true;}catch(e){setMsg(`Erro: ${(e as Error).message}`);return false;}
   };
   const onCode = async (raw: string) => {
     setScan(false);
@@ -446,16 +461,14 @@ function Inscritos({ r, reload }: { r: Room; reload: () => void }) {
     const m = ath.find((x) => x.atletaId === who);
     if (!m) return setMsg('Este QR não é deste evento.');
     if (m.dados.checkin) return setMsg(`${m.nome} já fez check-in.`);
-    await check(m);
-    setMsg(`Check-in: ${m.nome} · dorsal ${m.dados.dorsal ?? '–'}`);
+    if(await check(m))setMsg(`Check-in: ${m.nome} · dorsal ${m.dados.dorsal ?? '–'}`);
   };
   const byBib = async () => {
     const m = ath.find((x) => String(x.dados.dorsal ?? '') === bib.trim());
     if (!m) return setMsg('Nenhum inscrito com esse dorsal.');
     setScan(false);
     if (m.dados.checkin) return setMsg(`${m.nome} já fez check-in.`);
-    await check(m);
-    setMsg(`Check-in: ${m.nome} · dorsal ${m.dados.dorsal}`);
+    if(await check(m))setMsg(`Check-in: ${m.nome} · dorsal ${m.dados.dorsal}`);
   };
   // CO2A · Ler QR de check-in, com o dorsal escrito à mão quando o QR não lê.
   if (scan)
@@ -469,8 +482,8 @@ function Inscritos({ r, reload }: { r: Room; reload: () => void }) {
     <Screen back eyebrow={`${r.titulo}${r.comeca ? ` · ${dayMonth(r.comeca)}` : ''}`} title={`${ath.length} inscritos`} footer={<Two><Btn2 label="Chat" href={`/sala-chat?id=${r.id}`} /><Btn label="Ler QR de check-in" onPress={() => setScan(true)} /></Two>}>
       <Stats items={[[num(ath.length), 'Inscritos'], [num(ath.filter((m) => m.dados.checkin).length), 'Check-in'], [String(r.dados.voluntarios ?? 0), 'Voluntários']]} />
       <SegSimple options={['Todos', 'Categoria', 'Sem check-in']} value={f} onChange={setF} />
-      {msg ? <Note tone="g">{msg}</Note> : null}
-      {shown.map((m, i) => <Person key={m.atletaId} first={i === 0} name={m.nome} color={m.cor} photo={m.foto} sub={`${m.dados.categoria ?? ''} · dorsal ${m.dados.dorsal ?? '–'}${r.dados.valorKz && m.estado !== 'pago' ? ' · por pagar' : ''}`} right={m.dados.checkin ? <St t="Check-in" tone="g" /> : <Mini label="Check-in" onPress={() => check(m)} />} />)}
+      {msg ? <Note tone={msg.startsWith("Check-in:")?"g":"a"}>{msg}</Note> : null}
+      {shown.map((m, i) => <Person key={m.atletaId} first={i === 0} name={m.nome} color={m.cor} photo={m.foto} sub={`${m.dados.categoria ?? ''} · dorsal ${m.dados.dorsal ?? '–'}${r.dados.valorKz && m.estado !== 'pago' ? ' · por pagar' : ''}`} right={m.dados.checkin ? <St t="Check-in" tone="g" /> : r.dados.valorKz&&!['pago','pronto'].includes(m.estado)?<St t="Pendente" tone="a"/>:<Mini label="Check-in" onPress={()=>check(m)}/>} />)}
       {!ath.length ? <Empty title="Ainda sem inscritos" sub="Partilha o evento no teu grupo." /> : null}
       <Note>O check-in é feito pelo QR da app de cada atleta.</Note>
     </Screen>

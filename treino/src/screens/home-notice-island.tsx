@@ -79,8 +79,8 @@ export function relativeTime(value: string) {
   return minutes < 1 ? 'Agora' : minutes < 60 ? minutes+' min' : minutes < 1440 ? Math.floor(minutes/60)+' h' : Math.floor(minutes/1440)+' d';
 }
 export type IslandContext={eyebrow:string;label:string;detail?:string;avatar?:{nome:string;cor?:string;foto?:string|null};persistent?:boolean;bg?:string;line?:string;icon?:IconName;actions:{label:string;icon:IconName;onPress:()=>void;disabled?:boolean}[]};
-export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite }: {
-  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;
+export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite,inFlow=false }: {
+  notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;inFlow?:boolean;
 }) {
   const paymentOverlay=usePaymentOverlay(x=>x.active);
   const feedback=useInteractionStatus(x=>x.current),ft=feedback?feedbackTone[feedback.phase]:null;
@@ -159,6 +159,9 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   useEffect(()=>{setExpanded(false);setSelected(null);setFailure('');},[running,userId]);
   useFocusEffect(React.useCallback(()=>()=>{setExpanded(false);setSelected(null);},[]));
   const surface = useAnimatedStyle(()=>({width:w.value,height:h.value,borderRadius:interpolate(p.value,[0,1],[h.value/2,26]),backgroundColor:bg.value,borderColor:outline.value}));
+  // On content screens the island reserves a real, animated layout slot.
+  // Map overlays retain the original free-floating positioning.
+  const flowSlot=useAnimatedStyle(()=>({height:Math.max(62,h.value)}));
   const mini = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.42,1],[1,0,0]),transform:[{translateY:-8*p.value}]}));
   const full = useAnimatedStyle(()=>({opacity:interpolate(p.value,[0,.4,1],[0,0,1]),transform:[{translateY:9*(1-p.value)}]}));
   const appear = useAnimatedStyle(()=>({opacity:pulse.value}));
@@ -183,7 +186,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
     const invite=link.match(/^\/desafio\/convites?\?id=([0-9a-f-]{36})$/i);
     close();if(invite&&onOpenInvite){onOpenInvite(invite[1]!);return;}if(quick&&onOpenGroup){onOpenGroup(quick[1]!);return;}router.push(link as never);
   };
-  return <Animated.View testID="home-notice-island" pointerEvents={paymentOverlay?'none':'auto'} accessibilityElementsHidden={paymentOverlay} importantForAccessibility={paymentOverlay?'no-hide-descendants':'auto'} style={[s.surface,surface,paymentOverlay&&{opacity:0}]}>
+  const island=<Animated.View testID="home-notice-island" pointerEvents={paymentOverlay?'none':'auto'} accessibilityElementsHidden={paymentOverlay} importantForAccessibility={paymentOverlay?'no-hide-descendants':'auto'} style={[s.surface,surface,paymentOverlay&&{opacity:0}]}>
     {latest ? <View key={measureKey} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.measure,{width:Math.max(30,max-chrome)}]}>
       <View style={{alignSelf:'flex-start'}} onLayout={e=>{const size=Math.ceil(e.nativeEvent.layout.width);setMeasured(old=>old?.key===measureKey&&old.width===size?old:{key:measureKey,width:size});}}>
         <Text style={s.label} numberOfLines={1}>{previewTone.label}</Text>
@@ -191,7 +194,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
         {!!latest.texto&&<Text style={s.sub} numberOfLines={1}>{latest.texto}</Text>}
       </View>
     </View>:null}
-    <Animated.View pointerEvents={expanded?'none':'auto'} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
+    <Animated.View pointerEvents={expanded?'none':'auto'} aria-hidden={expanded} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
       <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?(feedback?feedback.title+' · '+(ft?.label??''):context?.avatar?context.label+' · opções da conversa':'Expandir opções e notificações'):showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
         {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext&&context?.avatar?<NoticeAvatar person={context.avatar} size={34}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:ft?.accent??C.accent}]}>{feedback&&ft?<Icon name={ft.icon} size={20} color={C.ink}/>:<Mark size={23} color={C.ink}/>}</View>:<NoticeAvatar n={latest} size={latest?36:26}/>}
         <Animated.View style={[s.flex,appear]}>
@@ -203,7 +206,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
         <View testID="notice-expand-chevron" style={[s.expandIcon,{backgroundColor:latest?'#ffffff25':C.dk3}]}><Icon name="down" color={C.paper} size={18}/></View>
       </Pressable>
     </Animated.View>
-    <Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,full,{padding:12}]}>
+    <Animated.View pointerEvents={expanded?'auto':'none'} aria-hidden={!expanded} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[StyleSheet.absoluteFill,full,{padding:12}]}>
       <View style={s.head}>
         <Pressable accessibilityRole="button" accessibilityLabel="Todos os avisos" onPress={()=>{setSelected(null);setFailure('');}} style={s.headLeft}>
           {detail?<Icon name="list" color={C.paper} size={18}/>:<Mark size={21} color={C.accent}/>}
@@ -237,6 +240,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
       </ScrollView>
     </Animated.View>
   </Animated.View>;
+  return inFlow?<Animated.View testID="notice-island-flow-slot" style={[{width:'100%',flexShrink:0,alignSelf:'stretch',justifyContent:'center'},flowSlot]}>{island}</Animated.View>:island;
 }
 const s=StyleSheet.create({
  surface:{backgroundColor:C.ink,alignSelf:'center',overflow:'hidden',borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.23,shadowRadius:10,shadowOffset:{width:0,height:4},elevation:7},

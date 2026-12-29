@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
-import { Text, View } from 'react-native';
+import { Text, View, ScrollView, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { C, T, TERRITORY } from '../theme';
+import { C, T, TERRITORY, type } from '../theme';
+import { Icon, Mark } from '../brand';
+import { StatusIsland } from '../status-island';
+import { RunnerSection, RunnerSegment, RunnerTile } from './athlete-ui';
+import { usePaymentOverlay } from '../lib/payment-overlay';
+import { DEMO_WORLD, DEMO_CENTER } from '../lib/demo-config';
 import { haptic } from '../motion';
 import { RealMap } from '../realmap';
 import type { TerritoryFC } from '../realmap.types';
@@ -9,7 +14,7 @@ import { Btn, Btn2, Card, Empty, Input, Lab, Loading, Mini, Note, P, Press, Prob
 import { BigStat, IconBox, Person, Progress, SegSimple, ShareScreen, Summary } from '../kit';
 import { useHere } from './tabs';
 import { api } from '../lib/api';
-import { useApi } from '../lib/query';
+import { useAction, useApi } from '../lib/query';
 import { dayMonth, dec, first, km } from '../lib/fmt';
 
 /* Território: TE5 disputa, TE6 o meu território, TE7 a tua cor, TE10 histórico, TE11 partilhar. */
@@ -20,51 +25,48 @@ type Mine = { temporada: string; km2: number; circulos: number; cor: string; nom
 
 /* ═════════════ TE6 · O meu território ═════════════ */
 export function MeuTerritorioScreen() {
-  const q = useApi<Mine>('/territorio/meu');
-  const here = useHere();
-  const map = useApi<TerritoryFC>(here ? `/territorio?lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}` : null);
-  const [edit, setEdit] = useState<string | null>(null);
-  const m = q.data;
-  const next = AREAS.find((km2) => (m?.km2 ?? 0) < km2);
-  const days = m?.desde ? Math.max(1, Math.round((Date.now() - +new Date(m.desde)) / 86_400_000)) : 0;
-  const mineOnly = map.data ? { ...map.data, features: map.data.features.filter((f) => f.properties.eu) } : null;
-  const save = async () => {
-    if (!edit || edit.trim().length < 2) return;
-    await api('/territorio/nome', { method: 'PUT', body: { nome: edit.trim() } }).catch(() => {});
-    haptic('success');
-    setEdit(null);
-    q.reload();
-  };
-  return (
-    <Screen back eyebrow="Nome do teu território" title={m?.nome ?? 'O meu território'} footer={<Two><Btn2 label="Partilhar" href="/territorio/partilhar" /><Btn label="Aumentar" href="/territorio/fechar" /></Two>}>
-      {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
-      {!m && !q.error ? <Loading /> : null}
-      {m ? (
-        <>
-          {here ? <RealMap height={220} center={here} zoom={14} territory={mineOnly} /> : null}
-          {edit !== null ? (
-            <View style={{ gap: 8 }}>
-              <Input label="Nome" value={edit} onChangeText={setEdit} maxLength={40} placeholder="Recanto 6AM" />
-              <Two>
-                <Btn2 label="Cancelar" onPress={() => setEdit(null)} />
-                <Btn label="Guardar nome" onPress={save} />
-              </Two>
-            </View>
-          ) : (
-            <Mini label={m.nome ? 'Mudar o nome' : 'Dar um nome'} onPress={() => setEdit(m.nome ?? '')} />
-          )}
-          <Stats items={[[dec(m.km2, 2), 'km²'], [days ? `${days} dia${days === 1 ? '' : 's'}` : '–', 'Posse'], [String(m.defesas), 'Defesas']]} />
-          <Lab>Área conquistada este mês</Lab>
-          {next ? (
-            <Progress left={`${dec(m.km2, 2)} de ${dec(next, 1)} km²`} right={`Faltam ${dec(next - m.km2, 2)} km²`} pct={100 * m.km2 / next} />
-          ) : <P>Já conquistaste pelo menos 2 km² nesta temporada.</P>}
-          <Row left={<IconBox name="list" />} title="Histórico" sub="Ganhos, perdas e defesas" href="/territorio/historico" />
-          <Row left={<View style={{ width: 34, height: 34, backgroundColor: m.cor }} />} title="A tua cor" sub="Única no teu bairro" href="/territorio/cor" />
-          <Row left={<IconBox name="lock" />} title="Segurança" sub="Zona de casa escondida e horários" href="/territorio/regras" />
-        </>
-      ) : null}
-    </Screen>
-  );
+  const q=useApi<Mine>('/territorio/meu'),loc=useHere(),here=DEMO_WORLD?DEMO_CENTER:loc;
+  const map=useApi<TerritoryFC>(here ? `/territorio?lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}` : null);
+  const [edit,setEdit]=useState<string|null>(null),[details,setDetails]=useState(false),[recenter,setRecenter]=useState(0);
+  const overlay=usePaymentOverlay(x=>x.active),m=q.data,{height}=useWindowDimensions();
+  const next=AREAS.find(n=>(m?.km2??0)<n),days=m?.desde?Math.max(1,Math.round((Date.now()-+new Date(m.desde))/86400000)):0;
+  const features=map.data?.features??[],mineOnly=features.filter(f=>f.properties.eu);
+  const save=useAction(async()=>{
+    const nome=edit?.trim();if(!nome||nome.length<2)return;
+    await api('/territorio/nome',{method:'PUT',body:{nome}});
+    haptic('success');setEdit(null);q.reload();map.reload();
+  });
+  const metric=(value:string,label:string)=><View style={{flex:1,minWidth:0,gap:4,paddingHorizontal:4}}><Text style={{...type(22,600),color:C.paper}} adjustsFontSizeToFit numberOfLines={1}>{value}</Text><Text style={{...T.small,color:C.dkMuted}}>{label}</Text></View>;
+  const footer=<View style={{gap:9}}>
+   <View style={{gap:8}}>
+    {q.error?<Problem error={q.error} onRetry={q.reload}/>:!m?<Loading/>:<View style={{gap:7}}>
+      <Press accessibilityLabel={details?'Recolher detalhes do território':'Expandir detalhes do território'} accessibilityState={{expanded:details}} onPress={()=>setDetails(v=>!v)} style={{flexDirection:'row',alignItems:'center',gap:9}}>
+       <View style={{width:37,height:37,borderRadius:19,backgroundColor:m.cor??C.accent,alignItems:'center',justifyContent:'center'}}><Mark color={C.ink} size={22}/></View>
+       <View style={{flex:1,minWidth:0}}><Text style={{...T.small,color:C.dkMuted}}>O MEU TERRITÓRIO</Text><Text numberOfLines={1} style={{...T.h3,color:C.paper}}>{m.nome??'Dar um nome'}</Text></View><Icon name={details?'down':'up'} color={C.paper} size={20}/>
+      </Press>
+      <View style={{flexDirection:'row',gap:6}}>{metric(dec(m.km2??0,2),'km²')}{metric(days?days+' dias':'—','Posse')}{metric(String(m.defesas??0),'Defesas')}</View>
+      {map.error?<Text style={{...T.small,color:C.accent}}>Não foi possível carregar os limites. <Text onPress={map.reload}>Tentar novamente</Text></Text>:null}
+      {!!map.data&&!map.loading&&!map.error&&!mineOnly.length?<Text style={{...T.small,color:C.dkMuted}}>Ainda não existe uma zona tua neste mapa.</Text>:null}
+    </View>}
+    {details&&m?<ScrollView keyboardShouldPersistTaps="handled" style={{maxHeight:Math.min(180,height*.21)}} contentContainerStyle={{gap:8,paddingVertical:4}}>
+      {edit!==null?<><Input label="Nome" value={edit} onChangeText={setEdit} maxLength={40} placeholder="Recanto 6AM"/><Two><Btn2 label="Cancelar" onPress={()=>setEdit(null)}/><Btn label={save.busy?'A guardar…':'Guardar nome'} disabled={save.busy||edit.trim().length<2} onPress={save.run}/></Two>{save.error?<Problem error={save.error}/>:null}</>:<RunnerTile label={m.nome?'Mudar nome':'Dar um nome'} icon="edit" onPress={()=>setEdit(m.nome??'')}/>}
+      {next?<Progress left={dec(m.km2??0,2)+' de '+dec(next,1)+' km²'} right={'Faltam '+dec(next-(m.km2??0),2)+' km²'} pct={100*(m.km2??0)/next}/>:<P>Já conquistaste pelo menos 2 km² nesta temporada.</P>}
+      <RunnerTile icon="list" label="Histórico" desc="Ganhos, perdas e defesas" href="/territorio/historico"/>
+      <RunnerTile icon="territory" label="A tua cor" desc="Única no teu bairro" href="/territorio/cor"/>
+      <RunnerTile icon="lock" label="Segurança" desc="Zona de casa escondida e horários" href="/territorio/regras"/>
+    </ScrollView>:null}
+   </View>
+   <Two><Btn2 label="Partilhar" href="/territorio/partilhar"/><Btn label={m?.km2?'Aumentar território':'Conquistar zona'} href="/territorio/fechar"/></Two>
+  </View>;
+  return <Screen bare flush scroll={false} title="O meu território" footer={footer}>
+   <View style={{flex:1,minHeight:90,backgroundColor:C.sand}}>
+    <RealMap style={{flex:1,width:'100%',borderRadius:0}} height={0} center={here??undefined} follow={here} zoom={14} recenterKey={recenter} territory={map.data} territoryLabels={DEMO_WORLD} positionDot me={here} interactive/>
+    <View pointerEvents={overlay?'none':'box-none'} style={{position:'absolute',top:9,left:0,right:0,alignItems:'center',opacity:overlay?0:1}}>
+     <StatusIsland label={m?.nome??'O meu território'} detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':'MAPA DO TERRITÓRIO'} icon="territory" onPress={()=>setDetails(v=>!v)}/>
+    </View>
+    <Press accessibilityLabel="Centrar mapa" onPress={()=>setRecenter(v=>v+1)} style={{position:'absolute',right:12,bottom:12,width:44,height:44,borderRadius:22,backgroundColor:C.paper,alignItems:'center',justifyContent:'center'}}><Icon name="pin" color={C.ink} size={23}/></Press>
+   </View>
+  </Screen>;
 }
 
 /* ═════════════ TE7 · A tua cor ═════════════ */
@@ -73,27 +75,31 @@ export function TerritorioCorScreen() {
   const used = useApi<{ ocupadas: string[] }>('/territorio/cores');
   const [sel, setSel] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [busy,setBusy]=useState(false);
   const cur = sel ?? mine.data?.cor ?? TERRITORY[0].hex;
   const taken = new Set((used.data?.ocupadas ?? []).map((x) => x.toLowerCase()));
   const save = async () => {
-    setErr(null);
+    if(busy||!mine.data||!used.data||taken.has(cur.toLowerCase())&&cur.toLowerCase()!==mine.data.cor?.toLowerCase())return;
+    setBusy(true);setErr(null);
     try {
       await api('/eu/perfil', { method: 'PATCH', body: { cor: cur } });
       haptic('success');
       router.back();
     } catch (e) {
       setErr((e as Error).message);
-    }
+    } finally {setBusy(false)}
   };
   const name = TERRITORY.find((x) => x.hex === cur)?.name ?? 'A tua cor';
   return (
-    <Screen back eyebrow="Cada atleta tem uma cor única na cidade" title="A tua cor" footer={<Btn label="Guardar cor" onPress={save} />}>
+    <Screen back eyebrow="Cada atleta tem uma cor única na cidade" title="A tua cor" footer={<Btn label={busy?"A guardar…":"Guardar cor"} disabled={busy||!mine.data||!used.data||cur===mine.data.cor||taken.has(cur.toLowerCase())} onPress={save} />}>
+      {mine.error||used.error?<Problem error={mine.error??used.error} onRetry={()=>{mine.reload();used.reload()}}/>:null}
+      {mine.loading||used.loading?<Loading/>:null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {TERRITORY.map((c) => {
-          const occ = taken.has(c.hex.toLowerCase()) && c.hex !== mine.data?.cor;
+          const occ = taken.has(c.hex.toLowerCase()) && c.hex.toLowerCase() !== mine.data?.cor?.toLowerCase();
           return (
-            <Press key={c.hex} onPress={occ ? undefined : () => (setSel(c.hex), haptic('select'))} style={{ width: '22%', minWidth: 70, gap: 6, opacity: occ ? 0.35 : 1 }}>
-              <View style={{ height: 56, backgroundColor: c.hex, borderWidth: cur === c.hex ? 3 : 0, borderColor: C.ink }} />
+            <Press key={c.hex} accessibilityRole="radio" accessibilityLabel={c.name+(occ?' ocupada':'')} accessibilityState={{checked:cur===c.hex,disabled:occ}} disabled={occ||!used.data||!mine.data||busy} onPress={occ ? undefined : () => (setSel(c.hex), haptic('select'))} style={{ width: '22%', minWidth: 70, gap: 6, opacity: occ ? 0.35 : 1 }}>
+              <View style={{ height: 64, borderRadius:18, alignItems:'center',justifyContent:'center', backgroundColor: c.hex, borderWidth: cur === c.hex ? 3 : 0, borderColor: C.ink }}>{cur===c.hex?<Icon name="check" color={C.paper} size={24}/>:null}</View>
               <Text style={T.mini}>{`${c.name}${occ ? ' · ocupada' : ''}`}</Text>
             </Press>
           );
@@ -125,12 +131,12 @@ export function TerritorioHistoricoScreen() {
   const days = mine.data?.desde ? Math.max(1, Math.round((Date.now() - +new Date(mine.data.desde)) / 86_400_000)) : 0;
   return (
     <Screen back eyebrow={`${mine.data?.nome ?? 'O teu território'} e anteriores`} title="Histórico">
-      {q.data ? <Stats items={[[String(q.data.ganhos), 'Ganhos'], [String(q.data.perdidos), 'Perdidos'], [dec(q.data.maiorKm2, 2), 'Maior km²'], [String(days), 'Dias de posse']]} /> : <Loading />}
-      <SegSimple options={['Tudo', 'Ganhos', 'Perdidos']} value={f} onChange={setF} />
+      {q.data ? <Stats items={[[String(q.data.ganhos), 'Ganhos'], [String(q.data.perdidos), 'Perdidos'], [dec(q.data.maiorKm2, 2), 'Maior km²'], [String(days), 'Dias de posse']]} /> : !q.error?<Loading />:null}
+      <RunnerSegment items={['Tudo','Ganhos','Perdidos']} selected={f} onChange={setF}/>
       {items.map((x, i) => (
         <Up key={x.id + x.tipo} delay={Math.min(i * 30, 200)}>
           {x.tipo === 'ganho' ? (
-            <Row first={i === 0} left={<IconBox name="territory" tone="orange" />} title={`Fechaste um círculo de ${dec(x.km2, 2)} km²`} sub={`${dayMonth(x.em)} · ${km(x.perimetroM, 1)} km${x.tiraste.length ? ` · tiraste a ${x.tiraste.map((t: any) => first(t.nome)).join(', ')}` : ''}`} right={<St t="Ganho" tone="g" />} href={x.actividadeId ? `/actividade?id=${x.actividadeId}` : undefined} />
+            <Row first={i === 0} left={<IconBox name="territory" tone="orange" />} title={`Fechaste um círculo de ${dec(x.km2, 2)} km²`} sub={`${dayMonth(x.em)} · ${km(x.perimetroM, 1)} km${(x.tiraste??[]).length ? ` · tiraste a ${(x.tiraste??[]).map((t: any) => first(t.nome)).join(', ')}` : ''}`} right={<St t="Ganho" tone="g" />} href={x.actividadeId ? `/actividade?id=${x.actividadeId}` : undefined} />
           ) : (
             <Row first={i === 0} left={<View style={{ width: 34, height: 34, backgroundColor: x.por.cor }} />} title={`${first(x.por.nome)} tirou-te ${dec(x.km2, 2)} km²`} sub={dayMonth(x.em)} right={<St t="Perdido" tone="r" />} href={`/territorio/disputa?atleta=${x.por.atletaId}&km2=${x.km2}`} />
           )}
@@ -147,26 +153,35 @@ export function TerritorioHistoricoScreen() {
 
 /* ═════════════ TE5 · Território em disputa ═════════════ */
 export function TerritorioDisputaScreen() {
-  const { atleta, km2 } = useLocalSearchParams<{ atleta: string; km2?: string }>();
-  const p = useApi<any>(atleta ? `/atletas/${atleta}` : null);
-  const a = p.data;
-  const name = a?.nome ?? 'Este atleta';
-  return (
-    <Screen back eyebrow="Território em disputa" title={first(name)} footer={<Two><Btn2 label={`Desafiar ${first(name)}`} href={`/chase?adversario=${atleta}`} /><Btn label="Defender agora" href="/territorio/fechar" /></Two>}>
-      {a ? <Person first name={a.nome} color={a.cor} photo={a.foto} sub={[a.nivel ? `Nível ${a.nivel}` : null, a.grupo ?? null].filter(Boolean).join(' · ') || 'Atleta'} right={<Mini label="Perfil" href={`/atleta?id=${atleta}`} />} /> : p.error ? <Problem error={p.error} /> : <Loading />}
-      <Summary rows={[['Ficou com', km2 ? `${dec(Number(km2), 2)} km² teus` : 'parte do teu território'], ['Para recuperar', 'Fecha um círculo novo por cima'], ['Horário', 'Entre 22:00 e 05:00 nada muda de dono']]} />
-      <Note>Defendes o teu território voltando a correr à volta dele. Quem fecha o último círculo fica com a parte em comum.</Note>
-    </Screen>
-  );
+  const { atleta, km2 }=useLocalSearchParams<{atleta:string;km2?:string}>();
+  const q=useApi<any>(atleta?`/atletas/${atleta}/perfil`:null),loc=useHere(),here=DEMO_WORLD?DEMO_CENTER:loc;
+  const map=useApi<TerritoryFC>(here?`/territorio?lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}`:null);
+  const [details,setDetails]=useState(false),overlay=usePaymentOverlay(x=>x.active),a=q.data,name=first(a?.nome??'Atleta');
+  const footer=<View style={{gap:8}}>
+   {a?<Press accessibilityRole="button" accessibilityLabel={details?'Recolher disputa':'Expandir disputa'} accessibilityState={{expanded:details}} onPress={()=>setDetails(v=>!v)} style={{flexDirection:'row',alignItems:'center',gap:9}}>
+      <View style={{backgroundColor:a.cor??C.accent,width:39,height:39,borderRadius:20,alignItems:'center',justifyContent:'center'}}><Icon name="territory" size={22}/></View>
+      <View style={{flex:1,minWidth:0}}><Text style={{...T.bodyStrong,color:C.paper}}>{a.nome}</Text><Text style={{...T.small,color:C.dkMuted}}>{km2&&Number.isFinite(Number(km2))?dec(Number(km2),2)+' km² em disputa':'Território em disputa'}</Text></View><Icon name={details?'down':'up'} color={C.paper} size={20}/>
+   </Press>:q.error?<Problem error={q.error} onRetry={q.reload}/>:atleta?<Loading/>:<P>Não foi indicado um atleta para a disputa.</P>}
+   {details?<ScrollView style={{maxHeight:170}} contentContainerStyle={{gap:7}}><Text style={{...T.small,color:C.dkMuted}}>Para recuperar terreno, fecha um novo círculo sobre a zona disputada. Entre 22:00 e 05:00 o território não muda de dono.</Text>{a?<RunnerTile icon="profile" label="Perfil do atleta" href={`/atleta?id=${atleta}`}/>:null}</ScrollView>:null}
+   {map.error?<Problem error={map.error} onRetry={map.reload}/>:null}
+   <Two><Btn2 label="Desafiar" onPress={atleta&&a?()=>router.push(`/chase?adversario=${atleta}`):undefined}/><Btn label="Defender agora" href="/territorio/fechar"/></Two>
+  </View>;
+  return <Screen bare flush scroll={false} title="Território em disputa" footer={footer}>
+    <View style={{flex:1,minHeight:90,backgroundColor:C.sand}}>
+      <RealMap height={0} style={{flex:1,width:'100%'}} center={here??undefined} territory={map.data} territoryLabels={DEMO_WORLD} zoom={14} interactive/>
+      <View pointerEvents={overlay?'none':'box-none'} style={{position:'absolute',left:0,right:0,top:9,opacity:overlay?0:1}}><StatusIsland label={a?'Disputa · '+name:'Território em disputa'} detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':'MAPA DO TERRITÓRIO'} icon="flag" onPress={()=>setDetails(v=>!v)}/></View>
+    </View>
+  </Screen>;
 }
 
 /* ═════════════ TE11 · Partilhar território ═════════════ */
 export function TerritorioPartilharScreen() {
-  const m = useApi<Mine>('/territorio/meu').data;
+  const q=useApi<Mine>('/territorio/meu'),m=q.data;
   const lb = useApi<any>('/territorio/classificacao');
   const pos = lb.data?.lista?.findIndex((x: any) => x.eu);
+  if(!m)return <Screen back eyebrow="Território" title="Partilhar território">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
   return (
-    <ShareScreen kicker={`Território${pos != null && pos >= 0 ? ` · ${pos + 1}.º` : ''}`} title={m?.nome ? `O meu território · ${m.nome}` : 'O meu território no MUNTU RUN'} sub={m ? `${dec(m.km2, 2)} km² · ${m.circulos} círculo${m.circulos === 1 ? '' : 's'} este mês` : ''}>
+    <ShareScreen kicker={`Território${pos != null && pos >= 0 ? ` · ${pos + 1}.º` : ''}`} title={m?.nome ? `O meu território · ${m.nome}` : 'O meu território no MUNTU RUN'} sub={m ? `${dec(m.km2, 2)} km² · ${(m.circulos??0)} círculo${(m.circulos??0) === 1 ? '' : 's'} este mês` : ''}>
       {m ? <BigStat n={dec(m.km2, 2)} l="km²" color={m.cor} /> : null}
     </ShareScreen>
   );

@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { C, T } from '../theme';
+import { C, T, type } from '../theme';
 import { InviteCandidatePicker } from './game-invite-picker';
 import { haptic } from '../motion';
 import { sound } from '../sound';
 import { LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
 import { GameCreationMap } from './game-creation-map';
+import { GvgMap,GvgVersus,GvgEvent,GvgTeamCard,GvgAction,GvgRanking,GvgSection } from './gvg-ui';
+import { RunnerAvatar,RunnerSegment } from './athlete-ui';
+import { StatusIsland } from '../status-island';
+import { Icon,Mark } from '../brand';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Problem, Row, Screen, St, Toggle, Two, Txt, Up } from '../ui';
 import { Check, Choices, Composer, IconBox, KAV, kz, LiveLine, MessageList, Person, Pot, SegSimple, ShareScreen, StepsBar, Summary } from '../kit';
 import { useFit } from '../responsive';
@@ -89,23 +94,15 @@ function Explorar() {
   const admin = (groups.data ?? []).some((g) => g.papel !== 'membro' && g.estado === 'activo');
   const items = (list.data ?? []).filter((r) => (tab === 0 ? r.estado !== 'terminada' : tab === 1 ? r.euEstado || r.dono : r.dados.formato === 'Liga'));
   return (
-    <Screen back eyebrow="Grupo vs Grupo" title="Desafios" footer={<Two><Btn2 label="Despique ao vivo" href="/despique-vivo" /><Btn label="Criar desafio" disabled={!admin} href="/gvg?criar=1" /></Two>}>
-      <SegSimple options={['Abertos', 'Os meus', 'Ligas']} value={tab} onChange={setTab} />
-      {items.map((r, i) => (
-        <Up key={r.id} delay={Math.min(i * 40, 200)}>
-          <Card tone={r.estado === 'a_decorrer' ? 'orange' : 'sand'} href={`/gvg?id=${r.id}`}>
-            <Lab color={r.estado === 'a_decorrer' ? C.ink : undefined}>{r.estado === 'a_decorrer' ? 'A decorrer' : r.estado === 'terminada' ? 'Terminado' : r.comeca && +new Date(r.comeca) - Date.now() < 86_400_000 * 2 ? 'Preparação' : 'Inscrições'}</Lab>
-            <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 18 }}>{r.titulo}</Txt>
-            <P>{`${r.dados.formato ?? 'Duelo'} · ${modeOf(r.dados.modalidade).t} · ${(r.dados.grupos ?? []).filter((g: any) => g.estado === 'aceite').length} de ${(r.dados.grupos ?? []).length} grupos${r.comeca ? ` · ${weekday(r.comeca).slice(0, 3)} ${hhmm(r.comeca)}` : ''}`}</P>
-          </Card>
-        </Up>
-      ))}
+    <GvgMap back eyebrow="COMPETIÇÃO ENTRE GRUPOS" title="Desafios" footer={<Two><Btn2 label="Despique ao vivo" href="/despique-vivo" /><Btn label="Criar desafio" disabled={!admin} href="/gvg?criar=1" /></Two>}>
+      <RunnerSegment items={['Abertos','Os meus','Ligas']} selected={tab} onChange={setTab}/>
+      {items.map(r=><GvgEvent key={r.id} room={r} mode={modeOf(r.dados.modalidade).t}/>)}
       {list.data && !items.length ? <Empty title={tab === 2 ? 'Sem ligas' : 'Ainda não há desafios na tua zona.'} sub="Os admins dos grupos criam desafios e convidam outros grupos." action={tab === 2 ? <Mini label="Histórico e liga" href="/gvg/liga" /> : undefined} /> : null}
       {!list.data && !list.error ? <Loading label="A carregar competição…" /> : null}
       {list.error ? <Problem error={list.error} onRetry={list.reload} /> : null}
       <Note>{admin ? 'Criar desafios: organizadores e admins de grupo.' : 'Criar desafios: organizadores e admins de grupo. Pede ao admin do teu grupo.'}</Note>
-      <Row left={<IconBox name="trophy" />} title="Histórico e liga" sub="Resultados anteriores" href="/gvg/liga" />
-    </Screen>
+      <GvgAction icon="trophy" title="Histórico e liga" desc="Resultados anteriores" href="/gvg/liga"/>
+    </GvgMap>
   );
 }
 
@@ -157,7 +154,7 @@ function Criar() {
     try {
       const myGroup = admins.find((g) => g.id === myG)!;
       const r = await createRoom({ tipo: 'gvg', titulo: nome.trim(), comeca: d.toISOString(), visibilidade: pub ? 'convite' : 'publica', dados: { formato: FORMATS[fmt]!.t, grupos: [{ id: myG, nome: myGroup.nome, estado: 'aceite' }], porGrupo, local, modalidade: MODES[mode]!.k, config, distanciaM: distKm * 1000, checkpoints: cps, partida: here ? [here.latitude, here.longitude] : null, valorKz: v, quemPaga: quemPaga ? 'admin' : 'cada', versao: 1, versoes: [{ v: 1, em: new Date().toISOString(), por: 'organizador', t: 'Publicada pelo organizador' }], pontos: { posicao: [25, 18, 15, 12], checkpoint: 5, penalizacao: 10 }, ocorrencias: [], decisoes: {} } });
-      await joinRoom(r.id, { equipa: myG }).catch(() => {});
+      await joinRoom(r.id, { equipa: myG });
       if (rivais.length) await api(`/salas/${r.id}/convidar-grupos`, { method: 'POST', body: { grupos: rivais } });
       haptic('success');
       router.replace(`/gvg?id=${r.id}`);
@@ -285,11 +282,12 @@ function ConviteGrupo({ r, g, reload }: { r: GV; g: { id: string; nome: string }
     }
   };
   return (
-    <Screen back eyebrow={`Convite para ${g.nome}`} title={r.titulo} footer={<View style={{ gap: 8 }}><Two><Btn2 label="Rejeitar" onPress={() => answer('recusado')} /><Btn2 label="Contraproposta" href={`/gvg/contraproposta?id=${r.id}&grupo=${g.id}`} /></Two><Btn label="Aceitar · criar participação" onPress={() => answer('aceite')} /></View>}>
+    <GvgMap room={r} back eyebrow={`Convite para ${g.nome}`} title={r.titulo} footer={<View style={{ gap: 8 }}><Two><Btn2 label="Rejeitar" onPress={() => answer('recusado')} /><Btn2 label="Contraproposta" href={`/gvg/contraproposta?id=${r.id}&grupo=${g.id}`} /></Two><Btn label="Aceitar · criar participação" onPress={() => answer('aceite')} /></View>}>
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t}/>
       <Summary rows={[['Formato', `${r.dados.formato} · ${modeOf(r.dados.modalidade).t}`], ['A vossa equipa', `até ${r.dados.porGrupo ?? 5}${r.dados.modalidade === 'piloto' ? ' · 1 piloto' : ''} · reservas`], ['Inscrição', r.dados.valorKz ? `${kz(r.dados.valorKz)} por membro` : 'Grátis'], ['Quando', r.comeca ? `${weekday(r.comeca)} ${dayMonth(r.comeca)} · ${hhmm(r.comeca)}` : '–'], ['Regras', `Versão ${r.dados.versao ?? 1}`]]} />
       <Note>A resposta do teu grupo é independente da dos outros.</Note>
       {err ? <Problem error={err} /> : null}
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -312,7 +310,7 @@ export function GvgContrapropostaScreen() {
     }
   };
   return (
-    <Screen back eyebrow={`${r?.titulo ?? ''} · versão ${(r?.dados.versao ?? 1) + 1}`} title="Contraproposta" footer={<Btn label="Enviar contraproposta" disabled={!motivo.trim()} onPress={send} />}>
+    <GvgMap room={r} back eyebrow={`${r?.titulo ?? ''} · versão ${(r?.dados.versao ?? 1) + 1}`} title="Contraproposta" footer={<Btn label="Enviar contraproposta" disabled={!motivo.trim()} onPress={send} />}>
       <Input label={`Data${r?.comeca ? ` (agora ${dayMonth(r.comeca)})` : ''}`} value={data} onChangeText={setData} placeholder="30 Nov" />
       <Input label={`Membros por grupo (agora ${r?.dados.porGrupo ?? 5})`} value={membros} onChangeText={setMembros} placeholder="4–6" />
       <Input label="Motivo" value={motivo} onChangeText={setMotivo} placeholder="Metade do grupo tem prova no dia 23" multiline />
@@ -320,7 +318,7 @@ export function GvgContrapropostaScreen() {
       <Lab>Histórico de versões</Lab>
       {(r?.dados.versoes ?? []).map((v: any, i: number) => <Row key={i} first={i === 0} title={`v${v.v} · ${dayMonth(v.em)}`} sub={v.t} />)}
       {err ? <Problem error={err} /> : null}
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -328,20 +326,26 @@ export function GvgContrapropostaScreen() {
 function ConviteMembro({ r, reload }: { r: GV; reload: () => void }) {
   const [ok, setOk] = useState(false);
   const [loc, setLoc] = useState(false);
+  const [err,setErr]=useState<string|null>(null),[busy,setBusy]=useState(false);
   const team = teamsOf(r).find((t) => t.id === r.eu?.equipa);
   const accept = async () => {
-    await joinRoom(r.id, { equipa: r.eu?.equipa ?? undefined }).catch(() => {});
-    await patchMember(r.id, useSession.getState().userId!, { dados: { aceitou: true, localizacao: true } }).catch(() => {});
+    if(busy)return;setBusy(true);setErr(null);try{
+    await joinRoom(r.id, { equipa: r.eu?.equipa ?? undefined });
+    await patchMember(r.id, useSession.getState().userId!, { dados: { aceitou: true, localizacao: true } });
     haptic('success');
     reload();
+    }catch(e){setErr((e as Error).message);}finally{setBusy(false);}
   };
+  const refuse=async()=>{if(busy)return;setBusy(true);setErr(null);try{await leaveRoom(r.id,true);router.back();}catch(e){setErr((e as Error).message);}finally{setBusy(false);}};
   return (
-    <Screen back eyebrow={`${team?.nome ?? 'O teu grupo'} · ${r.titulo}`} title="Participar" footer={<Two><Btn2 label="Recusar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label="Confirmar" disabled={!ok || !loc} onPress={accept} /></Two>}>
+    <GvgMap room={r} back eyebrow={`${team?.nome ?? 'O teu grupo'} · ${r.titulo}`} title="Participar" footer={<Two><Btn2 label="Recusar" onPress={refuse} /><Btn label={busy?"A confirmar…":"Confirmar"} disabled={!ok || !loc || busy} onPress={accept} /></Two>}>
+      {err?<Problem error={err}/>:null}
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t}/>
       <Summary rows={[['Função proposta', r.eu?.papel && r.eu.papel !== 'participante' ? r.eu.papel : 'Titular'], ['Inscrição', r.dados.quemPaga === 'admin' ? 'Paga pelo admin' : r.dados.valorKz ? kz(r.dados.valorKz) : 'Grátis']]} />
       <Row first left={<Check on={ok} onPress={() => setOk(!ok)} />} title="Aceito participar" sub="O pagamento do grupo não substitui a tua decisão" onPress={() => setOk(!ok)} />
       <Row left={<Check on={loc} onPress={() => setLoc(!loc)} />} title="Autorizo a localização" sub="Só durante as etapas em que corres" onPress={() => setLoc(!loc)} />
       <Note>Só os dados necessários a cada função são partilhados.</Note>
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -359,7 +363,7 @@ function Sala({ r, adminOf, reload }: { r: GV; adminOf: string[]; reload: () => 
     reload();
   };
   const role = r.eu?.papel;
-  const footer = r.gerir && !mine ? (
+  const footer = r.gerir ? (
     <Two>
       <Btn2 label="Convidar grupos" href={`/gvg/convidar?id=${r.id}`} />
       <Btn label={r.estado === 'a_decorrer' ? 'Monitor' : 'Iniciar bateria'} onPress={async () => (r.estado !== 'a_decorrer' ? (await patchRoom(r.id, { estado: 'a_decorrer', dados: { inicioEm: new Date().toISOString() } }), reload()) : null, router.push(`/gvg/monitor?id=${r.id}`))} />
@@ -374,7 +378,8 @@ function Sala({ r, adminOf, reload }: { r: GV; adminOf: string[]; reload: () => 
     <Btn2 label="Conversas" href={`/gvg/conversas?id=${r.id}`} />
   );
   return (
-    <Screen back eyebrow={r.estado === 'a_decorrer' ? 'Bateria 1 · em andamento' : 'Bateria 1 · check-in'} title={r.titulo} footer={footer}>
+    <GvgMap room={r} back eyebrow={r.estado === 'a_decorrer' ? 'Bateria 1 · em andamento' : 'Bateria 1 · check-in'} title={r.titulo} footer={footer}>
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t}/>
       {startsIn !== null && r.estado !== 'a_decorrer' ? (
         <Card tone="ink">
           <Lab color={C.dkMuted}>Começa em</Lab>
@@ -385,7 +390,7 @@ function Sala({ r, adminOf, reload }: { r: GV; adminOf: string[]; reload: () => 
         const ms = teamOf(r, t.id);
         const ready = ms.filter((m) => m.dados.checkin && (paid(m) || !r.dados.valorKz || r.dados.quemPaga === 'admin')).length;
         const ok = t.estado === 'aceite' && ms.length > 0 && ready === ms.length;
-        return <Row key={t.id} first={i === 0} left={<IconBox name="community" tone={t.id === mine ? 'orange' : 'sand'} />} title={t.nome} sub={t.estado !== 'aceite' ? (t.estado === 'convidado' ? 'Convite por responder' : t.estado === 'recusado' ? 'Recusou' : 'Contraproposta') : `${ready}/${ms.length} prontos`} right={<St t={ok ? 'Pronto' : 'Falta'} tone={ok ? 'g' : 'a'} />} />;
+        return <GvgTeamCard key={t.id} team={t} members={ms} ready={ready} mine={t.id===mine} index={i}/>;
       })}
       <Note>A bateria só começa com todos os requisitos ou com excepção autorizada pelo organizador.</Note>
       {r.gerir && pendingProps.map((t) => (
@@ -399,12 +404,13 @@ function Sala({ r, adminOf, reload }: { r: GV; adminOf: string[]; reload: () => 
           }} />
         </Card>
       ))}
-      {myAdminTeams.map((t) => <Row key={t.id} left={<IconBox name="list" />} title={`Gerir equipa · ${t.nome}`} sub="Funções, reservas e pagamentos" href={`/gvg/equipa?id=${r.id}&grupo=${t.id}`} />)}
-      {myAdminTeams.length && r.estado === 'a_decorrer' ? <Row left={<IconBox name="chart" />} title="Painel do admin" sub="A tua equipa ao vivo" href={`/gvg/admin?id=${r.id}`} /> : null}
-      <Row left={<IconBox name="message" />} title="Conversas" sub="Geral, equipa, piloto e avisos" href={`/gvg/conversas?id=${r.id}`} />
-      <Row left={<IconBox name="race" />} title="Ver como espectador" sub="Posições públicas por equipa" href={`/gvg/espectador?id=${r.id}`} />
-      {r.gerir ? <Row left={<IconBox name="flag" />} title="Monitor do organizador" sub="Ocorrências e fiscal" href={`/gvg/monitor?id=${r.id}`} /> : null}
-    </Screen>
+      {myAdminTeams.map((t) => <GvgAction key={t.id} icon="list" title={`Gerir equipa · ${t.nome}`} desc="Funções, reservas e pagamentos" href={`/gvg/equipa?id=${r.id}&grupo=${t.id}`} />)}
+      {myAdminTeams.length && r.estado === 'a_decorrer' ? <GvgAction icon="chart" title="Painel do admin" desc="A tua equipa ao vivo" href={`/gvg/admin?id=${r.id}`} /> : null}
+      {r.gerir&&r.estado==='a_decorrer'&&mine?(role==='copiloto'?<GvgAction icon="run" title="Acompanhar o piloto" href={`/gvg/copiloto?id=${r.id}`}/>:<GvgAction icon="run" title="Correr" href={`/gvg/piloto?id=${r.id}`}/>):null}
+      <GvgAction icon="message" title="Conversas" desc="Geral, equipa, piloto e avisos" href={`/gvg/conversas?id=${r.id}`} />
+      <GvgAction icon="race" title="Ver como espectador" desc="Posições públicas por equipa" href={`/gvg/espectador?id=${r.id}`} />
+      {r.gerir ? <GvgAction icon="flag" title="Monitor do organizador" desc="Ocorrências e fiscal" href={`/gvg/monitor?id=${r.id}`} /> : null}
+    </GvgMap>
   );
 }
 
@@ -427,11 +433,11 @@ export function GvgConvidarScreen() {
   };
   const invited=room.data?teamsOf(room.data).map(g=>g.id):[];
   const all=[...(disc.data??[]),...(mine.data??[])].filter(g=>!invited.includes(g.id));
-  return <Screen back eyebrow="Grupo vs Grupo" title="Convidar grupos" footer={<Btn label={busy?'A enviar…':`Convidar ${sel.length}`} disabled={!sel.length||busy||!room.data} onPress={send}/>}>
+  return <GvgMap room={room.data} back eyebrow="Grupo vs Grupo" title="Convidar grupos" footer={<Btn label={busy?'A enviar…':`Convidar ${sel.length}`} disabled={!sel.length||busy||!room.data} onPress={send}/>}>
     {room.error?<Problem error={room.error} onRetry={room.reload}/>:null}
     <InviteCandidatePicker title="Grupos disponíveis" subtitle="Os grupos já convidados não voltam a aparecer." unit="grupo" placeholder="Procurar grupos" max={32} people={all.map((g:any)=>({id:g.id,nome:g.nome,cor:g.cor,foto:g.foto??g.logo,sub:`${g.membros??0} membros`}))} value={sel} onChange={setSel} loading={disc.loading||mine.loading||room.loading} error={!!disc.error} retry={disc.reload} empty="Sem grupos para convidar."/>
     {err?<Problem error={err}/>:null}
-  </Screen>;
+  </GvgMap>;
 }
 
 /* ═════════════ GV14 · Gestão da equipa ═════════════ */
@@ -461,16 +467,18 @@ export function GvgEquipaScreen() {
   const status = (m: RoomMember) => (m.estado === 'convidado' ? ['Inscrição pendente', 'a'] : m.estado === 'recusado' ? ['Desistiu · substituir', 'r'] : r.dados.valorKz && r.dados.quemPaga !== 'admin' && !paid(m) ? ['Pagamento pendente', 'a'] : ['Confirmada', 'g']) as [string, 'a' | 'r' | 'g'];
   const roles = ['titular', 'piloto', 'copiloto', 'reserva'];
   return (
-    <Screen back eyebrow={`${t?.nome ?? ''} · ${r.titulo}`} title="A equipa" footer={<Two><Btn2 label="Pagar pelo grupo" href={`/gvg/pagar?id=${id}&grupo=${grupo}`} /><Btn label="Confirmar equipa" onPress={async () => (await sendMessage(`grupo:${grupo}`, { tipo: 'sistema', texto: `Equipa confirmada para ${r.titulo}.` }).catch(() => {}), haptic('success'), router.back())} /></Two>}>
-      <SegSimple options={['Inscrição individual', 'Colectiva']} value={r.dados.quemPaga === 'admin' ? 1 : 0} onChange={() => {}} />
+    <GvgMap room={r} back eyebrow={`${t?.nome ?? ''} · ${r.titulo}`} title="A equipa" footer={<Two><Btn2 label="Pagar pelo grupo" href={`/gvg/pagar?id=${id}&grupo=${grupo}`} /><Btn label="Confirmar equipa" onPress={async () => (await sendMessage(`grupo:${grupo}`, { tipo: 'sistema', texto: `Equipa confirmada para ${r.titulo}.` }).catch(() => {}), haptic('success'), router.back())} /></Two>}>
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t} compact/>
+      <Lab>{r.dados.quemPaga==='admin'?'Inscrição colectiva':'Inscrição individual'}</Lab>
+      <GvgSection title='Atletas convocados'>{null}</GvgSection>
       {team.map((m, i) => {
         const [s, tone] = status(m);
-        return <Person key={m.atletaId} first={i === 0} name={m.eu ? 'Tu' : m.nome} color={m.cor} me={m.eu} sub={`${m.papel === 'participante' ? 'titular' : m.papel}${m.papel === 'piloto' && cop ? ` · copiloto: ${first(cop.nome)}` : m.papel === 'copiloto' && pilot ? ` do ${first(pilot.nome)}` : ''}`} status={s} tone={tone} onPress={() => setRole(m.atletaId, roles[(roles.indexOf(m.papel) + 1) % roles.length]!)} />;
+        return <Pressable key={m.atletaId} accessibilityRole="button" accessibilityLabel={'Mudar função de '+m.nome} onPress={()=>setRole(m.atletaId,roles[(roles.indexOf(m.papel)+1)%roles.length]!)} style={{borderRadius:18,borderWidth:1,borderColor:C.line,padding:11,flexDirection:'row',alignItems:'center',gap:8,backgroundColor:C.paper}}><RunnerAvatar person={{nome:m.nome,cor:m.cor,foto:m.foto}} size={42}/><View style={{flex:1,minWidth:0,gap:4}}><Text style={T.bodyStrong}>{m.eu?'Tu':m.nome}</Text><Text style={{...T.small,color:C.muted}}>{m.papel==='participante'?'Titular':m.papel}{m.papel==='piloto'&&cop?' · copiloto: '+first(cop.nome):m.papel==='copiloto'&&pilot?' · de '+first(pilot.nome):''}</Text><St t={s} tone={tone}/></View><Icon name="edit" size={18} color={C.muted}/></Pressable>;
       })}
       <P>Toca num atleta para mudar a função: titular, piloto, copiloto ou reserva.</P>
       {outside.length || gm.loading || gm.error ? <InviteCandidatePicker title="Convidar do grupo" subtitle="Seleciona atletas para a tua equipa." people={outside.map((m:any)=>({id:m.atletaId,nome:m.nome,cor:m.cor,foto:m.foto,sub:m.papel}))} value={sel} onChange={setSel} loading={gm.loading} error={!!gm.error} retry={gm.reload} empty="Todos os atletas já fazem parte da equipa."/> : null}
       {sel.length ? <Mini label={`Convidar ${sel.length}`} filled onPress={invite} /> : null}
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -514,18 +522,18 @@ export function GvgConversasScreen() {
   const team = r && mine ? teamOf(r, mine) : [];
   const partner = r?.eu?.papel === 'piloto' ? team.find((m) => m.papel === 'copiloto') : r?.eu?.papel === 'copiloto' ? team.find((m) => m.papel === 'piloto') : null;
   const opts = ['Geral', ...(mine ? [teamsOf(r!).find((t) => t.id === mine)?.nome ?? 'Equipa'] : []), ...(partner ? ['Piloto'] : []), 'Avisos'];
-  const which = opts[tab];
-  const conv = which === 'Geral' || which === 'Avisos' ? `sala:${id}` : which === 'Piloto' && partner && me ? dmKey(me, partner.atletaId) : `grupo:${mine}`;
+  const which = opts[Math.min(tab,opts.length-1)];
+  const conv = which === 'Geral' || which === 'Avisos' ? `sala:${id}` : which === 'Piloto' && partner && me ? dmKey(me, partner.atletaId) : mine?`grupo:${mine}`:`sala:${id}`;
   const msgs = useMessages(conv, 3000);
   const items = (msgs.data ?? []).filter((m: any) => (which === 'Avisos' ? ['alerta', 'sistema'].includes(m.tipo) : true));
   return (
-    <Screen back eyebrow={r?.titulo ?? ''} title="Conversas" scroll={false}>
-      <SegSimple options={opts} value={tab} onChange={setTab} />
+    <Screen bare flush scroll={false}><View style={{flex:1,gap:10,paddingHorizontal:12,paddingTop:7}}><View style={{alignItems:'center',justifyContent:'center',minHeight:49}}><StatusIsland label="Conversas" detail="GRUPO VS GRUPO" icon="message"/><Pressable accessibilityRole="button" accessibilityLabel="Voltar à sala" onPress={()=>router.canGoBack()?router.back():router.replace('/gvg?id='+id)} style={{position:'absolute',left:0,width:40,height:40,borderRadius:20,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" size={19}/></View></Pressable></View><Text style={{...type(21,600),color:C.ink}}>{r?.titulo??'Conversas da prova'}</Text>
+      <RunnerSegment items={opts} selected={Math.min(tab,opts.length-1)} onChange={setTab}/>
       <KAV>
         <MessageList items={items} empty={which === 'Avisos' ? 'Os comunicados do organizador aparecem aqui.' : 'Diz olá.'} />
         {which === 'Avisos' && !r?.gerir ? null : <Composer onSend={async (t) => (await sendMessage(conv, { tipo: which === 'Avisos' ? 'alerta' : 'texto', texto: t }), msgs.reload())} />}
       </KAV>
-    </Screen>
+    </View></Screen>
   );
 }
 
@@ -547,6 +555,8 @@ function Piloto({ initial }: { initial: GV }) {
   const { tr, room, board } = useLiveRoom(id, target);
   const me = useSession((s) => s.userId);
   const { fit } = useFit();
+  const {height}=useWindowDimensions(),ins=useSafeAreaInsets();
+  const [frame,setFrame]=useState(0);
   const [err, setErr] = useState<string | null>(null);
   const r = room.data ?? initial;
   const mine = r?.eu?.equipa;
@@ -563,11 +573,11 @@ function Piloto({ initial }: { initial: GV }) {
   if (tr.state === 'idle') {
     const gps = tr.acc !== null && tr.acc <= 25;
     return (
-      <Screen dark back eyebrow={r.eu?.papel === 'piloto' ? 'Piloto' : 'Corredor'} title="Preparação" footer={<Btn label="Confirmar início" onPress={async () => (await tr.start()) && (haptic('heavy'), sound('go'))} />}>
+      <GvgMap room={r} map={{dark:true,center:tr.pos??LUANDA,me:tr.pos}} back eyebrow={r.eu?.papel === 'piloto' ? 'Piloto' : 'Corredor'} title="Preparação" footer={<Btn label="Confirmar início" onPress={async () => (await tr.start()) && (haptic('heavy'), sound('go'))} />}>
         <Row first title="GPS activo" sub={tr.acc === null ? 'A procurar' : `±${Math.round(tr.acc)} m`} right={<St t={gps ? 'OK' : 'Falta'} tone={gps ? 'g' : 'a'} />} />
         {r.eu?.papel === 'piloto' ? <Row title="Copiloto ligado" sub={cop ? `${first(cop.nome)} · ${r.dados.config?.remoto === false ? 'ao lado' : 'remoto'}` : 'Sem copiloto'} right={<St t={cop ? 'OK' : r.dados.config?.copilotoObrigatorio ? 'Falta' : 'Opcional'} tone={cop ? 'g' : 'a'} />} /> : null}
         <Row title="Percurso carregado" sub={`${km(r.dados.distanciaM ?? 0, 0)} km · ${r.dados.checkpoints ?? 0} CP`} right={<St t="OK" tone="g" />} />
-      </Screen>
+      </GvgMap>
     );
   }
   const pos = board.findIndex((b) => b.eu) + 1;
@@ -578,27 +588,17 @@ function Piloto({ initial }: { initial: GV }) {
   };
   return (
     <Screen dark bare scroll={false} flush>
-      <View style={{ flex: 1, paddingHorizontal: 22, paddingTop: 8, gap: 10 }}>
-        {last ? <Note tone="k">{`${first(last.nome)}: “${last.texto}”`}</Note> : null}
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-          <LiveDot />
-          <Lab>{tr.state === 'paused' ? 'Em pausa' : 'Em movimento'}</Lab>
+      <View style={{flex:1}} onLayout={e=>setFrame(e.nativeEvent.layout.height)}>
+        <RealMap dark height={frame||height-ins.top} center={tr.pos??LUANDA} follow={tr.pos} me={tr.pos} route={tr.route} start={tr.startPoint} bottomPadding={205+ins.bottom}/>
+        <View style={{position:'absolute',top:10,left:12,right:12,alignItems:'center'}}><StatusIsland label={tr.state==='paused'?'Em pausa':'Em movimento'} detail="GRUPO VS GRUPO" icon="run"/></View>
+        <View style={{position:'absolute',bottom:Math.max(12,ins.bottom),left:12,right:12,borderRadius:28,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,padding:14,gap:10,shadowColor:C.ink,shadowOpacity:.2,shadowRadius:12,elevation:6}}>
+          {last?<Note tone="k">{`${first(last.nome)}: “${last.texto}”`}</Note>:null}
+          <View style={{flexDirection:'row',alignItems:'center',gap:8}}><Mark size={24} color={C.accent}/><LiveDot/><Text style={{...type(11,600,.1),color:C.dkMuted}}>{tr.state==='paused'?'EM PAUSA':'CORRIDA EM CURSO'}</Text></View>
+          <View style={{flexDirection:'row',alignItems:'baseline',gap:8}}><Text style={{...type(52,500),color:C.paper}}>{km(tr.distM)}</Text><Text style={{...type(13),color:C.dkMuted}}>km · de {km(r.dados.distanciaM??0,0)}</Text></View>
+          <View style={{flexDirection:'row',gap:10}}><Metric n={pace(tr.curPace??tr.avgPace)} unit="Ritmo"/><Metric n={pos?`${pos}.º`:'–'} unit="Bateria"/><Metric n={dur(tr.movingS)} unit="Tempo"/></View>
+          {err||tr.error?<Problem error={err??tr.error}/>:null}
+          <Two><Btn2 label={tr.state==='paused'?'Retomar':'Pausar'} onPress={()=>tr.state==='paused'?tr.resume():tr.pause()}/><Btn label="Terminar" onPress={finish}/></Two>
         </View>
-        <Text style={{ fontFamily: 'Outfit_300Light', fontSize: fit(88), color: C.paper }}>{km(tr.distM)}</Text>
-        <Lab>{`km · de ${km(r.dados.distanciaM ?? 0, 0)}`}</Lab>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <Metric n={pace(tr.curPace ?? tr.avgPace)} unit="Ritmo" />
-          <Metric n={pos ? `${pos}.º` : '–'} unit="Bateria" />
-          <Metric n={dur(tr.movingS)} unit="Tempo" />
-        </View>
-        <RealMap dark height={180} follow={tr.pos} me={tr.pos} route={tr.route} start={tr.startPoint} />
-        {err || tr.error ? <Problem error={err ?? tr.error} /> : null}
-        <View style={{ flex: 1 }} />
-        <Two>
-          <Btn2 label={tr.state === 'paused' ? 'Retomar' : 'Pausar'} onPress={() => (tr.state === 'paused' ? tr.resume() : tr.pause())} />
-          <Btn label="Terminar" onPress={finish} />
-        </Two>
-        <View style={{ height: 16 }} />
       </View>
     </Screen>
   );
@@ -621,17 +621,17 @@ export function GvgCopilotoScreen() {
   const say = (t: string) => conv && sendMessage(conv, { tipo: 'alerta', texto: t }).then(() => haptic('success')).catch(() => {});
   const [txt, setTxt] = useState('');
   return (
-    <Screen dark back eyebrow="Copiloto" title={pilot ? `Ritmo da ${first(pilot.nome)}` : 'Sem piloto'}>
-      <Text style={{ fontFamily: 'Outfit_300Light', fontSize: fit(80), color: C.accent }}>{pace(pilot?.dados.ritmo)}</Text>
+    <GvgMap room={r} map={{dark:true,center:pp??LUANDA,follow:pp,me:pp}} back eyebrow="Copiloto" title={pilot?`Ritmo de ${first(pilot.nome)}`:'Sem piloto'} footer={<Btn label="Enviar alerta ao piloto" disabled={!txt.trim()||!conv} onPress={()=>{say(txt.trim());setTxt('');}}/>}>
+      <Text style={{ fontFamily: 'Outfit_300Light', fontSize: fit(56), color: C.ink }}>{pace(pilot?.dados.ritmo)}</Text>
       <Summary rows={[['Até à meta', `${Math.round(left)} m`], ['Feito', `${km(Number(pilot?.dados.distanciaM) || 0)} km`]]} />
       {near ? <Note tone="k">{`${first(near.m.nome)} a ${Math.round(near.d)} m ${pilot ? `da ${first(pilot.nome)}` : ''}.`}</Note> : null}
-      <RealMap dark height={200} center={pp ?? LUANDA} follow={pp} me={pp} />
+
       <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
         {['Acelera agora', 'Guarda forças', 'Rival a 30 m', 'Segmento em 200 m'].map((t) => <Mini key={t} label={t} filled onPress={() => say(t)} />)}
       </View>
       <Input label="Falar" value={txt} onChangeText={setTxt} placeholder="Mensagem curta" />
-      <Btn label="Alerta à piloto" disabled={!txt.trim()} onPress={() => (say(txt.trim()), setTxt(''))} />
-    </Screen>
+
+    </GvgMap>
   );
 }
 
@@ -646,15 +646,15 @@ export function GvgAdminScreen() {
   const team = gid ? teamOf(r, gid) : [];
   const pts = r.dados.pos ? null : null;
   return (
-    <Screen back eyebrow={teamsOf(r).find((t) => t.id === gid)?.nome ?? 'A tua equipa'} title="Painel do admin" footer={<Btn2 label="Classificação ao vivo" href={`/gvg/espectador?id=${id}`} />}>
-      <RealMap height={220} center={r.dados.partida ? toLL(r.dados.partida) : LUANDA} routes={team.filter((m) => m.dados.pos).map((m) => ({ coords: [toLL(m.dados.pos), toLL(m.dados.pos)], color: m.cor }))} fit={team.filter((m) => m.dados.pos).map((m) => toLL(m.dados.pos))} />
+    <GvgMap room={r} map={{center:r.dados.partida?toLL(r.dados.partida):LUANDA,peers:team.filter(m=>m.dados.pos).map(m=>({id:m.atletaId,nome:m.nome,pos:toLL(m.dados.pos),color:m.cor})),fit:team.filter(m=>m.dados.pos).map(m=>toLL(m.dados.pos))}} back eyebrow={teamsOf(r).find((t) => t.id === gid)?.nome ?? 'A tua equipa'} title="Painel do admin" footer={<Btn2 label="Classificação ao vivo" href={`/gvg/espectador?id=${id}`} />}>
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t}/>
       {team.map((m, i) => {
         const stale = m.dados.em ? Date.now() - +new Date(m.dados.em) > 30_000 : true;
         const state = m.dados.terminou ? ['Chegou', 'g'] : stale ? ['Sem sinal', 'r'] : ['Activa', 'g'];
         return <Person key={m.atletaId} first={i === 0} name={`${first(m.nome)}${m.papel !== 'participante' ? ` · ${m.papel}` : ''}`} color={m.cor} sub={`km ${km(Number(m.dados.distanciaM) || 0, 1)} · ${m.dados.terminou ? 'terminou' : stale ? `sem sinal há ${m.dados.em ? Math.round((Date.now() - +new Date(m.dados.em)) / 1000) : '–'} s` : 'em movimento'}`} status={state[0]} tone={state[1] as 'g' | 'r'} />;
       })}
       {pts}
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -678,7 +678,7 @@ export function GvgMonitorScreen() {
   });
   const decided = r.dados.decisoes ?? {};
   return (
-    <Screen back eyebrow={`Bateria 1 · ${r.estado === 'a_decorrer' ? 'em andamento' : r.estado === 'pausada' ? 'pausada' : 'à espera'}`} title={dur(el)} footer={<Btn label="Terminar e calcular resultados" onPress={async () => (await patchRoom(id, { estado: 'terminada', dados: { resultado: scores(r).map((s) => ({ id: s.t.id, nome: s.t.nome, pts: s.pts })) } }).catch(() => {}), router.replace(`/gvg/resultados?id=${id}`))} />}>
+    <GvgMap room={r} back eyebrow={`Bateria 1 · ${r.estado === 'a_decorrer' ? 'em andamento' : r.estado === 'pausada' ? 'pausada' : 'à espera'}`} title={dur(el)} footer={<Btn label="Terminar e calcular resultados" onPress={async () => (await patchRoom(id, { estado: 'terminada', dados: { resultado: scores(r).map((s) => ({ id: s.t.id, nome: s.t.nome, pts: s.pts })) } }).catch(() => {}), router.replace(`/gvg/resultados?id=${id}`))} />}>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         <Mini label={r.estado === 'pausada' ? 'Retomar' : 'Pausar'} onPress={async () => (await patchRoom(id, { estado: r.estado === 'pausada' ? 'a_decorrer' : 'pausada' }).catch(() => {}), q.reload())} />
         <Mini label="Suspender" onPress={async () => (await patchRoom(id, { estado: 'cancelada' }).catch(() => {}), router.back())} />
@@ -689,7 +689,7 @@ export function GvgMonitorScreen() {
       {!issues.length ? <P>Sem ocorrências.</P> : null}
       <Lab>Classificação</Lab>
       {scores(r).map((s, i) => <LiveLine key={s.t.id} first={i === 0} pos={i + 1} name={s.t.nome} pct={s.pts / 100} value={`${s.pts}`} sub={`${s.n} a correr`} />)}
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -707,12 +707,12 @@ export function GvgFiscalScreen() {
     router.back();
   };
   return (
-    <Screen back eyebrow="Ocorrência" title="Validar" footer={<Btn label="Registar decisão" disabled={!r?.gerir} onPress={save} />}>
+    <GvgMap room={r} back eyebrow="Ocorrência" title="Validar" footer={<Btn label="Registar decisão" disabled={!r?.gerir} onPress={save} />}>
       <Summary rows={[['Atleta', m ? `${m.nome} · ${teamsOf(r!).find((t) => t.id === m.equipa)?.nome ?? ''}` : '–'], ['O quê', o ?? '–'], ['GPS', m?.dados.acc ? `±${Math.round(m.dados.acc)} m` : 'sem dados']]} />
       <Note>Uma falha isolada de GPS não é prova de fraude.</Note>
       <Choices options={[{ t: 'Sem penalização', s: 'Precisão baixa' }, { t: 'Sem penalização', s: 'Falha confirmada do GPS' }, { t: 'Penalizar −10', s: 'Desvio confirmado' }]} value={d} onChange={setD} />
       {!r?.gerir ? <Note tone="a">Só o organizador ou o fiscal decidem.</Note> : null}
-    </Screen>
+    </GvgMap>
   );
 }
 
@@ -723,17 +723,12 @@ export function GvgEspectadorScreen() {
   const r = q.data;
   if (!r) return <Screen dark back eyebrow="Ao vivo" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   return (
-    <Screen dark back eyebrow={`${r.titulo} · ao vivo`} title="Classificação">
-      {scores(r).map((s, i) => (
-        <View key={s.t.id} style={{ backgroundColor: i ? C.dk2 : C.accent, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Text style={[T.h3, { color: i ? C.paper : C.ink, width: 24 }]}>{String(i + 1)}</Text>
-          <Txt style={[T.h3, { flex: 1, color: i ? C.paper : C.ink }]}>{s.t.nome}</Txt>
-          <Txt style={[T.value, { color: i ? C.paper : C.ink }]}>{`${s.pts} pts`}</Txt>
-        </View>
-      ))}
+    <GvgMap room={r} map={{dark:true}} back eyebrow={`${r.titulo} · ao vivo`} title="Classificação">
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t}/>
+      {scores(r).map((s,i)=><GvgRanking key={s.t.id} name={s.t.nome} points={s.pts} pos={i+1} count={s.n}/>)}
       {!scores(r).length ? <Empty title="Ainda sem pontos" /> : null}
-      <Note tone="k">Posições públicas por equipa. A localização privada dos atletas não é mostrada.</Note>
-    </Screen>
+      <Note>Posições públicas por equipa. A localização privada dos atletas não é mostrada.</Note>
+    </GvgMap>
   );
 }
 
@@ -750,18 +745,8 @@ function Resultados({ r }: { r: GV }) {
   const issues = Object.keys(r.dados.decisoes ?? {}).length;
   return (
     <Screen back eyebrow={`Bateria 1 · ${r.estado === 'terminada' ? 'oficial' : 'em validação'}`} title="Resultados" footer={<Two><Btn2 label="Histórico" href="/gvg/liga" /><Btn label="Partilhar" href={`/gvg/partilhar?id=${r.id}`} /></Two>}>
-      <View style={{ flexDirection: 'row', paddingVertical: 6 }}>
-        <Lab style={{ flex: 1 }}>Grupo</Lab>
-        <Lab style={{ width: 70, textAlign: 'right' }}>Corr.</Lab>
-        <Lab style={{ width: 70, textAlign: 'right' }}>Total</Lab>
-      </View>
-      {s.map((x, i) => (
-        <View key={x.t.id} style={{ flexDirection: 'row', paddingVertical: 10, borderTopWidth: 1, borderColor: C.line }}>
-          <Txt style={[i === 0 ? T.bodyStrong : T.body, { flex: 1 }]}>{x.t.nome}</Txt>
-          <Txt style={[T.value, { width: 70, textAlign: 'right' }]}>{String(x.n)}</Txt>
-          <Txt style={[T.value, { width: 70, textAlign: 'right', color: i === 0 ? C.accent : C.ink }]}>{String(x.pts)}</Txt>
-        </View>
-      ))}
+      <GvgVersus room={r} mode={modeOf(r.dados.modalidade).t}/>
+      <GvgSection title={r.estado==='terminada'?'Classificação final':'Classificação provisória'}>{s.map((x,i)=><GvgRanking key={x.t.id} name={x.t.nome} points={x.pts} pos={i+1} count={x.n}/>)}</GvgSection>
       <P>{`${modeOf(r.dados.modalidade).t}: pontos normalizados a 100${issues ? `, com ${issues} decisão${issues === 1 ? '' : 'ões'} do fiscal` : ''}.`}</P>
       <Row first title="Ocorrências resolvidas" sub={`${issues}`} right={<St t="OK" tone="g" />} />
       <Row title="Validação do organizador" right={<St t={r.estado === 'terminada' ? 'OK' : 'A rever'} tone={r.estado === 'terminada' ? 'g' : 'a'} />} />
@@ -786,7 +771,7 @@ export function GvgLigaScreen() {
   const rows = [...table.entries()].sort((a, b) => b[1].pts - a[1].pts);
   return (
     <Screen back eyebrow="Desafios que vês" title="Liga">
-      {rows.map(([k, a], i) => <Row key={k} first={i === 0} left={<IconBox name={i === 0 ? 'trophy' : 'community'} tone={i === 0 ? 'orange' : 'sand'} />} title={`${i + 1}. ${a.nome}`} sub={`${a.v} vitória${a.v === 1 ? '' : 's'} · ${Math.round(a.pts)} pts`} />)}
+      {rows.map(([k, a], i) => <GvgRanking key={k} pos={i+1} name={a.nome} points={Math.round(a.pts)}/>)}
       {list.data && !rows.length ? <Empty title="Ainda sem resultados" sub="Os desafios terminados entram aqui." /> : null}
       <Lab>Anteriores</Lab>
       {done.map((r, i) => <Row key={r.id} first={i === 0} title={r.titulo} sub={`${modeOf(r.dados.modalidade).t} · venceu ${(r.dados.resultado as any[])[0]?.nome ?? '–'}`} href={`/gvg/resultados?id=${r.id}`} />)}
@@ -799,5 +784,5 @@ export function GvgPartilharScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const r = useRoom(id, 0, 'gvg').data;
   const s = r ? scores(r) : [];
-  return <ShareScreen kicker="Grupo vs Grupo" title={s[0] ? `${s[0].t.nome} vence ${r!.titulo}` : r?.titulo ?? '…'} sub={r ? `${modeOf(r.dados.modalidade).t} · ${s.length} grupos` : ''} />;
+  return <ShareScreen allowPublish={!!r&&(!!r.eu||r.gerir)&&r.estado==='terminada'} stats={r&&s.length?[{label:'PONTOS',value:String(s[0]!.pts)},{label:'GRUPOS',value:String(s.length)}]:undefined} kicker="Grupo vs Grupo" title={s[0] ? `${s[0].t.nome} vence ${r!.titulo}` : r?.titulo ?? '…'} sub={r ? `${modeOf(r.dados.modalidade).t} · ${s.length} grupos` : ''} />;
 }

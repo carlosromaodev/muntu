@@ -291,7 +291,7 @@ export function EditarPerfilScreen() {
     }
   };
   const save = async () => {
-    if (!f) return;
+    if (!f || busy) return;
     setBusy(true);
     setErr(null);
     try {
@@ -309,19 +309,19 @@ export function EditarPerfilScreen() {
   return (
     <Screen back eyebrow="Perfil público" title="Editar perfil" footer={<Btn label={busy ? 'A guardar…' : 'Guardar'} disabled={!f || f.nome.trim().length < 2 || busy} onPress={save} />}>
       {!f ? (
-        me.error ? <Problem error={me.error} /> : <Loading />
+        me.error ? <Problem error={me.error} onRetry={me.reload} /> : <Loading />
       ) : (
         <>
           <Up>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <Face uri={f.foto} name={f.nome} color={me.data?.cor} size={96} ring />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, padding:16, borderRadius:24,backgroundColor:C.sand }}>
+              <Face uri={f.foto} name={f.nome} color={me.data?.cor} size={78} ring />
               <View style={{ flex: 1, gap: 8 }}>
                 <Btn2 label="Tirar foto" onPress={() => photo('camara')} />
                 <Btn2 label="Da galeria" onPress={() => photo('galeria')} />
               </View>
             </View>
           </Up>
-          {f.foto ? <Mini label="Tirar a foto" onPress={() => setF({ ...f, foto: null })} /> : null}
+          {f.foto ? <Mini label="Remover foto" onPress={() => setF({ ...f, foto: null })} /> : null}
           <Up delay={60}>
             <Input label="Nome" value={f.nome} onChangeText={(nome) => setF({ ...f, nome })} maxLength={60} autoCapitalize="words" />
           </Up>

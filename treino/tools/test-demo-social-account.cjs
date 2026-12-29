@@ -1,0 +1,16 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript');
+const cache=new Map(),root=path.join(__dirname,'../src/lib');
+function load(file){if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('module','exports','require',js)(m,m.exports,n=>n.startsWith('.')?load(path.resolve(path.dirname(file),n+'.ts')):require(n));return m.exports}
+const c=load(path.join(root,'demo-community.ts')),a=load(path.join(root,'demo-social-account.ts'));
+const ctx={profile:{...c.DEMO_ME,seguidores:40},rooms:c.DEMO_SOCIAL_ROOMS,races:[],territory:{features:[{properties:{atletaId:c.DEMO_ME.id,km2:.1,eu:true}},{properties:{atletaId:c.DEMO_PEOPLE[0].id,km2:.2}}]}};
+const req=(p,m='GET',b)=>a.demoSocialAccountRequest(p,m,b,ctx);
+const code=req('/convites/meu').data;assert(code.link.startsWith('https://example.invalid'));assert(!req('/convites/'+code.codigo+'/aceitar','POST').handled);assert(req('/convites/DEMO01/aceitar','POST').handled);assert(!req('/convites/DEMO01/aceitar','POST').handled);
+const initial=a.demoAccountProfile(ctx.profile);assert.equal(initial.privacidade.actividades,'todos');assert.equal(req('/eu/privacidade','PATCH',{actividades:'eu'}).data.privacidade.actividades,'eu');
+assert.equal(req('/eu/avisos','PATCH',{max3:false}).data.avisos.max3,false);assert.equal(req('/eu/zona-privada','PUT',{lat:0,lng:0}).data.zonaPrivadaDefinida,true);assert(!JSON.stringify(a.demoAccountProfile(ctx.profile)).includes('"lat"'));assert(req('/eu/zona-privada','DELETE').handled);
+const kit=req('/atletas/'+c.DEMO_ME.id+'/media-kit').data;assert(kit.simulacao);assert(req('/eu/media-kit','PUT',{aceita:true,pacotes:kit.pacotes}).data.aceita);assert(a.demoAccountProfile(ctx.profile).aceitaPatrocinios);assert(!req('/atletas/'+c.DEMO_PEOPLE[0].id+'/media-kit').handled);
+const cal=req('/calendario?dias=45').data;assert(cal.length);assert(cal.every((r,i)=>r.link.startsWith('/')&&(!i||r.quando>=cal[i-1].quando)));
+const board=req('/territorio/classificacao').data;assert(/^\d{4}-\d{2}$/.test(board.temporada));assert.equal(board.lista[0].km2,.2);
+const before=req('/recompensas').data.pontos,cat=req('/recompensas/catalogo').data,item=cat[0];const redeem={itemId:item.id,chaveIdempotencia:'test-demo-idempotent'};
+const r=req('/recompensas/trocas','POST',redeem).data;assert(r.codigo.startsWith('DEMO-NÃO-UTILIZAR'));assert.equal(r.saldo,before-item.pontos);assert.equal(req('/recompensas/trocas','POST',redeem).data.repetido,true);assert.equal(req('/recompensas').data.pontos,r.saldo);assert.equal(req('/recompensas/catalogo').data[0].restantes,item.restantes-1);assert.equal(req('/recompensas/historico').data[0].delta,-item.pontos);assert(!req('/recompensas/trocas','POST',{itemId:cat[3].id,chaveIdempotencia:'test-demo-stock'}).handled);
+assert(!req('/pagamentos','POST',{montante:1000}).handled);assert(!req('/salas/'+c.DEMO_GROUPS[0].id,'PATCH',{transferencias:[1000]}).handled);
+console.log('PASS social account demo: calendar, rankings, privacy without GPS storage, notification preferences, fictional invite and media kit, idempotent fictitious rewards, no payment/transfer.');

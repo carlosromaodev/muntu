@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
+import {Text,View,ScrollView} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {StatusIsland} from '../status-island';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useKeepAwake } from 'expo-keep-awake';
@@ -125,6 +127,7 @@ export function TemporizadorScreen() {
 }
 function TimerRun({ t }: { t: Timer }) {
   useKeepAwake();
+  const ins=useSafeAreaInsets();
   const { fit } = useFit();
   const WORK = t.trabalhoS;
   const REST = t.descansoS;
@@ -182,15 +185,17 @@ function TimerRun({ t }: { t: Timer }) {
   const phase = st.work ? WORK : REST;
   const fill = useSharedValue(1);
   useEffect(() => {
-    fill.value = withTiming(Math.max(0, (st.left - 1) / phase), { duration: 1000, easing: Easing.linear, reduceMotion: RM });
-  }, [st.left, phase, fill]);
+    fill.value = withTiming(st.done?0:Math.max(0, (st.left - (paused?0:1)) / Math.max(phase,1)), { duration: 1000, easing: Easing.linear, reduceMotion: RM });
+  }, [st.left,phase,fill,paused,st.done]);
   const a = useAnimatedStyle(() => ({ height: `${fill.value * 100}%` }));
 
   return (
     <Screen dark bare scroll={false} flush>
-      <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: 8, gap: 14 }}>
+      <View style={{flex:1,paddingHorizontal:16,paddingTop:10,gap:12,paddingBottom:ins.bottom+10}}>
+        <StatusIsland label={st.done?'Intervalo concluído':paused?'Em pausa':st.work?'Corrida':'Recuperação'} detail={t.nome} icon="timer"/>
+        <ScrollView style={{flex:1}} contentContainerStyle={{gap:14,paddingBottom:12}} showsVerticalScrollIndicator={false}>
         <Lab>{st.done ? `${t.nome} · terminado` : `${t.nome} · ronda ${st.round} de ${ROUNDS}`}</Lab>
-        <View style={{ height: fit(240), backgroundColor: C.dk2, overflow: 'hidden' }}>
+        <View style={{ height:fit(240),backgroundColor:C.dk2,overflow:'hidden',borderRadius:26 }}>
           <Animated.View style={[{ position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: st.work ? C.accent : C.dkLine }, a]} />
           <Text style={[T.lab, { position: 'absolute', left: 14, top: 12, color: st.work ? C.ink : C.paper }]}>{st.done ? 'Feito' : st.work ? 'Corrida' : 'Recuperação'}</Text>
           <Text style={{ position: 'absolute', right: 14, bottom: 4, fontFamily: 'Outfit_300Light', fontSize: fit(120), lineHeight: fit(124), color: C.paper, fontVariant: ['tabular-nums'] }}>{mmss(st.left)}</Text>
@@ -203,7 +208,7 @@ function TimerRun({ t }: { t: Timer }) {
               [mmss(Math.max(0, total - elapsed)), 'Restante', false],
             ] as [string, string, boolean][]
           ).map(([v, k, on]) => (
-            <View key={k} style={{ flex: 1, padding: 11, gap: 4, backgroundColor: on ? C.accent : C.dk2 }}>
+            <View key={k} style={{ flex:1,padding:11,gap:4,borderRadius:18,backgroundColor:on?C.accent:C.dk2 }}>
               <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 21, color: on ? C.ink : C.paper }}>{v}</Text>
               <Text style={[T.tab, { color: on ? C.ink : C.dkMuted }]}>{k}</Text>
             </View>
@@ -215,13 +220,13 @@ function TimerRun({ t }: { t: Timer }) {
             {st.work && REST ? <Row title={`Recuperação · ${mmss(REST)}`} right={<St t="A seguir" />} /> : st.round < ROUNDS ? <Row title={`Corrida · ${mmss(WORK)}`} right={<St t="A seguir" />} /> : null}
           </>
         ) : null}
-        <View style={{ flex: 1 }} />
+        </ScrollView><View style={{backgroundColor:C.dk2,borderWidth:1,borderColor:C.dkLine,borderRadius:28,padding:12,gap:8}}>
         {st.done ? (
           <Btn label="Fechar" onPress={() => router.canGoBack() ? router.back() : router.replace('/temporizadores')} />
         ) : (
           <ActivityControls paused={paused} onToggle={() => setPaused(!paused)} lapLabel="Saltar" onLap={() => setSt((s) => ({ ...s, left: 1 }))} onFinish={() => router.canGoBack() ? router.back() : router.replace('/temporizadores')} />
         )}
-        <View style={{ height: 20 }} />
+        </View>
       </View>
     </Screen>
   );

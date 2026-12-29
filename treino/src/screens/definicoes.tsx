@@ -18,13 +18,14 @@ import { downloadFile } from '../lib/files';
 export function DefinicoesScreen() {
   const q = useApi<any>('/eu/definicoes');
   const d = q.data;
+  const friendship = useAction(async (v:boolean) => { await api('/eu/mensagens', {method:'PATCH',body:{soAmigos:v}}); q.reload(); });
   const lang: Record<string, string> = { pt: 'Português', en: 'English', fr: 'Français' };
   return (
     <Screen back eyebrow="Perfil" title="Definições">
       {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
       {!d && !q.error ? <Loading /> : null}
       <Lab>Conta</Lab>
-      <Row first title="Dados pessoais" sub={d ? `${d.nome} · ${d.telefone.replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}` : '…'} href="/editar-perfil" left={<Icon name="profile" />} />
+      <Row first title="Dados pessoais" sub={d ? `${d.nome} · ${(d.telefone ?? '').replace(/(\d{3})(\d{3})(\d{3})/, '$1 $2 $3')}` : '…'} href="/editar-perfil" left={<Icon name="profile" />} />
       <Row title="Verificação" sub={d?.bi?.estado === 'validado' ? 'BI validado' : d?.bi?.estado === 'pendente' ? 'BI em análise' : 'BI por validar'} href="/definicoes/bi" left={<Icon name="shield" />} right={d?.bi?.estado === 'validado' ? <St t="OK" tone="g" /> : undefined} />
       <Lab>Dinheiro</Lab>
       <Row first title="Carteira" sub={d ? `${kz(d.carteira)} disponível` : '…'} href="/carteira" left={<Icon name="wallet" />} />
@@ -32,7 +33,8 @@ export function DefinicoesScreen() {
       <Lab>Privacidade e segurança</Lab>
       <Row first title="Quem vê o quê" sub="Corridas, rankings, localização" href="/privacidade" left={<Icon name="eye" />} />
       <Row title="Contacto de emergência" sub={d?.emergencia ? `${d.emergencia.nome} · ${d.emergencia.telefone}` : 'Por indicar'} href="/definicoes/emergencia" left={<Icon name="warn" />} />
-      <Toggle title="Só amigos me escrevem" sub="Restringe mensagens de quem não segues" value={!!d?.soAmigosEscrevem} onChange={async (v) => (await api('/eu/mensagens', { method: 'PATCH', body: { soAmigos: v } }).catch(() => {}), q.reload())} />
+      <Toggle title="Só amigos me escrevem" sub="Restringe mensagens de quem não segues" value={!!d?.soAmigosEscrevem} disabled={!d || friendship.busy} onChange={friendship.run} />
+      {friendship.error ? <Problem error={friendship.error}/> : null}
       <Lab>App</Lab>
       <Row first title="Avisos" sub={d ? `${d.avisosLigados} tipos ligados` : '…'} href="/avisos" left={<Icon name="bell" />} />
       <Row title="Dispositivos" sub="GPS e sensores" href="/dispositivos" left={<Icon name="device" />} />
@@ -69,7 +71,7 @@ export function TermosScreen() {
   return (
     <Screen
       back
-      eyebrow={`MUNTU RUN · versão de ${v.data?.versao ? dayMonth(v.data.versao) : '1 Nov'} 2026`}
+      eyebrow={v.data?.versao ? `MUNTU RUN · versão ${v.data.versao}` : 'MUNTU RUN · consulta'}
       title="Termos"
       footer={
         <Two ratio={[1, 1.5]}>
@@ -78,9 +80,10 @@ export function TermosScreen() {
         </Two>
       }
     >
-      <View>
+      {v.error ? <Problem error={v.error} onRetry={v.reload}/> : null}
+      <View style={{gap:8}}>
         {(all ? [...items, ...more] : items).map(([t, d]) => (
-          <View key={t} style={{ gap: 3, paddingVertical: 9, borderTopWidth: 1, borderColor: C.line }}>
+          <View key={t} style={{ gap: 3, padding:14,borderRadius:18,backgroundColor:C.sand }}>
             <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13, letterSpacing: 1.56, textTransform: 'uppercase', color: C.ink }}>{t}</Text>
             <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 13, lineHeight: 18.2, color: C.grey }}>{d}</Text>
           </View>
@@ -100,6 +103,8 @@ export function BiScreen() {
   const [val, setVal] = useState('');
   const [img, setImg] = useState<{ frente?: string; verso?: string; selfie?: string }>({});
   const [edit, setEdit] = useState(false);
+  const [photoError,setPhotoError]=useState<string|null>(null);
+  const validDate = (()=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(val); if(!m)return false; const date=new Date(Date.UTC(+m[3]!,+m[2]!-1,+m[1]!)); return date.getUTCDate()===+m[1]!&&date.getUTCMonth()===+m[2]!-1&&date.getUTCFullYear()===+m[3]!;})();
   const save = useAction(async () => {
     const [d, m, y] = val.split('/');
     q.setData(await api('/eu/bi', { method: 'PUT', body: { nome, numero: num.replace(/\s/g, '').toUpperCase(), validade: `${y}-${m?.padStart(2, '0')}-${d?.padStart(2, '0')}`, frente: img.frente, verso: img.verso, selfie: img.selfie } }));
@@ -107,16 +112,16 @@ export function BiScreen() {
   });
   const b = q.data;
   const shot = async (k: 'frente' | 'verso' | 'selfie') => {
-    const p = await pickPhoto('camara').catch(() => null);
-    if (p) setImg((x) => ({ ...x, [k]: p }));
+    setPhotoError(null);
+    try { const p = await pickPhoto('camara'); if (p) setImg((x) => ({ ...x, [k]: p })); } catch (e) { setPhotoError((e as Error).message); }
   };
   const showForm = edit || (b && b.estado === 'sem_bi');
   return (
-    <Screen back eyebrow="Definições · conta" title="Verificação" footer={showForm ? <Btn label={save.busy ? 'A enviar…' : 'Enviar'} disabled={!img.frente || !img.verso || !img.selfie || !nome || !num || !val} onPress={save.run} /> : <Btn2 label="Actualizar documento" onPress={() => setEdit(true)} />}>
-      {q.error ? <Problem error={q.error} /> : null}
+    <Screen back eyebrow="Definições · conta" title="Verificação" footer={showForm ? <Btn label={save.busy ? 'A enviar…' : 'Enviar'} disabled={!img.frente || !img.verso || !img.selfie || !nome.trim() || !num.trim() || !validDate || save.busy} onPress={save.run} /> : b ? <Btn2 label="Actualizar documento" onPress={() => setEdit(true)} /> : undefined}>
+      {q.error ? <Problem error={q.error} onRetry={q.reload} /> : !b ? <Loading/> : null}
       {b && !showForm ? (
         <>
-          <Note tone={b.estado === 'validado' ? 'g' : 'a'}>{b.estado === 'validado' ? `BI validado${b.validadoEm ? ` a ${dayMonth(b.validadoEm)}` : ''}. Sem limite de levantamentos.` : 'BI em análise pela equipa MUNTU.'}</Note>
+          <Note tone={b.estado === 'validado' ? 'g' : 'a'}>{b.estado === 'validado' ? `BI validado${b.validadoEm ? ` a ${dayMonth(b.validadoEm)}` : ''}. Documento verificado.` : 'BI em análise pela equipa MUNTU.'}</Note>
           <Summary rows={[['Nome no BI', b.nome], ['N.º', b.numero], ['Válido até', b.validade ?? '—']]} />
         </>
       ) : null}
@@ -124,7 +129,7 @@ export function BiScreen() {
         <>
           <View style={{ flexDirection: 'row', gap: 6 }}>
             {(['frente', 'verso', 'selfie'] as const).map((k) => (
-              <Press key={k} onPress={() => shot(k)} style={{ flex: 1, height: 90, backgroundColor: img[k] ? C.ink : C.sand, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+              <Press key={k} onPress={() => shot(k)} style={{ flex: 1, minHeight:100,borderRadius:18,backgroundColor: img[k] ? C.ink : C.sand, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                 <Icon name={img[k] ? 'check' : 'camera'} color={img[k] ? C.accent : C.ink} />
                 <Text style={[T.mini, { color: img[k] ? C.paper : C.ink }]}>{k === 'frente' ? 'Frente' : k === 'verso' ? 'Verso' : 'Selfie'}</Text>
               </Press>
@@ -133,6 +138,8 @@ export function BiScreen() {
           <Input label="Nome no BI" value={nome} onChangeText={setNome} />
           <Input label="N.º do BI" value={num} onChangeText={setNum} autoCapitalize="characters" placeholder="004512345LA041" />
           <Input label="Válido até" value={val} onChangeText={setVal} placeholder="DD/MM/AAAA" />
+          {photoError ? <Problem error={photoError}/> : null}
+          {val && !validDate ? <Note tone="a">Introduz uma data válida no formato DD/MM/AAAA.</Note> : null}
           {save.error ? <Note tone="r">{save.error}</Note> : null}
         </>
       ) : null}
@@ -146,15 +153,16 @@ export function EmergenciaScreen() {
   const q = useApi<any>('/eu/emergencia', { refocus: false });
   const [f, setF] = useState<any>({ nome: '', telefone: '', relacao: 'irmao', sos: true, aoVivo: true, paragem10: false, sangue: null });
   useEffect(() => {
-    if (q.data) setF({ ...f, ...q.data });
+    if (q.data) setF((previous:any)=>({...previous,...q.data}));
   }, [q.data]);
-  const rel: [string, string][] = [['irmao', 'Irmão'], ['pai_mae', 'Pai ou mãe'], ['conjuge', 'Cônjuge'], ['amigo', 'Amigo']];
+  const rel: [string, string][] = [['irmao', 'Irmão'], ['pai_mae', 'Pai ou mãe'], ['conjuge', 'Cônjuge'], ['amigo', 'Amigo'], ['outro','Outra pessoa']];
   const save = useAction(async () => {
-    await api('/eu/emergencia', { method: 'PUT', body: { ...f, telefone: f.telefone.replace(/\D/g, '') } });
+    await api('/eu/emergencia', { method: 'PUT', body: { ...f, telefone: f.telefone.replace(/\D/g, '').replace(/^244/,'') } });
     router.back();
   });
   return (
-    <Screen back eyebrow="Definições · segurança" title="Emergência" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Btn label="Guardar" onPress={save.run} /></View>}>
+    <Screen back eyebrow="Definições · segurança" title="Emergência" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Btn label={save.busy?"A guardar…":"Guardar"} disabled={q.loading||!!q.error||save.busy||f.nome.trim().length<2||!/^9\d{8}$/.test(f.telefone.replace(/\D/g,'').replace(/^244/,''))} onPress={save.run} /></View>}>
+      {q.error?<Problem error={q.error} onRetry={q.reload}/>:q.loading?<Loading/>:null}
       <Input label="Nome" value={f.nome} onChangeText={(t) => setF({ ...f, nome: t })} />
       <Input label="Telemóvel" value={f.telefone} onChangeText={(t) => setF({ ...f, telefone: t })} keyboardType="phone-pad" />
       <Lab>Relação</Lab>
@@ -187,7 +195,9 @@ export function IdiomaScreen() {
     router.back();
   });
   return (
-    <Screen back eyebrow="Definições · app" title="Idioma" footer={<Btn label="Guardar" onPress={save.run} />}>
+    <Screen back eyebrow="Definições · app" title="Idioma" footer={<Btn label={save.busy?"A guardar…":"Guardar"} disabled={save.busy||!q.data} onPress={save.run} />}>
+      {q.error?<Problem error={q.error} onRetry={q.reload}/>:!q.data?<Loading/>:null}
+      {save.error?<Problem error={save.error}/>:null}
       <Lab>Idioma</Lab>
       <Seg options={['Português', 'English', 'Français']} value={['pt', 'en', 'fr'].indexOf(v.lingua)} onChange={(i) => setP({ ...v, lingua: ['pt', 'en', 'fr'][i] })} />
       <Lab>Distância</Lab>
@@ -216,10 +226,10 @@ export function SairScreen() {
     router.replace('/conta/numero?entrar=1');
   };
   return (
-    <Screen back eyebrow="Perfil · Definições" title="Terminar sessão?" footer={<Two><Btn2 label="Cancelar" onPress={() => router.back()} /><Btn label="Terminar" onPress={out} /></Two>}>
+    <Screen back eyebrow="Perfil · Definições" title="Terminar sessão?" footer={<Two><Btn2 label="Cancelar" onPress={() => router.back()} /><Btn label="Terminar" danger disabled={pending>0} onPress={out} /></Two>}>
       <Summary rows={[['Conta', me.data?.nome ?? '…'], ['Carteira', w.data ? kz(w.data.disponivel) : '…']]} />
       <P>{`Corridas por sincronizar: ${pending}. Voltas a entrar com o teu número e um código SMS.`}</P>
-      {pending ? <Note tone="a">Há corridas por enviar: termina a sessão só depois de as sincronizar.</Note> : null}
+      {pending ? <><Note tone="a">Há corridas por enviar. Sincroniza primeiro.</Note><Btn2 label="Sincronizar corridas" href="/sincronizar"/></> : null}
     </Screen>
   );
 }
@@ -229,6 +239,7 @@ export function ApagarScreen() {
   const q = useApi<any>('/eu/apagar');
   const [txt, setTxt] = useState('');
   const [done, setDone] = useState<any>(null);
+  const dataExport = useAction(async()=>{ await downloadFile('/eu/dados','os-meus-dados-muntu.json'); });
   const del = useAction(async () => setDone(await api('/eu/apagar', { method: 'POST', body: { confirmacao: txt } })));
   const d = q.data;
   if (done)
@@ -239,9 +250,9 @@ export function ApagarScreen() {
       </Screen>
     );
   return (
-    <Screen back eyebrow="Definições · conta" title="Apagar conta" footer={<View style={{ gap: 6 }}>{del.error ? <Note tone="r">{del.error}</Note> : null}<Btn label={del.busy ? 'A apagar…' : 'Apagar conta'} disabled={txt !== 'APAGAR' || !d?.podeApagar} onPress={del.run} /></View>}>
+    <Screen back eyebrow="Definições · conta" title="Apagar conta" footer={<View style={{ gap: 6 }}>{del.error ? <Note tone="r">{del.error}</Note> : null}<Btn label={del.busy ? 'A apagar…' : 'Apagar conta'} danger disabled={del.busy || txt !== 'APAGAR' || !d?.podeApagar} onPress={del.run} /></View>}>
       <Note tone="r">Isto não se desfaz. Perdes corridas, território, prémios e seguidores.</Note>
-      {!d ? <Loading /> : null}
+      {q.error ? <Problem error={q.error} onRetry={q.reload}/> : !d ? <Loading /> : null}
       {d ? (
         <>
           <Lab>O teu dinheiro</Lab>
@@ -254,7 +265,8 @@ export function ApagarScreen() {
             <Row key={g.id} title={`Admin de ${g.nome}`} sub={g.temOutroAdmin ? 'Há outro admin' : 'Passa a função antes de apagar'} right={!g.temOutroAdmin ? <Mini label="Funções" href={`/grupo-funcoes?id=${g.id}`} /> : undefined} />
           ))}
           <Input label="Escreve APAGAR para confirmar" value={txt} onChangeText={setTxt} autoCapitalize="characters" />
-          <Btn2 label="Os meus dados" onPress={() => downloadFile('/eu/dados', 'os-meus-dados-muntu.json').catch(() => {})} />
+          <Btn2 label={dataExport.busy?'A preparar…':'Os meus dados'} onPress={dataExport.run} />
+          {dataExport.error?<Problem error={dataExport.error}/>:null}
         </>
       ) : null}
     </Screen>

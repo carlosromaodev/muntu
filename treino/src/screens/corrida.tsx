@@ -8,6 +8,8 @@ import { sound, preloadSounds } from '../sound';
 import { Icon, type IconName } from '../brand';
 import { ActivityControls, LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
+import {RunMapPage,LiveRunMap} from './run-map-surface';
+import {zoneRing} from './game-creation-map';
 import type { TerritoryFC } from '../realmap.types';
 import { Back, Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Stats, Toggle, Two, Txt, Up } from '../ui';
 import { Choices, Countdown, Done, IconBox, kz, LiveLine, MEMBER_STATE, Person, Pot, Pulse, SegSimple, ShareScreen, ShareTiles, StepsBar, Summary } from '../kit';
@@ -62,15 +64,12 @@ export function NovaCorridaScreen() {
     { t: 'Os meus', icon: 'folder', go: '/percursos' },
   ];
   return (
-    <Screen flush footer={<Btn label={selected || sel ? 'Ver percurso' : 'Corrida livre'} onPress={go} />}>
-      <View>
-        <RealMap key={`m${target}:${nV}`} height={360} center={here ?? LUANDA} zoom={14} me={here === LUANDA ? null : here} route={lines.route} routes={sel ? undefined : lines.routes} fit={sel ? undefined : lines.fit} interactive={false} />
-        <Press href="/perto" style={{ position: 'absolute', top: 12, left: 12, flexDirection: 'row', gap: 8, alignItems: 'center', backgroundColor: C.paper, paddingHorizontal: 12, height: 36 }}>
+    <RunMapPage title="Nova corrida" eyebrow="Preparar percurso" map={{center:here??LUANDA,zoom:14,me:here===LUANDA?null:here,route:sel?(sel.percurso??[]).map(toLL):lines.route,routes:sel?undefined:lines.routes,fit:sel?(sel.percurso??[]).map(toLL):lines.fit}} footer={<Btn label={selected || sel ? 'Ver percurso' : 'Corrida livre'} onPress={go} />}>
+        <Press href="/perto" style={{flexDirection:'row',gap:8,alignItems:'center',backgroundColor:C.sand,paddingHorizontal:12,minHeight:44,borderRadius:22}}>
           <Icon name="pin" size={18} />
           <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 11, letterSpacing: 1.32, textTransform: 'uppercase', color: C.ink }}>{`${zona.data?.cidade ?? me.data?.cidade ?? 'Luanda'}${zona.data?.zona ? ` · ${zona.data.zona}` : ''} ▾`}</Text>
         </Press>
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 10 }}>
+      <View style={{gap:10}}>
         <Seg options={['Individual', 'Em grupo']} value={0} onChange={(m) => { if (m) router.push('/corrida-grupo?criar=1'); }} />
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Lab>Quanto queres correr</Lab>
@@ -100,7 +99,7 @@ export function NovaCorridaScreen() {
         ))}
         <Row left={<IconBox name="edit" />} title="Desenhar com lápis" sub="Traças no mapa · partida, pontos e meta" href="/desenhar-corrida" right={<Icon name="chevron" size={18} />} />
       </View>
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -123,18 +122,8 @@ export function PertoScreen() {
     router.push('/percurso?sug=1');
   };
   return (
-    <Screen bare flush>
-      <View>
-        <RealMap key={`r${r}:${routes.length}`} height={380} center={c} zoom={RAIO_ZOOM[r]} me={here === LUANDA ? null : here} routes={routes.slice(0, 3).map((x, i) => ({ coords: x.pontos.map(([latitude, longitude]: [number, number]) => ({ latitude, longitude })), color: SUG_CORES[i]! }))} interactive={false} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: '50%', top: 190, width: px * 2, height: px * 2, marginLeft: -px, marginTop: -px, borderRadius: px, backgroundColor: 'rgba(29,28,26,0.16)', borderWidth: 1.5, borderStyle: 'dashed', borderColor: C.ink }} />
-        <View pointerEvents="none" style={{ position: 'absolute', left: '50%', top: 190, marginTop: -10, marginLeft: 12, backgroundColor: C.ink, paddingHorizontal: 6, paddingVertical: 4 }}>
-          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: C.paper }}>{`${label} à volta · ${here && here !== LUANDA ? 'estás aqui' : 'Luanda'}`}</Text>
-        </View>
-        <View style={{ position: 'absolute', left: 16, top: 12, backgroundColor: C.paper }}>
-          <Back />
-        </View>
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+    <RunMapPage title="Perto de ti" eyebrow={label+' à volta'} map={{center:c,zoom:RAIO_ZOOM[r],me:here===LUANDA?null:here,fit:zoneRing(c,RAIOS[r]!),routes:[...routes.slice(0,3).map((x,i)=>({coords:x.pontos.map(toLL),color:SUG_CORES[i]!})),{coords:zoneRing(c,RAIOS[r]!),color:C.earth}]}}>
+      <View style={{ gap:12 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
           <Lab>Percursos à tua volta</Lab>
           {here && here !== LUANDA ? <St t="Localização disponível" tone="g" /> : <St t="Sem GPS" tone="m" />}
@@ -155,7 +144,7 @@ export function PertoScreen() {
         </View>
         {list.data && !routes.length ? <Empty title={`Nenhum percurso a ${label}`} sub="Alarga o raio ou desenha a tua volta no Correr." /> : null}
       </View>
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -200,9 +189,8 @@ export function PercursoScreen() {
     router.push(params.length ? `/correr?${params.join('&')}` : '/correr');
   };
   return (
-    <Screen flush footer={<Two ratio={[1, 1.5]}><Btn2 label="Outro" onPress={() => router.canGoBack() ? router.back() : router.replace('/nova-corrida')} /><Btn label="Começar" onPress={go} /></Two>}>
-      <RealMap height={330} route={route} fit={route.length ? route : undefined} territory={fill} center={here ?? LUANDA} me={here === LUANDA ? null : here} start={start} interactive={false} />
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+    <RunMapPage title="Percurso" eyebrow={name} map={{route,fit:route.length?route:undefined,territory:fill,center:here??LUANDA,me:here===LUANDA?null:here,start}} footer={<Two ratio={[1, 1.5]}><Btn2 label="Outro" onPress={() => router.canGoBack() ? router.back() : router.replace('/nova-corrida')} /><Btn label="Começar" onPress={go} /></Two>}>
+      <View style={{ gap:12 }}>
         <Up style={{ gap: 6 }}>
           <Lab>{name}</Lab>
           <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
@@ -220,7 +208,7 @@ export function PercursoScreen() {
           {id || rec ? <Toggle title="Correr contra a minha sombra" sub={d ? `O teu tempo neste percurso: ${dur(d.tempoMovimentoS)}` : rec ? `A tua melhor marca · ${dur(rec)}` : '…'} value={sombra} onChange={setSombra} /> : null}
         </Up>
       </View>
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -234,7 +222,7 @@ export function PartilharCorridaScreen() {
   const route = (d?.percurso ?? []).map(toLL) as LL[];
   if (!d) return <Screen back eyebrow="Partilhar" title="Partilhar">{a.error ? <Problem error={a.error} /> : <Loading />}</Screen>;
   return (
-    <ShareScreen kicker={`Corrida · ${me.data?.cidade ?? 'Luanda'}`} title={`${first(me.data?.nome ?? 'Eu')} correu ${km(d.distanciaM, 1)} km em ${dur(d.tempoMovimentoS)}`} sub={`${pace(d.ritmoSKm)} /km · ${when(d.inicio)}`} foot={inv.data?.link?.replace('https://', '')} link={inv.data?.link} publishHref={d.atletaId===me.data?.id?`/publicar?tipo=foto&actividadeId=${encodeURIComponent(id)}&publico=1`:undefined}>
+    <ShareScreen kicker={`Corrida · ${me.data?.cidade ?? 'Luanda'}`} title={`${first(me.data?.nome ?? 'Eu')} correu ${km(d.distanciaM, 1)} km em ${dur(d.tempoMovimentoS)}`} sub={`${pace(d.ritmoSKm)} /km · ${when(d.inicio)}`} foot={inv.data?.link?.replace('https://', '')} link={inv.data?.link} activityId={d.atletaId===me.data?.id?id:undefined} route={route} stats={[{label:'Quilómetros',value:km(d.distanciaM,1)},{label:'Tempo',value:dur(d.tempoMovimentoS)},{label:'Ritmo / km',value:pace(d.ritmoSKm)}]}>
       {route.length ? <RealMap height={150} dark route={route} fit={route} interactive={false} /> : undefined}
     </ShareScreen>
   );
@@ -320,7 +308,7 @@ function CorridaGrupoCriar({ grupoId }: { grupoId?: string }) {
   };
   const footer = step === 0 ? <Btn label="Percurso" disabled={nome.trim().length < 3} onPress={() => setStep(1)} /> : step === 1 ? <Btn label="Convidar pessoas" onPress={() => setStep(2)} /> : <Btn label={busy ? 'A abrir…' : `Abrir sala${quem.length ? ` · ${quem.length} convite${quem.length > 1 ? 's' : ''}` : ''}`} disabled={busy} onPress={create} />;
   return (
-    <Screen back={step ? () => setStep(step - 1) : true} eyebrow={step === 2 ? `${nome} · ${valor ? `${kz(valor)} por pessoa` : 'grátis'}` : 'Em grupo · nova sala'} title={['Nova corrida', 'Percurso', 'Convidar'][step]} footer={footer}>
+    <RunMapPage map={{center:here??LUANDA,zoom:15,me:here===LUANDA?null:here,start:sitio||here===LUANDA?null:here,route:sitio?undefined:lines.route,routes:sitio?undefined:lines.routes,fit:sitio?undefined:lines.fit}} back={step ? () => setStep(step - 1) : true} eyebrow={step === 2 ? `${nome} · ${valor ? `${kz(valor)} por pessoa` : 'grátis'}` : 'Em grupo · nova sala'} title={['Nova corrida', 'Percurso', 'Convidar'][step]} footer={footer}>
       <StepsBar steps={STEPS} at={step} />
       {step === 0 ? (
         <>
@@ -347,7 +335,6 @@ function CorridaGrupoCriar({ grupoId }: { grupoId?: string }) {
         </>
       ) : step === 1 ? (
         <>
-          <RealMap key={`g${dist}:${vol.length}:${sitio}`} height={240} center={here ?? LUANDA} zoom={15} me={here === LUANDA ? null : here} start={sitio || here === LUANDA ? null : here} route={sitio ? undefined : lines.route} routes={sitio ? undefined : lines.routes} fit={sitio ? undefined : lines.fit} />
           <Lab>{sitio ? 'Cada um corre na sua cidade' : here === LUANDA ? 'Escolhe um ponto de encontro' : 'Partida na tua posição actual'}</Lab>
           {!sitio ? <Input label="Ponto de encontro" value={local} onChangeText={setLocal} placeholder="Belas Shopping" maxLength={50} /> : null}
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -366,13 +353,13 @@ function CorridaGrupoCriar({ grupoId }: { grupoId?: string }) {
         </>
       ) : (
         <>
-          <ShareTiles text={`Corre comigo: ${nome} no MUNTU RUN (${dist} km, ${weekday(when0())} ${dayMonth(when0())} ${hora})`} />
+
           <PeoplePicker value={quem} onChange={setQuem} />
           <P>Quem aceitar entra na sala de espera. Vê o percurso, conversa e{valor ? ' paga para correr' : ' fica pronto para correr'}.</P>
         </>
       )}
       {err ? <Problem error={err} /> : null}
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -404,9 +391,8 @@ function ConviteRecebido({ r, reload }: { r: Room; reload: () => void }) {
     }
   };
   return (
-    <Screen flush footer={<Two><Btn2 label="Recusar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label={valor ? `Pagar ${kz(valor)} e entrar` : 'Aceitar e entrar'} onPress={accept} /></Two>}>
-      <RoomMap r={r} height={200} />
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+    <RunMapPage title="Convite de corrida" eyebrow={r.titulo} map={roomMapProps(r)} footer={<Two><Btn2 label="Recusar" onPress={async () => (await leaveRoom(r.id, true).catch(() => {}), router.back())} /><Btn label={valor ? `Pagar ${kz(valor)} e entrar` : 'Aceitar e entrar'} onPress={accept} /></Two>}>
+      <View style={{ gap:12 }}>
         <Up>
           <Person first name={`${owner ? `${first(owner.nome)} convidou-te` : 'Convite'}`} color={owner?.cor} photo={owner?.foto} sub={r.titulo} />
           <Txt style={T.h3}>{`${r.titulo} · ${r.dados.distanciaM ? fmtKm(r.dados.distanciaM) : 'livre'}`}</Txt>
@@ -420,17 +406,15 @@ function ConviteRecebido({ r, reload }: { r: Room; reload: () => void }) {
         {valor ? <Note tone="a">Só corre quem pagar. Quem não pagar fica na sala. Se alguém sair, a bolsa diminui. Podes pagar por outro participante.</Note> : null}
         {err ? <Problem error={err} /> : null}
       </View>
-    </Screen>
+    </RunMapPage>
   );
 }
 
-function RoomMap({ r, height }: { r: Room; height: number }) {
-  const here = useHere();
-  const start = Array.isArray(r.dados.partida) ? { latitude: r.dados.partida[0], longitude: r.dados.partida[1] } : null;
-  const route = Array.isArray(r.dados.percurso) && r.dados.percurso.length > 1 ? toCoords({ pontos: r.dados.percurso }) : undefined;
-  return <RealMap height={height} center={start ?? here ?? LUANDA} zoom={15} start={start} me={here === LUANDA ? null : here} route={route} fit={route} interactive={false} />;
+function roomMapProps(r:Room){
+ const start=Array.isArray(r.dados.partida)?toLL(r.dados.partida):null;
+ const route=Array.isArray(r.dados.percurso)&&r.dados.percurso.length>1?toCoords({pontos:r.dados.percurso}):undefined;
+ return {center:start??route?.[0]??LUANDA,zoom:15,start,route,fit:route};
 }
-
 /** CG1 · Sala de espera (quem organiza e quem participa). */
 function SalaEspera({ r, reload }: { r: Room; reload: () => void }) {
   const valor = r.dados.valorKz ?? 0;
@@ -457,13 +441,9 @@ function SalaEspera({ r, reload }: { r: Room; reload: () => void }) {
   useEffect(() => {
     if (r.estado === 'a_decorrer' && canRunGroup(r)) router.replace(`/corrida-grupo-ao-vivo?id=${r.id}`);
   }, [r.estado, r.eu?.estado, r.id]);
-  const confirm = async (atleta: string) => {
-    await patchMember(r.id, atleta, { estado: 'pago' }).catch(() => {});
-    haptic('success');
-    reload();
-  };
   return (
-    <Screen
+    <RunMapPage
+      map={roomMapProps(r)}
       back
       eyebrow={`${r.comeca ? `${weekday(r.comeca)} ${dayMonth(r.comeca)} · ${new Date(r.comeca).toTimeString().slice(0, 5)}` : 'Sala de espera'}${r.dados.distanciaM ? ` · ${fmtKm(r.dados.distanciaM)}` : ''}`}
       title={r.titulo}
@@ -483,7 +463,7 @@ function SalaEspera({ r, reload }: { r: Room; reload: () => void }) {
         ) : (
           <Two>
             <Btn2 label="Sair" onPress={async () => (await leaveRoom(r.id).catch(() => {}), router.back())} />
-            <Btn label="Confirmar presença" disabled={r.eu?.estado === 'pronto'} onPress={async () => (r.eu ? (await patchMember(r.id, r.membros.find((m) => m.eu)!.atletaId, { estado: valor ? 'pago' : 'pronto' }).catch(() => {}), reload()) : (await joinRoom(r.id).catch(() => {}), reload()))} />
+            <Btn label="Confirmar presença" disabled={r.eu?.estado === 'pronto'} onPress={async () => (r.eu ? (await patchMember(r.id, r.membros.find((m) => m.eu)!.atletaId, { estado: 'pronto' }).catch(() => {}), reload()) : (await joinRoom(r.id).catch(() => {}), reload()))} />
           </Two>
         )
       }
@@ -509,7 +489,7 @@ function SalaEspera({ r, reload }: { r: Room; reload: () => void }) {
               sub={m.dados.declarou && m.estado !== 'pago' ? 'Diz que já pagou' : m.dados.pagoPor ? `Pago por ${m.dados.pagoPor}` : undefined}
               status={st[0]}
               tone={st[1] as never}
-              right={r.gerir && valor && m.estado !== 'pago' && m.estado !== 'convidado' ? <Mini label="Confirmar" filled onPress={() => confirm(m.atletaId)} /> : !r.gerir && valor && !m.eu && m.estado === 'inscrito' ? <Mini label="Pagar por" href={`/pagar?id=${r.id}&por=${m.atletaId}`} /> : null}
+              right={!r.gerir && valor && !m.eu && m.estado === 'inscrito' ? <Mini label="Pagar por" href={`/pagar?id=${r.id}&por=${m.atletaId}`} /> : null}
             />
           );
         })}
@@ -527,7 +507,7 @@ function SalaEspera({ r, reload }: { r: Room; reload: () => void }) {
         </Card>
       </Up>
       {valor ? <Note tone="a">Só corre quem pagar. Quem não pagar fica na sala. Se alguém sair, a bolsa diminui. Podes pagar por outro participante.</Note> : <Note>Quando quem organiza carregar em Iniciar, todos vêem a contagem e começam ao mesmo tempo.</Note>}
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -605,7 +585,7 @@ export function useLiveRoom(id: string, target?: number) {
   }, []);
   useEffect(() => {
     if (tr.state === 'idle' || !me) return;
-    const tick = () => patchMember(id, me, { dados: { distanciaM: Math.round(trRef.current.distM), tempoS: trRef.current.movingS, ritmo: trRef.current.avgPace ?? null, em: new Date().toISOString(), pausado: trRef.current.state === 'paused', terminou: target ? trRef.current.distM >= target : false } }).catch(() => {});
+    const tick = () => patchMember(id, me, { dados: { distanciaM: Math.round(trRef.current.distM), tempoS: trRef.current.movingS, ritmo: trRef.current.avgPace ?? null, em: new Date().toISOString(), pausado: trRef.current.state === 'paused', terminou: false } }).catch(() => {});
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
@@ -619,6 +599,7 @@ export function useLiveRoom(id: string, target?: number) {
 
 /** Guarda a actividade e regista a chegada na sala. */
 export async function saveLive(id: string, tr: ReturnType<typeof useTracker>, me: string | null, extra: Record<string, unknown> = {}) {
+  if(tr.distM<30||tr.route.length<2)return {error:'Grava pelo menos 30 m com GPS para guardar a corrida.'};
   const track = tr.stop();
   if (!track || track.pontos.length < 2 || track.distanciaM < 30) return { error: 'Grava pelo menos 30 m com GPS para guardar a corrida.' };
   const body = { id: uuidv7(), desporto: 'corrida' as const, inicio: track.inicio, fim: track.fim, pontos: track.pontos, tempoMovimentoS: track.tempoMovimentoS, fonte: 'telefone' };
@@ -701,15 +682,40 @@ function AoVivo({ id, target }: { id: string; target?: number }) {
     </Screen>
   );
   return (
-    <Screen dark bare scroll={false} flush>
-      <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: 8, gap: 10 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <LiveDot color={tr.state === 'running' ? C.accent : C.dkMuted} />
-            <Lab>{tr.state === 'paused' ? 'Em pausa · só tu' : `Ao vivo · ${r?.titulo ?? ''}`}</Lab>
+    <LiveRunMap title={r?.titulo??'Corrida em grupo'} detail={tr.acc===null?'GPS a procurar':`GPS ±${Math.round(tr.acc)} m`} paused={tr.state==='paused'} map={{follow:tr.pos,me:tr.pos,start:tr.startPoint,route:tr.route,routes:guia}} footer={
+        sheet ? (
+          <View style={{ gap: 6, paddingBottom: 16 }}>
+            <Lab>Pausar</Lab>
+            <Choices
+              options={[{ t: 'Só para mim', s: 'Os outros continuam. O teu tempo pára.' }, { t: 'Pedir pausa ao grupo', s: 'Avisa o grupo para quem organiza decidir.' }, { t: 'Desistir', s: 'Ficas fora da classificação e da bolsa.' }]}
+              value={-1}
+              onChange={async (i) => {
+                setSheet(false);
+                if (i === 0) tr.pause();
+                if (i === 1) await sendMessage(`sala:${id}`, { texto: 'Peço pausa ao grupo.' }).catch(() => {});
+                if (i === 2) {
+                  tr.stop();
+                  if (me) await patchMember(id, me, { dados: { desistiu: true } }).catch(() => {});
+                  await leaveRoom(id).catch(() => {});
+                  router.replace('/inicio');
+                }
+              }}
+            />
+            <Btn label="Continuar a correr" onPress={() => setSheet(false)} />
           </View>
-          <St t={tr.acc === null ? 'GPS a procurar' : `GPS ±${Math.round(tr.acc)} m`} tone={tr.acc === null ? 'm' : tr.acc <= 25 ? 'g' : 'a'} />
-        </View>
+        ) : tr.state === 'paused' ? (
+          <Two><Btn2 label="Retomar" onPress={()=>tr.resume()}/><Btn label="Terminar e guardar" onPress={finish} disabled={saving}/></Two>
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 16 }}>
+            <View style={{ flex: 1 }}>
+              <Btn2 label="Mensagem" href={`/sala-chat?id=${id}`} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Btn label={saving ? 'A guardar…' : 'Pausar'} disabled={saving} onPress={() => setSheet(true)} />
+            </View>
+          </View>
+        )
+}>
         {cities && leader && !leader.eu ? (
           <View style={{ backgroundColor: C.accent, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Icon name="trophy" size={22} color={C.ink} />
@@ -718,9 +724,7 @@ function AoVivo({ id, target }: { id: string; target?: number }) {
               <Text style={[T.small, { color: C.ink }]}>{`${km(leader.d, 1)} km · ${pace(leader.t && leader.d ? leader.t / (leader.d / 1000) : null)} /km${target ? ` · faltam ${km(Math.max(0, target - leader.d), 1)} km` : ''}`}</Text>
             </View>
           </View>
-        ) : cities ? null : (
-          <RealMap dark height={140} follow={tr.pos} me={tr.pos} start={tr.startPoint} route={tr.route} routes={guia} />
-        )}
+        ) : null}
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
           <View>
             <Text style={{ fontFamily: 'Outfit_300Light', fontSize: fit(64), color: C.paper, fontVariant: ['tabular-nums'] }}>{km(tr.distM)}</Text>
@@ -756,46 +760,11 @@ function AoVivo({ id, target }: { id: string; target?: number }) {
           ))}
         </View>
         {err || tr.error ? <Problem error={err ?? tr.error} /> : null}
-        <View style={{ flex: 1 }} />
-        {sheet ? (
-          <View style={{ gap: 6, paddingBottom: 16 }}>
-            <Lab>Pausar</Lab>
-            <Choices
-              options={[{ t: 'Só para mim', s: 'Os outros continuam. O teu tempo pára.' }, { t: 'Pedir pausa ao grupo', s: 'Avisa o grupo para quem organiza decidir.' }, { t: 'Desistir', s: 'Ficas fora da classificação e da bolsa.' }]}
-              value={-1}
-              onChange={async (i) => {
-                setSheet(false);
-                if (i === 0) tr.pause();
-                if (i === 1) await sendMessage(`sala:${id}`, { texto: 'Peço pausa ao grupo.' }).catch(() => {});
-                if (i === 2) {
-                  tr.stop();
-                  if (me) await patchMember(id, me, { dados: { desistiu: true } }).catch(() => {});
-                  await leaveRoom(id).catch(() => {});
-                  router.replace('/inicio');
-                }
-              }}
-            />
-            <Btn label="Continuar a correr" onPress={() => setSheet(false)} />
-          </View>
-        ) : tr.state === 'paused' ? (
-          <ActivityControls paused onToggle={() => tr.resume()} onFinish={finish} />
-        ) : (
-          <View style={{ flexDirection: 'row', gap: 8, paddingBottom: 16 }}>
-            <View style={{ flex: 1 }}>
-              <Btn2 label="Mensagem" href={`/sala-chat?id=${id}`} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Btn label={saving ? 'A guardar…' : 'Pausar'} disabled={saving} onPress={() => setSheet(true)} />
-            </View>
-          </View>
-        )}
-        <View style={{ height: 12 }} />
-      </View>
-    </Screen>
+    </LiveRunMap>
   );
 }
 
-/** CG5 · Chegada do grupo. */
+
 export function CorridaGrupoChegadaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useRoom(id, 5000);
@@ -815,15 +784,15 @@ function Chegada({ r }: { r: Room }) {
   const avg = list.length ? list.reduce((s, m) => s + (m.dados.tempoS ?? 0) / Math.max(0.1, (m.dados.distanciaM ?? 0) / 1000), 0) / list.length : null;
   const mine = r.membros.find((m) => m.eu)?.dados.actividadeId;
   return (
-    <Screen flush footer={<Two><Btn2 label="Partilhar" href={mine ? `/partilhar-corrida?id=${mine}` : `/corrida-grupo?id=${r.id}`} /><Btn label="Revanche" href="/corrida-grupo?criar=1" /></Two>}>
-      <View style={{ backgroundColor: C.ink, padding: 24, gap: 6 }}>
+    <RunMapPage title="Chegada" eyebrow={r.titulo} map={r.dados.partida||r.dados.percurso?roomMapProps(r):undefined} footer={<Two><Btn2 label="Partilhar" href={mine ? `/partilhar-corrida?id=${mine}` : `/partilhar-grupo?id=${r.id}`} /><Btn label="Revanche" href="/corrida-grupo?criar=1" /></Two>}>
+      <View style={{ backgroundColor: C.ink, padding:16,gap:6,borderRadius:22 }}>
         <Lab color={C.accent}>{`${r.titulo}${r.dados.distanciaM ? ` · ${fmtKm(r.dados.distanciaM)}` : ''}`}</Lab>
         {win ? (
           <>
             <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 26, color: C.paper }}>{`${win.eu ? 'Tu' : first(win.nome)} · ${dur(win.dados.chegadaS)}`}</Text>
             {valor ? (
               <>
-                <Text style={[T.small, { color: C.dkMuted }]}>ganhou a bolsa</Text>
+                <Text style={[T.small, { color: C.dkMuted }]}>Bolsa estimada · aguarda confirmação</Text>
                 <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 40, color: C.accent }}>{`+${kz(pot)}`}</Text>
               </>
             ) : (
@@ -834,14 +803,14 @@ function Chegada({ r }: { r: Room }) {
           <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 22, color: C.paper }}>A aguardar a chegada</Text>
         )}
       </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+      <View style={{ gap:12 }}>
         {list.map((m, i) => (
-          <LiveLine key={m.atletaId} first={i === 0} pos={i + 1} name={m.eu ? 'Tu' : first(m.nome)} color={m.cor} me={m.eu} pct={r.dados.distanciaM ? (m.dados.distanciaM / r.dados.distanciaM) * 100 : 100} value={m.dados.chegadaS ? dur(m.dados.chegadaS) : `${km(m.dados.distanciaM, 1)} km`} sub={i === 0 && valor && m.dados.chegadaS ? `+${kz(pot)}` : win && m.dados.chegadaS && i ? `+${dur(m.dados.chegadaS - win.dados.chegadaS)}` : m.dados.chegadaS ? undefined : 'a correr'} />
+          <LiveLine key={m.atletaId} first={i === 0} pos={i + 1} name={m.eu ? 'Tu' : first(m.nome)} color={m.cor} me={m.eu} pct={r.dados.distanciaM ? (m.dados.distanciaM / r.dados.distanciaM) * 100 : 100} value={m.dados.chegadaS ? dur(m.dados.chegadaS) : `${km(m.dados.distanciaM, 1)} km`} sub={i === 0 && valor && m.dados.chegadaS ? `Bolsa estimada: ${kz(pot)}` : win && m.dados.chegadaS && i ? `+${dur(m.dados.chegadaS - win.dados.chegadaS)}` : m.dados.chegadaS ? undefined : 'a correr'} />
         ))}
         {!list.length ? <P>Ainda ninguém chegou.</P> : null}
         <Stats items={[[avg ? pace(avg) : '–', 'Média do grupo'], [`${km(total, 0)} km`, 'Juntos'], [valor ? kz(pot) : '–', 'Bolsa']]} />
       </View>
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -851,5 +820,5 @@ export function PartilharGrupoScreen() {
   const q = useRoom(id);
   const r = q.data;
   const win = r?.membros.filter((m) => m.dados.chegadaS).sort((a, b) => a.dados.chegadaS - b.dados.chegadaS)[0];
-  return <ShareScreen kicker="Corrida em grupo" title={r ? `${r.titulo} · ${r.membros.length} corredores` : '…'} sub={win ? `Ganhou ${first(win.nome)} em ${dur(win.dados.chegadaS)}` : undefined} />;
+  return <ShareScreen kicker="Corrida em grupo" title={r ? `${r.titulo} · ${r.membros.length} corredores` : '…'} sub={win ? `Ganhou ${first(win.nome)} em ${dur(win.dados.chegadaS)}` : undefined} allowPublish={!!r?.eu&&r.estado==='terminada'} />;
 }

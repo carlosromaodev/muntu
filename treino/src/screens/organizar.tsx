@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
+import { OrgPanel, validClock } from './organizer-ui';
+import { GameCreationMap, GameRouteEditor } from './game-creation-map';
+import { type Rota } from '../desenhar';
+import { useHere } from './tabs';
+import { usePlano } from '../sugestoes';
+import { toLL } from '../lib/geo';
 import { router, useLocalSearchParams } from 'expo-router';
 import { C, T } from '../theme';
 import { Icon } from '../brand';
@@ -40,16 +46,16 @@ export function OrganizarScreen() {
       {list.map((r: any, i: number) => (
         <Up key={r.id} delay={Math.min(i * 40, 200)}>
           {/* Etiqueta do jogo na cor dele, estado à direita, nome e a linha de quando/quantos. */}
-          <Card href={openMonitor(r)} style={{ gap: 6 }}>
+          <OrgPanel label={GAME_LABEL[r.jogo] ?? GAME_LABEL[r.tipo] ?? 'Desafio'} title={r.titulo} icon="flag" onPress={() => router.push(openMonitor(r) as never)}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
               <View style={{ backgroundColor: (TAG[r.jogo] ?? TAG[r.tipo] ?? TAG.corrida!)[0], paddingHorizontal: 7, paddingVertical: 3 }}>
                 <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 9, letterSpacing: 1.26, textTransform: 'uppercase', color: (TAG[r.jogo] ?? TAG[r.tipo] ?? TAG.corrida!)[1] }}>{GAME_LABEL[r.jogo] ?? GAME_LABEL[r.tipo] ?? 'Desafio'}</Text>
               </View>
               {r.estado === 'a_decorrer' ? <St t="Ao vivo" tone="r" /> : r.pedidos ? <St t={`${r.pedidos} pedidos`} tone="a" /> : r.porPagar ? <St t={`${r.porPagar} por pagar`} tone="a" /> : r.ocorrencias ? <St t={`${r.ocorrencias} ocorrências`} tone="a" /> : null}
             </View>
-            <Txt style={{ fontFamily: 'Outfit_500Medium', fontSize: 15 }}>{r.titulo}</Txt>
+
             <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.grey }}>{`${when(r.comeca)} · ${r.inscritos}${r.vagas ? ` de ${r.vagas}` : ''} inscritos${r.porPagar ? ` · ${r.porPagar} por pagar` : ''}`}</Text>
-          </Card>
+          </OrgPanel>
         </Up>
       ))}
       {q.data && !list.length ? <Empty title={tab === 1 ? 'Sem rascunhos' : tab === 2 ? 'Ainda nada terminou' : 'Não organizas nenhum desafio'} sub="Os desafios que crias aparecem aqui, com inscritos, dinheiro e ao vivo." /> : null}
@@ -77,12 +83,12 @@ export function PainelScreen() {
     <Screen back eyebrow={`${GAME_LABEL[p.jogo] ?? 'Desafio'} · ${when(p.comeca)}`} title={p.titulo} footer={<Btn label="Abrir sala de espera" href={`/organizar/partida?id=${id}`} />}>
       <OrgTabs at={0} id={id} />
       <Stats items={[[`${p.inscritos}${p.vagas ? `/${p.vagas}` : ''}`, 'Inscritos'], [String(p.pagaram), 'Pagaram'], [String(p.pedidos), 'Pedidos'], [kz(p.bolsa).replace(' Kz', ''), 'Bolsa Kz']]} />
-      <Lab>Antes da partida</Lab>
+      <OrgPanel label="PAINEL DA CORRIDA" title="Antes da partida" detail="Acompanha as confirmações e os requisitos antes de iniciar." icon="flag" />
       {p.percurso ? <Row first title="Percurso publicado" sub={`${p.percurso.distanciaM ? `${km(p.percurso.distanciaM, 1)} km · ` : ''}${p.percurso.pontos} pontos obrigatórios`} right={<St t="OK" tone="g" />} /> : null}
       <Row first={!p.percurso} title="Inscrições" sub={p.respostasAte ? `Fecham ${when(p.respostasAte)}` : 'Abertas'} right={<St t={p.estado === 'aberta' ? 'Abertas' : p.estado} tone="g" />} />
       {p.porPagar.length ? <Row title={`${p.porPagar.length} por pagar`} sub={`${p.porPagar.map((x: any) => first(x.nome)).join(' e ')} · vagas reservadas`} right={<Mini label="Lembrar" onPress={remind} />} /> : null}
       <Row title="Regulamento aceite" sub={`${p.regulamento.aceites} de ${p.regulamento.total} atletas`} right={p.regulamento.aceites < p.regulamento.total ? <St t={`Falta ${p.regulamento.total - p.regulamento.aceites}`} tone="a" /> : <St t="OK" tone="g" />} />
-      {msg ? <Note tone="g">{msg}</Note> : null}
+      {msg ? <Note tone={msg.includes("Não foi")?"r":"g"}>{msg}</Note> : null}
       <Summary rows={[['Taxa MUNTU RUN · 10%', `−${kz(p.taxa)}`], ['Cativo agora', kz(p.cativo)], ['Prémios', p.premios.join(' / ')]]} />
       {p.aviso ? <Note tone="a">{`Aviso fixado: ${p.aviso.texto}`}</Note> : null}
       {/* Atalhos (.acts): aprovar (com quantos pedidos), mensagem, adiar e cancelar a vermelho. */}
@@ -104,6 +110,10 @@ export function InscritosScreen() {
   const q = useApi<any>(`/salas/${id}/inscritos`);
   const room = useRoom(id);
   const [tab, setTab] = useState(0);
+  const [acceptAll,setAcceptAll]=useState(false);
+  const update=useAction(async(dados:Record<string,unknown>)=>{await patchRoom(id,{dados});room.reload();});
+  const remind=useAction(async(atleta:string)=>{await api(`/salas/${id}/lembrar`,{method:"POST",body:{atletas:[atleta]}});});
+  const bulk=useAction(async(ids:string[])=>{try{for(const atleta of ids)await api(`/salas/${id}/pedidos/${atleta}`,{method:"POST",body:{aceitar:true}});}finally{q.reload();setAcceptAll(false);}});
   const decide = useAction(async (atleta: string, aceitar: boolean) => {
     await api(`/salas/${id}/pedidos/${atleta}`, { method: 'POST', body: { aceitar } });
     q.reload();
@@ -113,8 +123,10 @@ export function InscritosScreen() {
   const list = [d.aEspera, d.aceites, d.recusados][tab] as any[];
   const auto = room.data?.dados.aceitarAuto;
   return (
-    <Screen back eyebrow={`${room.data?.titulo ?? ''}${room.data?.dados.distanciaM ? ` · ${km(room.data.dados.distanciaM, 0)} km` : ''}`} title="Inscrições" footer={d.aEspera.length ? <Btn label={`Aceitar todos · ${d.aEspera.length}`} onPress={async () => { for (const x of d.aEspera) await decide.run(x.atletaId, true); }} /> : <Btn2 label="Dinheiro" href={`/organizar/dinheiro?id=${id}`} />}>
+    <Screen back eyebrow={`${room.data?.titulo ?? ''}${room.data?.dados.distanciaM ? ` · ${km(room.data.dados.distanciaM, 0)} km` : ''}`} title="Inscrições" footer={d.aEspera.length ? <Btn label={`Aceitar todos · ${d.aEspera.length}`} disabled={bulk.busy||decide.busy} onPress={()=>setAcceptAll(true)} /> : <Btn2 label="Dinheiro" href={`/organizar/dinheiro?id=${id}`} />}>
       <OrgTabs at={1} id={id} />
+      {acceptAll?<OrgPanel tone="warn" title="Confirmar inscrições" detail={`Aceitar os ${d.aEspera.length} pedidos pendentes?`} icon="community"><Two><Btn2 label="Voltar" onPress={()=>setAcceptAll(false)}/><Btn label="Aceitar todos" disabled={bulk.busy} onPress={()=>bulk.run(d.aEspera.map((x:any)=>x.atletaId))}/></Two></OrgPanel>:null}
+      {bulk.error||update.error||remind.error?<Note tone="r">{bulk.error||update.error||remind.error}</Note>:null}
       <View style={{ gap: 6 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
           <Lab>{`${d.aceites.length}${d.vagas ? ` de ${d.vagas}` : ''} vagas`}</Lab>
@@ -134,8 +146,7 @@ export function InscritosScreen() {
         sub="Quem já correu 10 km em menos de 65 min"
         value={!!auto}
         onChange={async (v) => {
-          await patchRoom(id, { dados: { aceitarAuto: v ? { metrica: '10k', maxS: 65 * 60 } : null } }).catch(() => {});
-          room.reload();
+          await update.run({aceitarAuto:v?{metrica:'10k',maxS:65*60}:null});
         }}
       />
       <Toggle
@@ -143,8 +154,7 @@ export function InscritosScreen() {
         sub="A inscrição só fica feita com o pagamento"
         value={room.data?.dados.pagarAoAceitar !== false}
         onChange={async (v) => {
-          await patchRoom(id, { dados: { pagarAoAceitar: v } }).catch(() => {});
-          room.reload();
+          await update.run({pagarAoAceitar:v});
         }}
       />
       </View>
@@ -152,7 +162,7 @@ export function InscritosScreen() {
         <>
           <Lab>Por pagar · sem pagamento até ao prazo, a vaga passa à lista de espera</Lab>
           {d.porPagar.map((x: any, i: number) => (
-            <Person key={x.atletaId} first={i === 0} name={x.nome} color={x.cor} sub={`${x.pagarAte ? `Paga até ${hhmm(x.pagarAte)}` : 'Aceite'} · ${kz(d.entradaKz)}`} right={<Mini label="Lembrar" onPress={() => api(`/salas/${id}/lembrar`, { method: 'POST', body: { atletas: [x.atletaId] } }).catch(() => {})} />} />
+            <Person key={x.atletaId} first={i === 0} name={x.nome} color={x.cor} sub={`${x.pagarAte ? `Paga até ${hhmm(x.pagarAte)}` : 'Aceite'} · ${kz(d.entradaKz)}`} right={<Mini label="Lembrar" onPress={()=>!remind.busy&&remind.run(x.atletaId)} />} />
           ))}
         </>
       ) : null}
@@ -165,16 +175,14 @@ export function DinheiroScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useApi<any>(`/salas/${id}/dinheiro`);
   const room = useRoom(id);
+  const ex=useAction(async()=>{await downloadFile(`/salas/${id}/dinheiro.csv`,"extracto-desafio.csv");});
   const d = q.data;
   if (!d) return <Screen back eyebrow="Dinheiro" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   return (
-    <Screen back eyebrow={room.data?.titulo ?? 'Dinheiro'} title="Dinheiro" footer={<Btn2 label="Exportar extracto" onPress={() => downloadFile(`/salas/${id}/dinheiro.csv`, 'extracto-desafio.csv').catch(() => {})} />}>
+    <Screen back eyebrow={room.data?.titulo ?? 'Dinheiro'} title="Dinheiro" footer={<Btn2 label="Exportar extracto" onPress={()=>!ex.busy&&ex.run()} />}>
       <OrgTabs at={2} id={id} />
-      <Card tone="orange">
-        <Lab color={C.ink}>Bolsa prevista</Lab>
-        <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 44, color: C.ink }}>{kz(d.bolsaPrevista)}</Text>
-        <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.ink }}>{`${d.inscritos} inscritos × ${kz(d.entradaKz)}`}</Text>
-      </Card>
+      {ex.error?<Note tone="r">{ex.error}</Note>:null}
+      <OrgPanel tone="ink" label="BOLSA PREVISTA" title={kz(d.bolsaPrevista)} icon="wallet" detail={`${d.inscritos} inscritos × ${kz(d.entradaKz)}`} />
       <Summary
         rows={[
           [`Pagas · ${d.pagas.n}`, `${kz(d.pagas.total)} · cativo`],
@@ -211,6 +219,10 @@ export function PartidaScreen() {
   const [all, setAll] = useState(false);
   const r = q.data;
   const left = useLeft(r?.comeca);
+  const [confirmStart,setConfirmStart]=useState(false);
+  const start=useAction(async()=>{await patchRoom(id,{estado:"a_decorrer",dados:{partidaEm:new Date().toISOString()}});router.replace(`/organizar/ao-vivo?id=${id}`);});
+  const postpone=useAction(async()=>{if(!r?.comeca)return;await patchRoom(id,{comeca:new Date(new Date(r.comeca).getTime()+600000).toISOString()});q.reload();await sendMessage(`sala:${id}`,{tipo:"sistema",texto:"A partida passa 10 min para mais tarde."});});
+  const remind=useAction(async(atleta:string)=>{await api(`/salas/${id}/lembrar`,{method:"POST",body:{atletas:[atleta]}});});
   if (!r) return <Screen back eyebrow="Partida" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   const fee = r.dados.entradaKz ?? 0;
   const list = r.membros.filter((m) => !['recusado', 'saiu', 'pedido'].includes(m.estado));
@@ -218,20 +230,11 @@ export function PartidaScreen() {
   const shown = all ? list : list.slice(0, 3);
   const lastMsg = [...(msgs.data ?? [])].reverse().find((x: any) => x.tipo !== 'sistema') as any;
   const route = ((r.dados.percurso ?? []) as [number, number][]).map(([latitude, longitude]) => ({ latitude, longitude }));
-  const go = async () => {
-    await patchRoom(id, { estado: 'a_decorrer', dados: { partidaEm: new Date().toISOString() } }).catch(() => {});
-    router.replace(`/organizar/ao-vivo?id=${id}`);
-  };
-  const delay = async () => {
-    if (!r.comeca) return;
-    await patchRoom(id, { comeca: new Date(new Date(r.comeca).getTime() + 10 * 60_000).toISOString() }).catch(() => {});
-    await sendMessage(`sala:${id}`, { tipo: 'sistema', texto: 'A partida passa 10 min para mais tarde.' }).catch(() => {});
-    q.reload();
-  };
   return (
-    <Screen bare flush footer={<Two ratio={[1, 1.5]}><Btn2 label="Adiar 10 min" onPress={delay} /><Btn label="Dar partida" onPress={go} /></Two>}>
-      <RoomMapHead route={route} center={r.dados.local ? { latitude: r.dados.local.lat, longitude: r.dados.local.lng } : LUANDA} label={`Partida ${r.comeca ? hhmm(r.comeca) : ''}`} value={left ?? '…'} onClose={() => (router.canGoBack() ? router.back() : router.replace('/organizar'))} />
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+    <GameCreationMap back title="Sala de partida" eyebrow={`${r.titulo} · ${left ?? 'Sem data'}`} map={{center:r.dados.local?{latitude:r.dados.local.lat,longitude:r.dados.local.lng}:route[0]??LUANDA,route:route.length?route:undefined,start:route[0],fit:route.length?route:undefined}} footer={<Two ratio={[1,1.3]}><Btn2 label={postpone.busy?'A adiar…':'Adiar 10 min'} onPress={()=>!postpone.busy&&r.gerir&&r.comeca&&postpone.run()}/><Btn label={start.busy?'A iniciar…':confirmStart?'Confirmar partida':'Dar partida'} disabled={start.busy||!r.gerir||['a_decorrer','terminada','cancelada'].includes(r.estado)} onPress={()=>confirmStart?start.run():setConfirmStart(true)}/></Two>}>
+      {start.error||postpone.error||remind.error?<Note tone="r">{start.error||postpone.error||remind.error}</Note>:null}
+      {confirmStart?<Note tone="a">Confirma quando a prova estiver pronta para começar.</Note>:null}
+      <View style={{ paddingVertical: 8, gap: 14 }}>
       <Lab>{`${r.titulo} · ${list.length} inscritos · ${r.dados.onde === 'distancia' ? 'à distância' : 'presencial'}`}</Lab>
       <VoiceCard msg={lastMsg} connected={list.filter((m) => m.dados.voz).length} href={`/sala-chat?id=${id}`} />
       {fee ? (
@@ -257,7 +260,7 @@ export function PartidaScreen() {
             sub={`${m.dados.checkin ? 'Check-in' : m.dados.aM ? `A ${m.dados.aM >= 1000 ? `${km(m.dados.aM, 1)} km` : `${m.dados.aM} m`}` : 'Por chegar'}${fee ? (ok ? ` · pagou${m.dados.pagoEm ? ` ${hhmm(m.dados.pagoEm)}` : ''}` : ' · por pagar') : ''}`}
             status={fee && ok ? 'Pago' : undefined}
             tone="g"
-            right={fee && !ok ? <View style={{ flexDirection: 'row', gap: 4 }}><Mini label="Lembrar" onPress={() => api(`/salas/${id}/lembrar`, { method: 'POST', body: { atletas: [m.atletaId] } }).catch(() => {})} /><Mini label="Pagar por" filled onPress={() => setPayFor(m)} /></View> : undefined}
+            right={fee && !ok ? <View style={{ flexDirection: 'row', gap: 4 }}><Mini label="Lembrar" onPress={()=>!remind.busy&&remind.run(m.atletaId)} /><Mini label="Pagar por" filled onPress={() => setPayFor(m)} /></View> : undefined}
           />
         );
       })}
@@ -269,7 +272,7 @@ export function PartidaScreen() {
       <Composer onSend={async (t) => (await sendMessage(`sala:${id}`, { texto: t }), msgs.reload())} placeholder="Escrever na sala" />
       </View>
       <PayFlow open={!!payFor} target={payFor ? { para: 'sala', alvo: id, extra: { por: [payFor.atletaId] } } : null} titulo={payFor ? `Pagar por ${first(payFor.nome)}` : ''} onClose={() => setPayFor(null)} onPaid={() => q.reload()} note={payFor ? `Pagas a entrada de ${first(payFor.nome)}. Fica registado no histórico de pagamentos.` : undefined} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -293,7 +296,8 @@ export function OrgAoVivoScreen() {
       ) : (
         <Loading />
       )}
-      <Lab>Ocorrências</Lab>
+      {decide.error?<Note tone="r">{decide.error}</Note>:null}
+      <OrgPanel label="REVISÃO DA PROVA" title="Ocorrências" detail="Verifica os registos antes de validar o resultado final." icon="shield" />
       {(d?.ocorrencias ?? []).map((x: any, i: number) => (
         <Card key={x.id} tone={x.estado === 'aberta' ? 'sand' : undefined}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -323,7 +327,8 @@ export function ContestacaoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useApi<any>(`/contestacoes/${id}`);
   const [dec, setDec] = useState<'rejeitar' | 'penalizar' | 'desclassificar' | 'fiscal' | null>(null);
-  const [why, setWhy] = useState('');
+  const [why,setWhy]=useState('');
+  const [confirm,setConfirm]=useState(false);
   const send = useAction(async () => {
     await api(`/contestacoes/${id}/decisao`, { method: 'POST', body: { decisao: dec ?? q.data?.sugestao, motivo: why.trim() || 'Decidido pelo organizador.' } });
     router.back();
@@ -332,7 +337,7 @@ export function ContestacaoScreen() {
   if (!d) return <Screen back eyebrow="Contestação" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   const pick = dec ?? d.sugestao;
   return (
-    <Screen back eyebrow={`${first(d.de.nome)} contesta${d.km ? ` · km ${d.km}` : ''}`} title="Contestação" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A decidir…' : 'Decidir'} disabled={send.busy || d.estado !== 'aberta'} onPress={send.run} /></View>}>
+    <Screen back eyebrow={`${first(d.de.nome)} contesta${d.km ? ` · km ${d.km}` : ''}`} title="Contestação" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy?'A decidir…':confirm?'Confirmar decisão':'Rever decisão'} disabled={send.busy || d.estado !== 'aberta'||!pick||why.trim().length<3} onPress={()=>confirm?send.run():setConfirm(true)} /></View>}>
       <P>{d.texto || `${first(d.de.nome)} contesta o resultado${d.contra ? ` de ${first(d.contra.nome)}` : ''}.`}</P>
       <Lab>O que o GPS mostra</Lab>
       {d.provas.length ? <Summary rows={d.provas.map((p: any) => [p.titulo, `${p.valor}${p.ok ? ' · OK' : ''}`] as [string, string])} /> : <P>Sem traçado GPS para comparar.</P>}
@@ -344,9 +349,9 @@ export function ContestacaoScreen() {
         ['desclassificar', 'Desclassificar', `${d.contra ? first(d.contra.nome) : 'O atleta'} sai da classificação`],
         ['fiscal', 'Pedir fiscal', 'Decide o MUNTU RUN em 48 h'],
       ].map(([k, t, s]) => (
-        <Choice key={k} t={t!} s={s} on={pick === k} onPress={() => setDec(k as never)} />
+        <Choice key={k} t={t!} s={s} on={pick === k} onPress={()=>{setDec(k as never);setConfirm(false);}} />
       ))}
-      <Input label="Motivo para os dois" value={why} onChangeText={setWhy} placeholder="Passou no ponto dentro do limite." multiline />
+      <Input label="Motivo para os dois" value={why} onChangeText={t=>{setWhy(t);setConfirm(false);}} placeholder="Passou no ponto dentro do limite." multiline />
       <Note>Os prémios ficam cativos até decidires. Os dois recebem a decisão e o motivo.</Note>
     </Screen>
   );
@@ -356,6 +361,7 @@ export function ContestacaoScreen() {
 export function OrgResultadosScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useApi<any>(`/salas/${id}/resultados`);
+  const [confirm,setConfirm]=useState(false);
   const pub = useAction(async () => {
     await api(`/salas/${id}/resultados/publicar`, { method: 'POST' });
     q.reload();
@@ -363,7 +369,7 @@ export function OrgResultadosScreen() {
   const d = q.data;
   if (!d) return <Screen back eyebrow="Resultados" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   return (
-    <Screen back eyebrow={`${d.titulo}${d.publicado ? ` · publicado ${hhmm(d.publicado)}` : ''}`} title="Resultados" footer={d.provisorio ? <Two><Btn2 label="Rever ocorrências" href={`/organizar/ao-vivo?id=${id}`} /><Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={!d.podePublicar || pub.busy} onPress={pub.run} /></Two> : <Btn label="Partilhar" href={`/desafio/partilhar?id=${id}`} />}>
+    <Screen back eyebrow={`${d.titulo}${d.publicado ? ` · publicado ${hhmm(d.publicado)}` : ''}`} title="Resultados" footer={d.provisorio ? <Two><Btn2 label="Rever ocorrências" href={`/organizar/ao-vivo?id=${id}`} /><Btn label={pub.busy?'A publicar…':confirm?'Confirmar':'Rever publicação'} disabled={!d.podePublicar || pub.busy} onPress={()=>confirm?pub.run():setConfirm(true)} /></Two> : <Btn label="Partilhar" href={`/desafio/partilhar?id=${id}`} />}>
       <Note tone={d.podePublicar || !d.provisorio ? 'g' : 'a'}>{!d.provisorio ? 'Publicado. Os prémios estão cativos 24 h para contestações.' : d.podePublicar ? 'Ocorrências resolvidas. Pode ser publicado.' : `Resolve ${d.ocorrenciasAbertas} ocorrência${d.ocorrenciasAbertas === 1 ? '' : 's'} antes de publicar.`}</Note>
       {pub.error ? <Note tone="r">{pub.error}</Note> : null}
       {d.classificacao.map((x: any, i: number) => (
@@ -381,7 +387,7 @@ export function AvisarScreen() {
   const [tipo, setTipo] = useState(0);
   const [texto, setTexto] = useState('');
   const [para, setPara] = useState(0);
-  const [sms, setSms] = useState(true);
+  const [sms, setSms] = useState(false);
   const [fixar, setFixar] = useState(true);
   const r = room.data;
   const list = (r?.membros ?? []).filter((m) => !m.eu && !['recusado', 'saiu', 'pedido'].includes(m.estado));
@@ -391,7 +397,9 @@ export function AvisarScreen() {
     router.back();
   });
   return (
-    <Screen back eyebrow={r?.titulo ?? ''} title="Avisar todos" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : `Enviar a ${counts[para]}`} disabled={texto.trim().length < 3 || send.busy} onPress={send.run} /></View>}>
+    <Screen back eyebrow={r?.titulo ?? ''} title="Avisar todos" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : `Enviar a ${counts[para]}`} disabled={!r?.gerir||!counts[para]||texto.trim().length<3||send.busy} onPress={send.run} /></View>}>
+      <OrgPanel label="MENSAGEM DE PROVA" title="Avisar participantes" detail="Escolhe os destinatários e canais de envio." icon="message" />
+      {room.error?<Problem error={room.error} onRetry={room.reload}/>:null}
       <Lab>Tipo</Lab>
       <Chips options={['Aviso', 'Mudança de local', 'Pausa técnica', 'Adiamento']} value={[tipo]} onChange={(v) => setTipo(v[0] ?? 0)} />
       <Input label="Mensagem" value={texto} onChangeText={setTexto} placeholder="A partida passa para o parque de estacionamento do Miramar." multiline />
@@ -411,7 +419,9 @@ export function AdiarScreen() {
   const room = useRoom(id);
   const r = room.data;
   const [dia, setDia] = useState(1);
+  const [confirm,setConfirm]=useState(false);
   const [hora, setHora] = useState(r?.comeca ? hhmm(r.comeca) : '07:00');
+  useEffect(()=>{if(r?.comeca)setHora(hhmm(r.comeca));},[r?.comeca]);
   const [motivo, setMotivo] = useState(0);
   const reasons = ['Chuva', 'Segurança', 'Poucos inscritos', 'Outro'];
   const base = r?.comeca ? new Date(r.comeca) : new Date();
@@ -424,22 +434,23 @@ export function AdiarScreen() {
     router.back();
   });
   return (
-    <Screen back eyebrow={r?.titulo ?? ''} title="Adiar" footer={<View style={{ gap: 6 }}>{go.error ? <Note tone="r">{go.error}</Note> : null}<Btn label={go.busy ? 'A adiar…' : `Adiar para ${weekday(to).slice(0, 3).toLowerCase()} ${hhmm(to)}`} onPress={go.run} /></View>}>
+    <Screen back eyebrow={r?.titulo ?? ''} title="Adiar" footer={<View style={{ gap: 6 }}>{go.error ? <Note tone="r">{go.error}</Note> : null}<Btn label={go.busy?'A adiar…':confirm?'Confirmar adiamento':`Adiar para ${weekday(to).slice(0,3).toLowerCase()} ${hhmm(to)}`} disabled={!r?.gerir||!validClock(hora)||to.getTime()<=Date.now()||go.busy} onPress={()=>confirm?go.run():setConfirm(true)} /></View>}>
       {/* Nova data (toca para +1, +2 ou +7 dias) e hora lado a lado, como campos. */}
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <Press onPress={() => setDia(dia === 1 ? 2 : dia === 2 ? 7 : 1)} style={{ flex: 1, gap: 6 }}>
+        <Press onPress={() => {setDia(dia===1?2:dia===2?7:1);setConfirm(false);}} style={{ flex: 1, gap: 6 }}>
           <Lab>Nova data</Lab>
           <View style={{ minHeight: 36, justifyContent: 'center', borderBottomWidth: 1, borderColor: C.ink }}>
             <Txt style={{ fontFamily: 'Outfit_400Regular', fontSize: 16 }}>{`${weekday(to).slice(0, 3)} ${dayMonth(to)}`}</Txt>
           </View>
         </Press>
         <View style={{ flex: 1 }}>
-          <Input label="Hora" value={hora} onChangeText={(t) => setHora(t.replace(/[^\d:]/g, '').slice(0, 5))} />
+          <Input label="Hora" value={hora} onChangeText={t=>{setHora(t.replace(/[^\d:]/g,'').slice(0,5));setConfirm(false);}} />
         </View>
       </View>
       <Lab>Motivo</Lab>
-      <Chips options={reasons} value={[motivo]} onChange={(v) => setMotivo(v[0] ?? 0)} />
-      <Lab>O que acontece</Lab>
+      <Chips options={reasons} value={[motivo]} onChange={(v)=>{setMotivo(v[0]??0);setConfirm(false);}} />
+      <OrgPanel label="ALTERAR CALENDÁRIO" title="O que acontece" detail="Os participantes recebem aviso com a nova data e condições." icon="calendar" />
+      {!validClock(hora)?<Note tone="r">Usa uma hora válida (ex.: 07:30).</Note>:null}
       <Summary rows={[['Inscrições', `Mantêm-se · ${n}`], ['Quem não puder', 'Sai com devolução total'], ['Prazo para sair', `Até ${dayMonth(new Date(to.getTime() - 13 * 3600_000))} ${hhmm(new Date(to.getTime() - 13 * 3600_000))}`], ['Aviso', `Notificação e SMS aos ${n}`]]} />
       <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.grey }}>Só podes adiar uma vez. Depois disso, só cancelar.</Text>
     </Screen>
@@ -453,6 +464,7 @@ export function CancelarScreen() {
   const money = useApi<any>(`/salas/${id}/dinheiro`);
   const [motivo, setMotivo] = useState(0);
   const [prio, setPrio] = useState(true);
+  const [confirm,setConfirm]=useState(false);
   const reasons = ['Segurança', 'Poucos inscritos', 'Imprevisto', 'Outro'];
   const r = room.data;
   const n = (r?.membros ?? []).filter((x) => !x.eu && !['recusado', 'saiu'].includes(x.estado)).length;
@@ -463,10 +475,12 @@ export function CancelarScreen() {
   });
   const paid = money.data?.pagas ?? { n: 0, total: 0 };
   return (
-    <Screen back eyebrow={r?.titulo ?? ''} title="Cancelar" footer={<View style={{ gap: 6 }}>{go.error ? <Note tone="r">{go.error}</Note> : null}<Btn danger label={go.busy ? 'A cancelar…' : `Cancelar e devolver ${kz(paid.total)}`} onPress={go.run} /></View>}>
-      <Note tone="r">{`Isto não se desfaz. Os ${n} inscritos são avisados.`}</Note>
+    <Screen back eyebrow={r?.titulo ?? ''} title="Cancelar" footer={<View style={{ gap: 6 }}>{go.error ? <Note tone="r">{go.error}</Note> : null}<Btn danger label={go.busy?'A cancelar…':confirm?'Confirmar cancelamento':`Cancelar e devolver ${kz(paid.total)}`} disabled={!r?.gerir||!money.data||go.busy||['cancelada','terminada'].includes(r.estado)} onPress={()=>confirm?go.run():setConfirm(true)} /></View>}>
+      <OrgPanel tone="warn" label="ACÇÃO IRREVERSÍVEL" title="Cancelar corrida" detail={`Isto não se desfaz. Os ${n} inscritos são avisados.`} icon="close" />
+      {room.error||money.error?<Problem error={room.error||money.error}/>:null}
+      {confirm?<Note tone="r">Confirma apenas se queres cancelar definitivamente e solicitar as devoluções.</Note>:null}
       <Lab>Motivo</Lab>
-      <Chips options={reasons} value={[motivo]} onChange={(v) => setMotivo(v[0] ?? 0)} />
+      <Chips options={reasons} value={[motivo]} onChange={(v)=>{setMotivo(v[0]??0);setConfirm(false);}} />
       <Lab>O dinheiro</Lab>
       <Summary rows={[[`Devolver a ${paid.n} atletas`, kz(paid.total)], ['Taxa MUNTU RUN', '0 Kz · não é cobrada'], [`Por pagar · ${money.data?.porPagar.n ?? 0}`, 'Inscrição anulada'], ['Chega à carteira', 'Até 48 h']]} />
       <Toggle title="Convidar para o próximo despique" sub="Ficam com prioridade na inscrição" value={prio} onChange={setPrio} />
@@ -476,4 +490,8 @@ export function CancelarScreen() {
 }
 
 /** CR1 · Desenhar com lápis (o ecrã vive em src/desenhar.tsx). */
-export { DesenharCorridaScreen } from '../desenhar';
+export function DesenharCorridaScreen(){
+ const here=useHere(),[r,setR]=useState<Rota|null>(null), setPlano=usePlano(p=>p.setPlano);
+ const save=useAction(async()=>{if(!r||r.pontos.length<2)return;await api('/percursos/guardados',{method:'POST',body:{nome:r.nome,distanciaM:Math.round(r.distanciaM),pontos:r.pontos}});setPlano({pontos:r.pontos.map(toLL),distanciaM:r.distanciaM,titulo:r.nome});router.push(`/percurso?sug=1&alvo=${Math.max(1,Math.round(r.distanciaM/1000))}`);});
+ return <GameRouteEditor title="Desenhar percurso" eyebrow="NOVA CORRIDA" value={r} onChange={setR} center={here} footer={<Btn label={save.busy?'A guardar…':'Guardar percurso'} disabled={save.busy||!r||r.pontos.length<2} onPress={save.run}/>}>{save.error?<Note tone="r">{save.error}</Note>:null}<P>Marca a partida, os pontos obrigatórios e a chegada. Podes desfazer a última marca antes de guardar.</P></GameRouteEditor>;
+}

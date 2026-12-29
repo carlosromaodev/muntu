@@ -9,7 +9,7 @@ import { ActionTiles, Choices, Composer, HoldButton, InkHero, KAV, kz, MessageLi
 import { GrupoMembro as GrupoMembro2, PedidoEntrada as PedidoEntrada2, InviteFollowers } from './grupo2';
 import { api, useSession } from '../lib/api';
 import { useAction, useApi } from '../lib/query';
-import { GroupAction, GroupRowCard, GroupSection, GROUP_ENTRY, GROUP_ROLE, groupText } from './group-design';
+import { GroupAction, GroupRowCard, GroupSection, GroupMetric,GroupPanel,GroupDetails,GroupChoice, GROUP_ENTRY, GROUP_ROLE, groupText } from './group-design';
 import * as Clipboard from 'expo-clipboard';
 import { createRoom, patchMember, sendMessage, useMessages, useRooms, type Room } from '../lib/rooms';
 import { currentPosition } from '../lib/permissions';
@@ -202,24 +202,26 @@ export function GrupoAlertaScreen() {
   const [k, setK] = useState(0);
   const [where, setWhere] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [err,setErr]=useState<string|null>(null),[busy,setBusy]=useState(false),[shareLocation,setShareLocation]=useState(false);
   React.useEffect(() => {
-    currentPosition()
-      .then((c) => setWhere(`${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}`))
-      .catch(() => setWhere(null));
-  }, []);
+    if(!shareLocation){setWhere(null);return;}
+    let active=true;currentPosition()
+      .then((c) => {if(active)setWhere(`${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}`);})
+      .catch(() => {if(active)setWhere(null)});return()=>{active=false;};
+  }, [shareLocation]);
   const fire = async () => {
-    setErr(null);
+    if(busy||sent||g.data?.eu?.estado!=='activo')return;setBusy(true);setErr(null);
     try {
-      await sendMessage(`grupo:${id}`, { tipo: 'alerta', texto: ALERT_TXT[k]!, dados: { tipo: ALERTS[k], local: where ? `https://maps.google.com/?q=${where.replace(' ', '')}` : null } });
+      await sendMessage(`grupo:${id}`, { tipo: 'alerta', texto: ALERT_TXT[k]!, dados: { tipo: ALERTS[k], local: shareLocation&&where ? `https://maps.google.com/?q=${where.replace(' ', '')}` : null } });
       setSent(true);
     } catch (e) {
       setErr((e as Error).message);
-    }
+    }finally{setBusy(false);}
   };
   return (
-    <Screen dark back eyebrow={g.data ? `Vai para ${g.data.membros} membros` : 'Alerta'} title="Alerta" footer={sent ? <Btn label="Ver no chat" onPress={() => router.replace(`/grupo-chat?id=${id}`)} /> : <Btn2 label="Cancelar" onPress={() => router.back()} />}>
-      <SegSimple options={ALERTS} value={k} onChange={setK} />
+    <Screen back eyebrow={g.data ? `Vai para ${g.data.membros} membros` : 'Alerta'} title="Alerta ao grupo" footer={sent ? <Btn label="Ver no chat" onPress={() => router.replace(`/grupo-chat?id=${id}`)} /> : <Btn2 label="Cancelar" onPress={() => router.back()} />}>
+      <GroupMetric title="Segurança do grupo" value={ALERT_TXT[k]!} detail={ALERT_SUB[k]} icon="warn"/>
+      <GroupSection title="Tipo de alerta"><View style={{flexDirection:"row",gap:8,flexWrap:"wrap"}}>{ALERTS.map((x,i)=><View key={x} style={{flexBasis:"46%",flexGrow:1}}><GroupChoice t={x} on={i===k} onPress={()=>!busy&&!sent&&setK(i)}/></View>)}</View></GroupSection>
       <View style={{ alignItems: 'center', paddingVertical: 10 }}>
         {sent ? (
           <View style={{ alignItems: 'center', gap: 10, paddingVertical: 40 }}>
@@ -227,14 +229,11 @@ export function GrupoAlertaScreen() {
             <Txt style={T.h3}>Enviado ao grupo</Txt>
           </View>
         ) : (
-          <HoldButton label="Mantém 3 segundos" ms={3000} onDone={fire} />
+          g.data?.eu?.estado==='activo'?<HoldButton label={busy?"A enviar…":"Mantém 3 segundos"} ms={3000} onDone={fire}/>:<Note tone="a">Só os membros ativos podem enviar alertas ao grupo.</Note>
         )}
       </View>
-      <Card>
-        <Txt style={T.bodyStrong}>{ALERT_TXT[k]}</Txt>
-        <P>{ALERT_SUB[k]}</P>
-      </Card>
-      <KV rows={[['Localização', where ? `${where} (GPS)` : 'Sem permissão de localização'], ['Contacto de emergência', 'O do teu telefone (marcação rápida)']]} />
+      {!sent?<GroupPanel><Toggle title="Anexar localização atual" sub="Só será partilhada se enviares o alerta" value={shareLocation} onChange={setShareLocation}/><P>{shareLocation?where?`${where} (GPS)`:'Localização indisponível ou a procurar':'Sem localização anexada'}</P></GroupPanel>:null}
+      {g.error?<Problem error={g.error} onRetry={g.reload}/>:null}
       {err ? <Problem error={err} /> : null}
     </Screen>
   );

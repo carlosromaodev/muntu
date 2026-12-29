@@ -1,3 +1,4 @@
+import { CompetitionRoomMap } from './competition-room-map';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -962,7 +963,7 @@ export function ConvitesScreen() {
     setMsg(x ? `Lembrete enviado a ${x.lembrados}.` : 'Não foi possível lembrar agora.');
   };
   return (
-    <Screen back eyebrow={`${r.titulo} · ${fmtWhen(r.comeca)}`} title="Convites" footer={<Two><Btn2 label="Cancelar" href={`/organizar/cancelar?id=${id}`} /><Btn label="Abrir sala" href={`/desafio/sala?id=${id}`} /></Two>}>
+    <CompetitionRoomMap room={r} back eyebrow={`${r.titulo} · ${fmtWhen(r.comeca)}`} title="Convites" footer={<Two><Btn2 label="Cancelar" href={`/organizar/cancelar?id=${id}`} /><Btn label="Abrir sala" href={`/desafio/sala?id=${id}`} /></Two>}>
       <Stats items={[[String(paid.length), 'Pagaram'], [String(pending.length), pending.length === 1 ? 'Pendente' : 'Pendentes'], [`${r.membros.length}/${r.dados.vagas ?? r.membros.length}`, 'Lugares']]} />
       {r.membros.map((m, i) => (
         <Person key={m.atletaId} first={i === 0} name={m.nome} color={m.cor} photo={m.foto} me={m.eu} sub={m.papel === 'organizador' ? 'Organizas' : ['pago', 'pronto'].includes(m.estado) ? `Aceitou e pagou${m.dados.pagoEm ? ` · ${hhmm(m.dados.pagoEm)}` : ''}` : m.estado === 'convidado' ? `Responde até ${fmtWhen(r.dados.respostasAte)}` : 'Aceitou · falta pagar'} status={fee ? (['pago', 'pronto'].includes(m.estado) ? 'Pago' : undefined) : undefined} tone="g" right={!m.eu && !['pago', 'pronto'].includes(m.estado) ? <Mini label="Lembrar" onPress={() => remind([m.atletaId])} /> : undefined} />
@@ -993,7 +994,7 @@ export function ConvitesScreen() {
         <P>Quem abrir o link vê o desafio mesmo sem a app. Só entra enquanto houver lugar.</P>
         <Btn2 label="Fechar" onPress={() => setShare(false)} />
       </Sheet>
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -1004,6 +1005,7 @@ export function ConviteScreen() {
   const here = useHere();
   const [pay, setPay] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [error,setError]=useState<string|null>(null);
   const r = q.data;
   if (!r) return <Screen back eyebrow="Convite" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   const owner = r.membros.find((m) => m.papel === 'organizador');
@@ -1016,15 +1018,15 @@ export function ConviteScreen() {
   const accept = async () => {
     if (done) return router.replace(`/desafio/sala?id=${id}`);
     if (!fee) {
-      setBusy(true);
-      await joinRoom(id).catch(() => {});
-      setBusy(false);
-      return router.replace(`/desafio/sala?id=${id}`);
+      if(busy)return;setBusy(true);setError(null);
+      try{await joinRoom(id);router.replace(`/desafio/sala?id=${id}`);}catch(e){setError((e as Error).message);}finally{setBusy(false);}return;
     }
     setPay(true);
   };
+  const refuse=async()=>{if(busy)return;setBusy(true);setError(null);try{await leaveRoom(id,true);router.replace("/competir");}catch(e){setError((e as Error).message);}finally{setBusy(false);}};
   return (
-    <Screen back eyebrow={`Convite · expira ${fmtWhen(r.dados.respostasAte)}`} title={`${first(owner?.nome ?? 'Alguém')} desafia-te`} footer={done ? <Btn label="Abrir sala" href={`/desafio/sala?id=${id}`} /> : <View style={{ gap: 6 }}><Two><Btn2 label="Recusar" onPress={async () => (await leaveRoom(id, true).catch(() => {}), router.replace('/competir'))} /><Btn2 label="Contrapropor" href={`/desafio/contraproposta?id=${id}`} /></Two><Btn label={busy ? 'A entrar…' : fee ? 'Aceitar e pagar' : 'Aceitar'} onPress={accept} /></View>}>
+    <CompetitionRoomMap room={r} back eyebrow={`Convite · expira ${fmtWhen(r.dados.respostasAte)}`} title={`${first(owner?.nome ?? 'Alguém')} desafia-te`} footer={done ? <Btn label="Abrir sala" href={`/desafio/sala?id=${id}`} /> : <View style={{ gap: 6 }}><Two><Btn2 label="Recusar" onPress={refuse} /><Btn2 label="Contrapropor" href={`/desafio/contraproposta?id=${id}`} /></Two><Btn label={busy ? 'A entrar…' : fee ? 'Aceitar e pagar' : 'Aceitar'} onPress={accept} disabled={busy} /></View>}>
+      {error?<Problem error={error}/>:null}
       <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
         <Faces people={r.membros.slice(0, 4).map((m) => ({ nome: m.nome, cor: m.cor, foto: m.foto }))} ring={C.paper} />
         <St t={r.dados.onde === 'distancia' ? 'À distância' : 'Presencial'} tone="o" />
@@ -1040,9 +1042,8 @@ export function ConviteScreen() {
           ['Já pagaram', paid.length ? paid.map((m) => first(m.nome)).join(' e ') : 'Ninguém ainda'],
         ]}
       />
-      {r.dados.percurso?.length ? <RealMap height={160} route={(r.dados.percurso as number[][]).map(toLL)} fit={(r.dados.percurso as number[][]).map(toLL)} interactive={false} /> : null}
       <PayFlow open={pay} target={{ para: 'sala', alvo: id }} titulo={r.titulo} onClose={() => setPay(false)} onPaid={() => router.replace(`/desafio/sala?id=${id}`)} note="Fica cativo até ao resultado. Se for anulado, volta sem taxa." />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -1082,7 +1083,7 @@ export function ContrapropostaScreen() {
   );
   const when0 = r.comeca ? `${weekday(r.comeca).slice(0, 3)} ${hhmm(r.comeca)}` : 'A combinar';
   return (
-    <Screen dark back eyebrow={`Desafio ${o ? `${o.dados?.sexo === 'm' ? 'do' : 'da'} ${first(o.nome)}` : ''}`} title="Contraproposta" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Two ratio={[1, 1.5]}><Btn2 label="Voltar" onPress={() => router.back()} /><Btn label={send.busy ? 'A enviar…' : 'Enviar'} onPress={send.run} /></Two></View>}>
+    <CompetitionRoomMap room={r} back eyebrow={`Desafio ${o ? `${o.dados?.sexo === 'm' ? 'do' : 'da'} ${first(o.nome)}` : ''}`} title="Contraproposta" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Two ratio={[1, 1.5]}><Btn2 label="Voltar" onPress={() => router.back()} /><Btn label={send.busy ? 'A enviar…' : 'Enviar'} onPress={send.run} /></Two></View>}>
       <Lab>O que mudas</Lab>
       <View>
         {change('Distância', `${km(r.dados.distanciaM ?? 0, 1)} km`, `${km(d0, 1)} km`)}
@@ -1098,7 +1099,7 @@ export function ContrapropostaScreen() {
       <Chips options={['Igual', '+1 dia', '+2 dias']} value={[day]} onChange={(v) => setDay(v[0] ?? 0)} />
       <Input label="Mensagem" value={msg} onChangeText={setMsg} placeholder="Em 10 km ganhas tu. Vamos à meia?" multiline />
       <Summary rows={[['Prémio ao vencedor', kz(purse(f0 * 2, [100]).places[0]!)], ['Pagas ao enviar', f0 ? kz(f0) : '0 Kz']]} />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -1156,9 +1157,7 @@ export function SalaScreen() {
   };
   const sorteio = r.dados.sorteio as { fugitivo: string; nome: string; ronda: number } | undefined;
   return (
-    <Screen
-      bare
-      flush
+    <CompetitionRoomMap room={r} title={r.titulo} eyebrow="Sala de competição" back
       footer={
         <View style={{ gap: 6 }}>
           {janela ? (
@@ -1181,18 +1180,8 @@ export function SalaScreen() {
         </View>
       }
     >
-      {/* Mapa do percurso com o ✕ e o contador da partida por cima (CP10). */}
-      <View>
-        <RealMap height={170} center={r.dados.local ? { latitude: r.dados.local.lat, longitude: r.dados.local.lng } : here ?? LUANDA} zoom={15} me={here} route={route.length ? route : undefined} start={route[0] ?? (r.dados.local ? { latitude: r.dados.local.lat, longitude: r.dados.local.lng } : null)} fit={route.length ? route : undefined} interactive={false} />
-        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/competir'))} hitSlop={10} style={{ position: 'absolute', left: 16, top: 12, width: 26, height: 26, borderWidth: 1, borderColor: C.ink, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center' }}>
-          <Icon name="close" size={16} />
-        </Press>
-        <View style={{ position: 'absolute', right: 16, top: 12, backgroundColor: C.ink, paddingVertical: 8, paddingHorizontal: 12, alignItems: 'flex-end' }}>
-          <Text style={[T.lab, { color: C.dkMuted }]}>{janela ? 'Fecha em' : `Partida ${r.comeca ? hhmm(r.comeca) : ''}`}</Text>
-          <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 24, color: C.paper, fontVariant: ['tabular-nums'] }}>{left ?? '…'}</Text>
-        </View>
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+      <View style={{gap:10}}>
+        <Card tone="ink"><Lab color={C.dkMuted}>{janela?'Fecha em':`Partida ${r.comeca?hhmm(r.comeca):''}`}</Lab><Text style={{fontFamily:'Outfit_300Light',fontSize:30,color:C.paper,fontVariant:['tabular-nums']}}>{left??'…'}</Text></Card>
         <Lab>{`${r.titulo} · ${FORMATS[r.dados.formato as Draft['formato']]?.t ?? ''} · ${dist ? (janela ? 'janela' : 'à distância') : 'presencial'}`}</Lab>
         {/* Sala de voz: a última coisa dita, quantos estão ligados, falar e silenciar. */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: C.sand, paddingVertical: 10, paddingHorizontal: 12 }}>
@@ -1251,7 +1240,7 @@ export function SalaScreen() {
         <Composer onSend={async (t) => (await sendMessage(`sala:${id}`, { texto: t }), msgs.reload())} placeholder="Escrever na sala" />
       </View>
       <PayFlow open={!!payFor} target={payFor ? { para: 'sala', alvo: id, extra: { por: [payFor.atletaId] } } : null} titulo={payFor ? `Pagar por ${first(payFor.nome)} · ${r.titulo}` : ''} method={m} onClose={() => setPayFor(null)} onPaid={() => q.reload()} note={payFor ? `Pagas a entrada de ${first(payFor.nome)}. Fica registado no histórico de pagamentos.` : undefined} />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 function Progress2({ l, r, pct }: { l: string; r: string; pct: number }) {
@@ -1456,7 +1445,7 @@ export function ResultadoScreen() {
   const H = [68, 96, 46];
   const momentos = (res.momentos ?? []) as { titulo: string; detalhe: string; tipo: string }[];
   return (
-    <Screen flush footer={<Two ratio={[1, 1.5]}><IconBtn2 icon="share" label="Partilhar" href={`/desafio/partilhar?id=${id}`} /><Btn label="Ver repetição" href={`/race/repeticao?id=${id}`} /></Two>}>
+    <Screen flush footer={<Two ratio={[1, 1.5]}><IconBtn2 icon="share" label="Partilhar" href={`/desafio/partilhar?id=${id}`} /><Btn label="Ver repetição" href={`/race/repeticao?id=${id}&origem=desafio`} /></Two>}>
       <View>
         <RealMap height={180} center={r0?.dados.local ? { latitude: r0.dados.local.lat, longitude: r0.dados.local.lng } : LUANDA} zoom={14} route={route.length ? route : undefined} fit={route.length ? route : undefined} interactive={false} />
         <Press onPress={close} hitSlop={10} style={{ position: 'absolute', left: 16, top: 12, width: 26, height: 26, borderWidth: 1, borderColor: C.ink, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center' }}>
@@ -1521,51 +1510,12 @@ export function ResultadoScreen() {
 
 /* ═════════════ CP17 · Partilhar resultado ═════════════ */
 export function PartilharDesafioScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const q = useApi<any>(`/salas/${id}/resultados`);
-  const room = useRoom(id);
-  const [fmt, setFmt] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const list = (q.data?.classificacao ?? []) as any[];
-  const r = room.data;
-  const route = ((r?.dados.percurso ?? []) as [number, number][]).map(([latitude, longitude]) => ({ latitude, longitude }));
-  const text = `${q.data?.titulo ?? 'Desafio'} no MUNTU RUN: ${list.slice(0, 3).map((x) => `${x.lugar}.º ${first(x.nome)} ${x.totalS != null ? dur(x.totalS) : ''}`).join(' · ')}`;
-  return (
-    <Screen back eyebrow={q.data?.titulo ?? 'Desafio'} title="Partilhar" footer={<Btn label="Partilhar" onPress={() => shareText(text)} />}>
-      {/* Cartão grafite: MUNTU RUN, o formato, o mapa (excepto no quadrado), o nome e o pódio. */}
-      <View style={{ backgroundColor: C.ink, padding: 14, gap: 12 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13, letterSpacing: 2.6, color: C.paper }}>MUNTU RUN</Text>
-          <Text style={[T.lab, { color: C.dkMuted }]}>{`${FORMATS[r?.dados.formato as Draft['formato']]?.t ?? 'Desafio'} · ${r?.dados.onde === 'distancia' ? 'à distância' : 'presencial'}`}</Text>
-        </View>
-        {fmt !== 1 && route.length ? <RealMap dark height={fmt === 2 ? 260 : 170} route={route} start={route[0]} fit={route} interactive={false} /> : null}
-        {fmt !== 2 ? (
-          <>
-            <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 20, letterSpacing: 3, textTransform: 'uppercase', color: C.paper }}>{q.data?.titulo ?? '…'}</Text>
-            <View style={{ flexDirection: 'row' }}>
-              {list.slice(0, 3).map((x) => (
-                <View key={x.atletaId} style={{ flex: 1, gap: 1 }}>
-                  <Text style={[T.lab, { color: x.eu ? C.accent : C.paper }]}>{`${x.lugar}.º`}</Text>
-                  <Text style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 13, color: x.eu ? C.accent : C.paper }}>{first(x.nome)}</Text>
-                  <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 20, color: x.eu ? C.accent : C.paper }}>{x.totalS != null ? dur(x.totalS) : `${km(x.distanciaM, 1)} km`}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        ) : null}
-      </View>
-      <Seg options={['Stories', 'Quadrado', 'Só o mapa']} value={fmt} onChange={setFmt} />
-      {/* Quatro atalhos com contorno (Instagram, WhatsApp, Guardar, Copiar link). */}
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {([['share', 'Instagram', () => shareText(text)], ['chat', 'WhatsApp', () => shareText(text)], ['image', 'Guardar', () => shareText(text)], ['link', copied ? 'Copiado' : 'Copiar link', async () => (await Clipboard.setStringAsync(text), setCopied(true))]] as [IconName, string, () => void][]).map(([ic, t, f]) => (
-          <Press key={t} onPress={f} style={({ hovered }) => ({ flex: 1, paddingVertical: 12, alignItems: 'center', gap: 8, borderWidth: 1, borderColor: hovered ? C.ink : C.lineStrong })}>
-            <Icon name={ic} size={20} />
-            <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 11, color: C.ink }}>{t}</Text>
-          </Press>
-        ))}
-      </View>
-    </Screen>
-  );
+ const {id}=useLocalSearchParams<{id:string}>(),q=useApi<any>(`/salas/${id}/resultados`),room=useRoom(id);
+ const r=room.data,list=(q.data?.classificacao??[]) as any[];
+ if(!q.data||!r)return <Screen back title="Partilhar resultado">{q.error||room.error?<Problem error={q.error??room.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ const route=((r.dados.percurso??[]) as [number,number][]).map(([latitude,longitude])=>({latitude,longitude}));
+ const podium=list.slice(0,3).map(x=>({label:`${x.lugar}.º · ${first(x.nome)}`,value:x.totalS!=null?dur(x.totalS):km(x.distanciaM,1)+' km'}));
+ return <ShareScreen kicker={`${FORMATS[r.dados.formato as Draft['formato']]?.t??'Desafio'} · Resultado`} title={q.data.titulo??r.titulo} sub={r.dados.onde==='distancia'?'À distância':'Presencial'} route={route} stats={podium} allowPublish={!!(r.eu||r.gerir)&&list.length>0}/>;
 }
 
 /* ═════════════ CP16 · Espectador ═════════════ */
@@ -1649,7 +1599,7 @@ export function AbertosScreen() {
   const list = (q.data ?? []).filter((x) => Object.prototype.hasOwnProperty.call(GAME, x.jogo));
   const duel = list.find((x) => x.formato === 'duelo');
   return (
-    <Screen back eyebrow="Perto de ti · até 10 km" title="Abertos" footer={<Btn label="Criar desafio" href="/desafio" />}>
+    <CompetitionRoomMap map={{center:here??LUANDA,me:here,places:list.filter(x=>x.ponto&&Number.isFinite(x.ponto.latitude)&&Number.isFinite(x.ponto.longitude)).map(x=>({id:x.id,label:x.titulo,tag:GAME[x.jogo as Jogo]?.t??'Desafio',color:C.accent,pos:x.ponto})),onPlace:id=>router.push('/desafio/aberto?id='+id)}} back eyebrow="Perto de ti · até 10 km" title="Abertos" footer={<Btn label="Criar desafio" href="/desafio" />}>
       {duel ? <OpenCard x={duel} duel /> : null}
       <Seg options={['Todos', 'Despique', 'Foge!', 'Revezamento']} value={jogo} onChange={setJogo} />
       {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
@@ -1658,7 +1608,7 @@ export function AbertosScreen() {
       ))}
       {q.data && !list.length ? <Empty title="Sem desafios abertos aqui" sub="Cria um público: aparece aqui para quem está perto." /> : null}
       {!q.data && !q.error ? <Loading /> : null}
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 
@@ -1703,7 +1653,7 @@ export function AbertoScreen() {
   const pedidos = r.membros.filter((m) => m.estado === 'pedido').length;
   const aceite = r.eu?.estado === 'aceite';
   return (
-    <Screen back eyebrow={`Aberto${away != null ? ` · a ${String(away).replace('.', ',')} km de ti` : ''}`} title={r.titulo} footer={aceite ? <Btn label={`Pagar ${kz(fee)}`} onPress={() => setPay(true)} /> : r.eu && ['pago', 'pronto'].includes(r.eu.estado) ? <Btn label="Abrir sala" href={`/desafio/sala?id=${id}`} /> : <Two><Btn2 label="Ver perfil" href={`/atleta?id=${o?.atletaId}`} /><Btn label={ask.busy ? 'A enviar…' : r.eu?.estado === 'pedido' ? 'Pedido enviado' : 'Pedir para entrar'} disabled={ask.busy || r.eu?.estado === 'pedido'} onPress={ask.run} /></Two>}>
+    <CompetitionRoomMap room={r} back eyebrow={`Aberto${away != null ? ` · a ${String(away).replace('.', ',')} km de ti` : ''}`} title={r.titulo} footer={aceite ? <Btn label={`Pagar ${kz(fee)}`} onPress={() => setPay(true)} /> : r.eu && ['pago', 'pronto'].includes(r.eu.estado) ? <Btn label="Abrir sala" href={`/desafio/sala?id=${id}`} /> : <Two><Btn2 label="Ver perfil" href={`/atleta?id=${o?.atletaId}`} /><Btn label={ask.busy ? 'A enviar…' : r.eu?.estado === 'pedido' ? 'Pedido enviado' : 'Pedir para entrar'} disabled={ask.busy || r.eu?.estado === 'pedido'} onPress={ask.run} /></Two>}>
       {o ? <Person first name={o.nome} color={o.cor} photo={o.foto} sub={owner ? `Nível ${owner.nivel}${owner.grupoPrincipal ? ` · ${owner.grupoPrincipal}` : ''}${owner.melhor10k ? ` · 10 km em ${dur(owner.melhor10k)}` : ''}` : undefined} right={r.visibilidade === 'publica' ? <St t="Público" tone="o" /> : undefined} /> : null}
       <Summary
         rows={[
@@ -1725,7 +1675,7 @@ export function AbertoScreen() {
         <Btn label="Ver outros abertos" onPress={() => (setSent(null), router.replace('/desafios/abertos'))} />
       </Sheet>
       <PayFlow open={pay} target={{ para: 'sala', alvo: id }} titulo={r.titulo} onClose={() => setPay(false)} onPaid={() => router.replace(`/desafio/sala?id=${id}`)} />
-    </Screen>
+    </CompetitionRoomMap>
   );
 }
 function useApiOwner(id?: string) {

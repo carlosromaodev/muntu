@@ -1,3 +1,8 @@
+import {demoSocialAccountRequest,demoAccountProfile,demoAccountPoints} from './demo-social-account';
+import {demoOrganizerRooms,demoOrganizerRequest} from './demo-organizer';
+import {demoRunningRequest} from './demo-running-routes';
+import {demoTerritoryProfileRequest} from './demo-territory-profile';
+import {demoGvgRooms,demoGvgRequest} from './demo-gvg';
 import {demoGameCreationRequest,demoCreatedRooms} from './demo-game-creation';
 import {demoGroupSettingsRequest,demoGroupPage} from './demo-group-settings';
 import {demoFeedRequest} from './demo-feed';
@@ -54,10 +59,14 @@ const next={...open[2],dono:true,linha:'Ana e Nelson confirmaram · faltam 2 vag
 const races=['5 km ao nascer do sol','10 km da Marginal','Corrida de fim de semana'].map((nome,i)=>({id:id(610+i),nome,distanciaM:i===1?10000:5000,estado:'aberta',inscrito:i===0,jaCorri:false,inscritos:18+i*12,jaCorreram:4+i*3,segundosParaFechar:86400*(i+1),organizador:people[i]?.nome??'MUNTU',vagas:60,abre:ago(1000),fecha:future(1440*(i+1)),categorias:['geral','feminino','masculino'],regras:['GPS obrigatório','Uma tentativa por corredor'],minhaMarcaS:1424}));
 const leaderboard={eu:{posicao:4},lista:people.slice(0,10).map((p,i)=>({atletaId:p.id,nome:p.nome,cor:p.cor,pos:i+1,valor:1300+i*33,tempoS:1300+i*33,distanciaM:5000,eu:false}))};
 const extraRooms=[
- {...eventRooms[2],id:id(430),tipo:'gvg',titulo:'Talatona 6 AM × Kilamba Run Club',estado:'aberta',grupoId:DEMO_GROUPS[1]?.id,dados:{...eventRooms[2]!.dados,jogo:'corrida',formato:'equipas',equipas:DEMO_GROUPS.slice(1,3).map(g=>({id:g.id,nome:g.nome})),metaKm:30}},
+
  {...eventRooms[2],id:id(431),tipo:'desafio-marca',titulo:'Desafio Mês em Movimento',estado:'aberta',grupoId:null,dados:{...eventRooms[2]!.dados,marca:'MUNTU · parceiro fictício',meta:50,distanciaM:50000,premio:'Medalha de demonstração',descricao:'Acumula 50 km neste mês. Participação de demonstração.'}}
 ];
-const groupRooms=[...DEMO_SOCIAL_ROOMS,...eventRooms,...extraRooms];
+const finishedDuel={...eventRooms[0]!,id:id(409),titulo:'Duelo dos 5 km · concluído',estado:'terminada',dono:true,gerir:true,euEstado:'pronto',eu:{papel:'organizador',estado:'pronto',dados:{},equipa:null},comeca:ago(90),dados:{...eventRooms[0]!.dados,percurso:activities[0].percurso},membros:[{atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,papel:'organizador',estado:'pronto',eu:true,dados:{},equipa:null},{atletaId:people[0]!.id,nome:people[0]!.nome,cor:people[0]!.cor,foto:null,papel:'atleta',estado:'pronto',eu:false,dados:{},equipa:null}]};
+const relayRoster=[profile,...people.slice(0,5)].map((p,i)=>({atletaId:p.id,nome:p.nome,cor:p.cor,foto:null,papel:i===0||i===3?'capitao':'atleta',estado:'pronto',eu:i===0,equipa:i<3?'Marginal':'Talatona',dados:{checkin:ago(40),etapa:i%3+1,etapaFeita:false}}));
+const relayRoom={...eventRooms[2]!,id:id(410),tipo:'despique-vivo',titulo:'Estafeta da Marginal · DEMO',estado:'a_decorrer',euEstado:'pronto',eu:{papel:'capitao',estado:'pronto',dados:relayRoster[0]!.dados,equipa:'Marginal'},membros:relayRoster,participantes:relayRoster.length,comeca:ago(12),dados:{...eventRooms[2]!.dados,equipas:['Marginal','Talatona'],porEquipa:3,etapas:3,kmEtapa:2,valorKz:0,ordem:{Marginal:relayRoster.slice(0,3).map(x=>x.atletaId),Talatona:relayRoster.slice(3).map(x=>x.atletaId)},inicioEm:ago(12)}};
+const duelResults={titulo:finishedDuel.titulo,provisorio:false,classificacao:finishedDuel.membros.map((m,i)=>({...m,lugar:i+1,totalS:1424+i*53,distanciaM:5000,penalizacaoS:0,premio:0,actividadeId:i===0?activities[0].id:null})),momentos:[]};
+const groupRooms=[...DEMO_SOCIAL_ROOMS,...eventRooms,...extraRooms,finishedDuel,relayRoom];
 const ownPosts:any[]=activities.slice(0,6).map((a,i)=>({id:id(810+i),tipo:'corrida',media:[],actividade:a,aplausos:{meu:false,total:14+i*3},atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,legenda:['Corrida de manhã em Talatona.','Mais quilómetros, mais energia.','Longão com a equipa.'][i%3],em:a.inicio,eu:true,sobreposicao:true}));
 
 // Visible sample entries on the fictional runner's public profile and feed.
@@ -70,6 +79,11 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
  const [p,query='']=path.split('?'),params=new URLSearchParams(query);
  const feed=demoFeedRequest(path,method,body,ownPosts,activities);if(feed.handled)return feed.data;
  const settings=demoGroupSettingsRequest(path,method,body);if(settings.handled)return settings.data;
+ const running=demoRunningRequest(path,method,body,{activities,profile,races,leaderboard});if(running.handled)return running.data;
+ const account=demoSocialAccountRequest(path,method,body,{profile,rooms:[...demoGvgRooms(),...demoOrganizerRooms(),...demoCreatedRooms(),...groupRooms],races,territory:DEMO_TERRITORY});if(account.handled)return account.data;
+ const territoryProfile=demoTerritoryProfileRequest(path,method,body,DEMO_TERRITORY,activities);if(territoryProfile.handled&&'data' in territoryProfile)return territoryProfile.data;
+ const gvg=demoGvgRequest(path,method,body);if(gvg.handled)return gvg.data;
+ const organizer=demoOrganizerRequest(path,method,body);if(organizer.handled)return organizer.data;
  const created=demoGameCreationRequest(path,method,body);if(created.handled)return created.data;
  const payment=demoPaymentRequest(path,method,body);if(payment.handled)return payment.data;
  // Users never authenticate, contact a real person, or pay through this preview.
@@ -85,9 +99,10 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
    const tempo=Math.max(1,Number(b.tempoMovimentoS??pts.at(-1)?.[2]??1)),a={...b,id:b.id??id(599),atletaId:DEMO_ID,distanciaM:Math.round(distance),tempoMovimentoS:tempo,ritmoSKm:Math.round(tempo/Math.max(.01,distance/1000)),percurso:pts.map((p:number[])=>p.slice(0,2)),aplausos:{meu:false,total:0},parciais:[]};activities.unshift(a);return {...a,pontosGanhos:0,recordes:[],conquistas:[],territorio:{conquistado:false}};
  }
  if(method==='GET'){
-  if(p==='/eu')return profile;
-  if(p==='/eu/inicio')return{nome:profile.nome,semana:{feitos:3,objectivo:4},territorio:{km2:.07,celulas:10},avisosPorLer:notices.filter(n=>!n.lido).length,pontos:{nivel:4,pontos:2480,saldo:2480,total:2480}};
+  if(p==='/eu')return demoAccountProfile({...profile,cor:DEMO_ME.cor});
+  if(p==='/eu/inicio')return{nome:profile.nome,semana:{feitos:3,objectivo:4},territorio:{km2:.07,celulas:10},avisosPorLer:notices.filter(n=>!n.lido).length,pontos:{...demoAccountPoints(),saldo:demoAccountPoints().pontos,total:demoAccountPoints().ganhos}};
   if(p==='/actividades')return activities;
+  if(p==='/segmentos/'+activities[0].id)return {nome:'Volta matinal · demonstração',distanciaM:activities[0].distanciaM,pontos:activities[0].percurso,eu:{tempoS:activities[0].tempoMovimentoS,posicao:1,vezes:3},lider:{nome:profile.nome,tempoS:activities[0].tempoMovimentoS},total:3,classificacao:[{atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,posicao:1,tempoS:activities[0].tempoMovimentoS,quando:activities[0].inicio,eu:true}]};
   if(p==='/publicacoes'&&params.get('atleta')===DEMO_ID)return params.get('tipo')==='video'?[]:ownPosts;
   const ownPost=ownPosts.find(post=>p==='/publicacoes/'+post.id);if(ownPost)return ownPost;
   const activity=activities.find(a=>p==='/actividades/'+a.id);if(activity)return activity;
@@ -99,7 +114,8 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
   if(p==='/lugar')return{cidade:'Luanda',zona:'Talatona · demonstração'};
   if(p==='/competir')return{proximo:next,aoVivo:0,aoVivoId:null,aoVivoTipo:null,organizar:3,marcas:1};
   if(p==='/desafios/abertos')return open;
-  if(p==='/salas')return [...demoCreatedRooms(),...groupRooms].filter(r=>(!params.has('tipo')||r.tipo===params.get('tipo'))&&(!params.has('grupoId')||r.grupoId===params.get('grupoId')));
+  if(p==='/salas/'+finishedDuel.id+'/resultados')return duelResults;
+  if(p==='/salas')return [...demoGvgRooms(),...demoOrganizerRooms(),...demoCreatedRooms(),...groupRooms].filter(r=>(!params.has('tipo')||r.tipo===params.get('tipo'))&&(!params.has('grupoId')||r.grupoId===params.get('grupoId')));
   const room=groupRooms.find(r=>p==='/salas/'+r.id);if(room)return room;
   if(p==='/corridas')return races;
   const race=races.find(r=>p==='/corridas/'+r.id);if(race)return race;
@@ -108,7 +124,7 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
   if(p==='/evolucao')return{estaSemanaKm:24.1,corridasSemana:3,recuperacao:86,marcas:profile.marcas,semana:[],lista:[]};
   if(p==='/corridas-mapa')return[];
   if(p==='/percursos/sugestoes'){const km=Math.max(3,Math.min(10,Number(params.get('km')??5)));return{sugestoes:[.94,1,1.06].map((f,i)=>({id:'demo-route-'+i,distanciaM:Math.round(km*1000*f),duracaoS:Math.round(km*f*330),pontos:routeAround(loc(80*i,90*i),km*1000*f/(2*Math.PI),32).map(p=>[p.latitude,p.longitude])}))};}
-  if(p==='/atletas/'+DEMO_ID||p==='/atletas/'+DEMO_ID+'/perfil')return profile;
+  if(p==='/atletas/'+DEMO_ID||p==='/atletas/'+DEMO_ID+'/perfil')return demoAccountProfile({...profile,cor:DEMO_ME.cor});
   const gmatch=p?.match(/^[/]grupos[/]([^/]+)(?:[/](.*))?$/);
   const g=gmatch&&DEMO_GROUPS.find(g=>g.id===gmatch[1]);if(g){
    const part=gmatch![2]??'',q=demoQuota(g.id);

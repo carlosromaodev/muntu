@@ -18,7 +18,9 @@ import { useTracker } from '../lib/tracker';
 import { dist, toLL, type LL } from '../lib/geo';
 import { dayMonth, dec, dur, km, METRIC, num, pace, when } from '../lib/fmt';
 import { lastResult, queue } from '../lib/pending';
-import { Countdown } from '../kit';
+import {Countdown,ShareScreen} from '../kit';
+import {RunMapPage,LiveRunMap} from './run-map-surface';
+import {DEMO_WORLD} from '../lib/demo-config';
 import { usePlano } from '../sugestoes';
 
 /* Gravação de corrida por GPS, com ou sem percurso. */
@@ -189,6 +191,7 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
   }, [toStart]);
 
   const finish = async () => {
+    if(tr.distM<30||tr.route.length<2){setErr('Grava pelo menos 30 m com GPS para guardar uma corrida.');return;}
     const track = tr.stop();
     if (!track) return;
     // Ao parar o GPS não reabrir a contagem enquanto se guarda o resultado.
@@ -265,10 +268,7 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
     const shadowPace = shadowAtNow ? shadowAtNow / (tr.distM / 1000) : null;
     const lastSplit = tr.splits.length ? tr.splits[tr.splits.length - 1]! : null;
     return (
-      <Screen
-        dark
-        bare
-        flush
+      <LiveRunMap title={title} detail={tr.acc===null?'GPS a procurar':'GPS ±'+Math.round(tr.acc)+' m'} paused={paused} map={{follow:tr.pos,me:tr.pos,start:tr.startPoint,route:tr.route,routes:guia}}
         footer={
           tr.state === 'idle' ? (
             <Two>
@@ -291,18 +291,7 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
           )
         }
       >
-        <View>
-          <RealMap dark height={paused ? 300 : 330} follow={tr.pos} me={tr.pos} start={tr.startPoint} route={tr.route} routes={guia} />
-          {paused ? (
-            <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(29,28,26,0.45)', alignItems: 'center', justifyContent: 'center' }}>
-              <View style={{ width: 96, height: 96, borderRadius: 48, backgroundColor: C.accent, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center' }}>
-                <View style={{ width: 10, height: 36, backgroundColor: C.ink }} />
-                <View style={{ width: 10, height: 36, backgroundColor: C.ink }} />
-              </View>
-            </View>
-          ) : null}
-        </View>
-        <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+        <View style={{ gap:10 }}>
           {paused ? (
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end' }}>
               <View>
@@ -354,21 +343,35 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
           ) : null}
           {tr.error || err ? <Problem error={tr.error ?? err} /> : null}
         </View>
-      </Screen>
+      </LiveRunMap>
     );
   }
 
   return (
-    <Screen dark bare scroll={false} flush>
-      <View style={{ flex: 1, paddingHorizontal: 24, paddingTop: 8, gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <LiveDot color={running ? C.accent : C.dkMuted} />
-            <Lab>{tr.state === 'idle' ? `${title} · pronto` : paused ? 'Em pausa' : `${title} · a gravar`}</Lab>
+    <LiveRunMap title={title} detail={tr.acc===null?'GPS a procurar':'GPS ±'+Math.round(tr.acc)+' m'} paused={paused} map={{follow:tr.pos,me:tr.pos,start:tr.startPoint,route:tr.route,routes:guia,fit:tr.state==='idle'&&guia?plano!.pontos:undefined}} footer={
+tr.state === 'idle' ? (
+          <View style={{ gap: 10, paddingBottom: 16 }}>
+            {!gpsOk && tr.acc !== null ? <Lab>Espera uns segundos ao ar livre: o GPS ainda está pouco preciso.</Lab> : null}
+            <Btn label="Começar" onPress={async () => {
+              setErr(null);
+              if (await tr.start()) {
+                haptic('heavy');
+                sound('go');
+                say({ chave: 'inicio' }, { ttl: 10_000 });
+              }
+            }} />
+            <Btn2 label="Voltar" onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
           </View>
-          <St t={tr.acc === null ? 'GPS a procurar' : `GPS ±${Math.round(tr.acc)} m`} tone={tr.acc === null ? 'm' : gpsOk ? 'g' : 'a'} />
-        </View>
-
+        ) : (
+          <ActivityControls
+            paused={paused}
+            onToggle={() => (paused ? (tr.resume(), say({ chave: 'retoma' }, { now: true, ttl: 4000 })) : (tr.pause(), say({ chave: 'pausa' }, { now: true, ttl: 4000 })))}
+            lapLabel={laps ? `Volta ${laps}` : 'Volta'}
+            onLap={() => setLaps(laps + 1)}
+            onFinish={finish}
+          />
+        )
+    }>
         {tr.state !== 'idle' ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}>
             <View style={{ alignItems: 'center', justifyContent: 'center' }}>
@@ -396,7 +399,6 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
           <Metric n={pace(tr.avgPace)} unit="Média" />
         </View>
 
-        <RealMap dark height={tr.state === 'idle' ? 220 : 150} follow={tr.pos} me={tr.pos} start={tr.startPoint} route={tr.route} routes={guia} fit={tr.state === 'idle' && guia ? plano!.pontos : undefined} />
 
         {split || tr.splits.length ? (
           <Up key={split ?? 'base'} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: split ? C.accent : C.dk2, padding: 12 }}>
@@ -409,34 +411,10 @@ function RunRecorder({ mode, raceId, shadowId, shadowMetric, guide }: RecorderPr
         ) : null}
 
         {tr.error || err ? <Problem error={tr.error ?? err} /> : null}
-        <View style={{ flex: 1 }} />
-        {tr.state === 'idle' ? (
-          <View style={{ gap: 10, paddingBottom: 16 }}>
-            {!gpsOk && tr.acc !== null ? <Lab>Espera uns segundos ao ar livre: o GPS ainda está pouco preciso.</Lab> : null}
-            <Btn label="Começar" onPress={async () => {
-              setErr(null);
-              if (await tr.start()) {
-                haptic('heavy');
-                sound('go');
-                say({ chave: 'inicio' }, { ttl: 10_000 });
-              }
-            }} />
-            <Btn2 label="Voltar" onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
-          </View>
-        ) : (
-          <ActivityControls
-            paused={paused}
-            onToggle={() => (paused ? (tr.resume(), say({ chave: 'retoma' }, { now: true, ttl: 4000 })) : (tr.pause(), say({ chave: 'pausa' }, { now: true, ttl: 4000 })))}
-            lapLabel={laps ? `Volta ${laps}` : 'Volta'}
-            onLap={() => setLaps(laps + 1)}
-            onFinish={finish}
-          />
-        )}
-        <View style={{ height: 20 }} />
-      </View>
-    </Screen>
+    </LiveRunMap>
   );
 }
+
 
 /* ═════════════ MO2 · Resumo de uma actividade (a minha ou de outra pessoa) ═════════════ */
 export function ActividadeScreen() {
@@ -469,15 +447,15 @@ export function ActividadeScreen() {
   const end = route[route.length - 1];
   const closed = route.length > 8 && dist(route[0]!, end!) <= 50;
   return (
-    <Screen
+    <RunMapPage
+      map={route.length>1?{route,start:route[0],fit:route,center:route[0]}:undefined}
       back
-      flush
       eyebrow={`${when(a.inicio)}${place?.zona ? ` · ${place.zona}` : ''}`}
       title={`Corrida · ${km(a.distanciaM, 1)} km`}
       footer={
         mine ? (
           <View style={{gap:8}}>
-            <Btn label="Publicar foto da corrida" href={`/publicar?tipo=foto&actividadeId=${encodeURIComponent(a.id)}&publico=1`} />
+            <Btn label="Criar imagem e publicar" href={`/partilhar-corrida?id=${encodeURIComponent(a.id)}`} />
             <Two ratio={[1, 1.5]}>
               <Btn2 label="Partilhar" onPress={() => router.push({ pathname: '/partilhar-corrida', params: { id: a.id } })} />
               <Btn2 label="Ver evolução" href="/evolucao" />
@@ -496,8 +474,7 @@ export function ActividadeScreen() {
         )
       }
     >
-      {route.length > 1 ? <RealMap height={220} route={route} start={route[0]} fit={route} interactive={false} /> : null}
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
+      <View style={{gap:12}}>
       {route.length > 1 ? null : <Note>Sem percurso de GPS (ou escondido pela zona privada).</Note>}
       <Up delay={80}>
         <Stats items={[[dur(a.tempoMovimentoS), 'Tempo'], [pace(a.ritmoSKm), 'Ritmo'], [a.fcMedia ? String(a.fcMedia) : '–', 'FC média']]} />
@@ -550,7 +527,7 @@ export function ActividadeScreen() {
         null
       )}
       </View>
-    </Screen>
+    </RunMapPage>
   );
 }
 
@@ -573,7 +550,8 @@ export function EvolucaoScreen() {
     { l: 'Sono médio', v: h?.sonoMin?.valor != null ? `${Math.floor(h.sonoMin.valor / 60)} h ${String(h.sonoMin.valor % 60).padStart(2, '0')}` : '–', d: arrow(h?.sonoMin?.diferenca, ' min'), good: (h?.sonoMin?.diferenca ?? 0) >= 0 },
     { l: 'Passos/dia', v: h?.passos?.valor != null ? num(h.passos.valor) : '–', d: arrow(h?.passos?.diferencaPct, '%'), good: (h?.passos?.diferencaPct ?? 0) >= 0 },
   ];
-  const series: number[] = per && e?.periodo ? e.periodo.km : e?.kmPorSemana ?? [];
+  const seriesRaw=per&&e?.periodo?e.periodo.km:e?.kmPorSemana;
+  const series:number[]=Array.isArray(seriesRaw)?seriesRaw:[];
   const rec10 = me.data?.marcas?.['10k'];
   const rec5 = me.data?.marcas?.['5k'];
   const r = e?.recuperacao;
@@ -678,6 +656,7 @@ export function PercursosScreen() {
 export function DispositivosScreen() {
   const [gps, setGps] = useState<{ on: boolean; perm: string; acc: number | null }>({ on: false, perm: '…', acc: null });
   useEffect(() => {
+    if(DEMO_WORLD){setGps({on:false,perm:'demo',acc:null});return;}
     (async () => {
       const on = await Location.hasServicesEnabledAsync().catch(() => false);
       const perm = (await Location.getForegroundPermissionsAsync().catch(() => ({ status: 'undetermined' }))).status;
@@ -689,7 +668,7 @@ export function DispositivosScreen() {
   return (
     <Screen back eyebrow="Perfil · ligações" title="Dispositivos">
       <Up>
-        <Row first left={<Av t="▯" me />} title="Este telefone" sub={gps.perm !== 'granted' ? 'Sem acesso à localização' : !gps.on ? 'Localização desligada' : gps.acc ? `GPS activo · precisão ±${Math.round(gps.acc)} m` : 'GPS activo'} right={<St t={gps.perm === 'granted' && gps.on ? 'Activo' : 'Desligado'} tone={gps.perm === 'granted' && gps.on ? 'o' : 'a'} />} href="/permissoes" />
+        <Row first left={<Av t="▯" me />} title="Este telefone" sub={DEMO_WORLD?'Modo demonstração · sem consultar sensores':gps.perm !== 'granted' ? 'Sem acesso à localização' : !gps.on ? 'Localização desligada' : gps.acc ? `GPS activo · precisão ±${Math.round(gps.acc)} m` : 'GPS activo'} right={<St t={gps.perm === 'granted' && gps.on ? 'Activo' : 'Desligado'} tone={gps.perm === 'granted' && gps.on ? 'o' : 'a'} />} href="/permissoes" />
         <Row left={<Av t="⌚" />} title="Relógio GPS" sub="Garmin, Polar, Coros: na versão instalada da app" right={<St t="Em breve" tone="m" />} />
         <Row left={<Av t="♡" />} title="Cinta cardíaca (Bluetooth)" sub="Precisa da versão instalada da app" right={<St t="Em breve" tone="m" />} />
       </Up>
@@ -746,55 +725,13 @@ export function RecuperacaoScreen() {
 }
 
 /* ═════════════ FU8 · Cartão de resultado ═════════════ */
-export function CartaoScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const list = useApi<any[]>(id ? null : '/actividades', { refocus: false });
-  const actId = id ?? list.data?.find((a) => a.desporto === 'corrida')?.id ?? null;
-  const q = useApi<any>(actId ? `/actividades/${actId}` : null);
-  const [fmtI, setFmt] = useState(0);
-  const a = q.data;
-  const share = async () => {
-    if (!a) return;
-    const msg = `Corrida · ${km(a.distanciaM)} km em ${dur(a.tempoMovimentoS)} (${pace(a.ritmoSKm)} /km) · MUNTU RUN`;
-    try {
-      if (Platform.OS === 'web' && typeof navigator !== 'undefined' && (navigator as any).share) await (navigator as any).share({ text: msg });
-      else await Share.share({ message: msg });
-    } catch {}
-  };
-  return (
-    <Screen back eyebrow="Partilhar" title="Cartão" footer={<Btn label="Partilhar" disabled={!a} onPress={share} />}>
-      {!a ? (
-        q.error || list.error ? <Problem error={q.error ?? list.error} onRetry={list.error ? list.reload : q.reload} /> : list.data && !actId ? <Empty title="Sem corridas para partilhar" action={<Mini label="Nova corrida" href="/nova-corrida" />} /> : <Loading />
-      ) : (
-        <>
-          <Up>
-            <View style={{ backgroundColor: C.ink, padding: 20, gap: 14, aspectRatio: fmtI === 1 ? 9 / 14 : 1 }}>
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Icon name="run" color={C.accent} />
-                  <Text style={[T.lab, { color: C.paper }]}>MUNTU RUN</Text>
-                </View>
-                <Text style={[T.small, { color: C.dkMuted }]}>{dayMonth(a.inicio)}</Text>
-              </View>
-              {fmtI !== 2 && a.percurso?.length > 1 ? <RealMap dark height={140} route={a.percurso.map(toLL)} fit={a.percurso.map(toLL)} interactive={false} /> : <View style={{ flex: 1 }} />}
-              <View style={{ flex: 1 }} />
-              <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 72, lineHeight: 74, color: C.accent }}>{dur(a.tempoMovimentoS)}</Text>
-              <Text style={[T.lab, { color: C.paper }]}>{`${km(a.distanciaM)} km · ${pace(a.ritmoSKm)} /km`}</Text>
-            </View>
-          </Up>
-          <Up delay={80}>
-            <Seg options={['Quadrado', 'Story', 'Sem mapa']} value={fmtI} onChange={setFmt} />
-          </Up>
-          <Up delay={160}>
-            <P>O percurso já vem sem o início e o fim perto de casa (zona privada).</P>
-          </Up>
-        </>
-      )}
-    </Screen>
-  );
+export function CartaoScreen(){
+ const {id}=useLocalSearchParams<{id?:string}>(),me=useSession(s=>s.userId);
+ const list=useApi<any[]>(id?null:'/actividades',{refocus:false}),actId=id??list.data?.find(a=>a.desporto==='corrida')?.id??null,q=useApi<any>(actId?`/actividades/${actId}`:null);
+ const a=q.data;if(!a)return <Screen back eyebrow="Partilhar" title="Cartão">{q.error||list.error?<Problem error={q.error??list.error} onRetry={list.error?list.reload:q.reload}/>:list.data&&!actId?<Empty title="Sem corridas para partilhar" action={<Mini label="Nova corrida" href="/nova-corrida"/>}/>:<Loading/>}</Screen>;
+ return <ShareScreen kicker={`Corrida · ${dayMonth(a.inicio)}`} title={`Corrida concluída · ${km(a.distanciaM,1)} km`} sub={`${dur(a.tempoMovimentoS)} · ${pace(a.ritmoSKm)} /km`} activityId={a.atletaId===me?a.id:undefined} route={(a.percurso??[]).map(toLL)} stats={[{label:'Quilómetros',value:km(a.distanciaM,1)},{label:'Tempo',value:dur(a.tempoMovimentoS)},{label:'Ritmo / km',value:pace(a.ritmoSKm)}]}/>;
 }
 
-/* ═════════════ FU14 · Actividades em revisão ═════════════ */
 export function RevisaoScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const acts = useApi<any[]>(id ? null : '/actividades');
@@ -829,7 +766,8 @@ export function RevisaoScreen() {
     }
   };
   return (
-    <Screen
+    <RunMapPage
+      map={route.length>1?{route,routes:bad,fit:route,center:route[0]}:undefined}
       back
       eyebrow={`Corrida · ${when(a.inicio)}`}
       title="Em revisão"
@@ -844,9 +782,8 @@ export function RevisaoScreen() {
     >
       {f0 ? <Note tone="r">{`Entre o km ${kmTxt(f0.fromM)} e o km ${kmTxt(f0.toM) + (kmTxt(f0.toM) === kmTxt(f0.fromM) ? 1 : 0)} a velocidade passou de ${Math.round(f0.maxKmh)} km/h. Esse troço não conta para rankings, territórios e recompensas.`}</Note> : null}
       {a.estado === 'em_analise' ? <Note tone="a">Em análise pela equipa MUNTU. Respondemos em 48 h.</Note> : null}
-      {route.length > 1 ? <RealMap height={180} route={route} routes={bad} fit={route} interactive={false} /> : null}
       <KV rows={[['Distância válida', `${km(a.distanciaValidaM ?? a.distanciaM, 1)} de ${km(a.distanciaM, 1)} km`], ['Conta para a sequência', 'Sim'], ['Conta para rankings', a.estado === 'valida' ? 'Sim' : 'Não, até rever']]} />
       <P>{msg ?? 'Se o GPS falhou, pede revisão. A equipa MUNTU responde em 48 h.'}</P>
-    </Screen>
+    </RunMapPage>
   );
 }

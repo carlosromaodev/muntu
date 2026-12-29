@@ -195,7 +195,8 @@ export function MetodosScreen() {
     setPend(null);
     setTel('');
   });
-  const rm = async (id: string) => q.setData(await api(`/eu/metodos/${id}`, { method: 'DELETE' }).catch(() => q.data));
+  const [removing,setRemoving]=useState<string|null>(null);
+  const rm=useAction(async(id:string)=>{q.setData(await api(`/eu/metodos/${id}`,{method:'DELETE'}));setRemoving(null)});
   const d = q.data;
   return (
     <Screen back eyebrow="Definições · dinheiro" title="Métodos">
@@ -204,30 +205,31 @@ export function MetodosScreen() {
       <Lab>Para pagar</Lab>
       <Row first title="Carteira MUNTU RUN" sub={d ? `${kz(d.carteira)} disponível` : '…'} href="/carteira" left={<Icon name="wallet" />} />
       {(d?.express ?? []).map((e: any) => (
-        <Row key={e.id} title="Multicaixa Express" sub={`${e.telefone}${e.daConta ? ' · o número da conta' : ''}`} left={<Icon name="phone" />} right={e.principal ? <St t="Principal" tone="g" /> : !e.daConta ? <Mini label="Remover" onPress={() => rm(e.id)} /> : undefined} />
+        <Row key={e.id} title="Multicaixa Express" sub={`${e.telefone}${e.daConta ? ' · o número da conta' : ''}`} left={<Icon name="phone" />} right={e.principal ? <St t="Principal" tone="g" /> : !e.daConta ? <Mini label="Remover" onPress={()=>setRemoving(e.id)} /> : undefined} />
       ))}
       {!pend ? (
         <View style={{ flexDirection: 'row', gap: 6 }}>
           <TextInput value={tel} onChangeText={setTel} keyboardType="phone-pad" placeholder="Outro número Express" placeholderTextColor={C.faint} style={{ flex: 1, height: 44, backgroundColor: C.sand, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }} />
-          <Mini label="Adicionar" filled onPress={add.run} />
+          <Btn label={add.busy?"A pedir…":"Adicionar"} disabled={DEMO_WORLD||add.busy||tel.replace(/\D/g,"").length<9} onPress={add.run}/>
         </View>
       ) : (
         <>
           <Note>Confirmas com o código SMS.</Note>
           {pend.codigoDev ? <Note tone="a">{`Código de desenvolvimento: ${pend.codigoDev}`}</Note> : null}
           <Input label="Código SMS" value={code} onChangeText={(t) => setCode(t.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" />
-          <Btn label="Confirmar número" onPress={conf.run} />
+          <Btn label="Confirmar número" disabled={DEMO_WORLD||conf.busy||code.length!==6} onPress={conf.run}/>
         </>
       )}
       {add.error || conf.error ? <Note tone="r">{add.error ?? conf.error}</Note> : null}
       <Lab>Para receber prémios e levantar</Lab>
       {(d?.iban ?? []).map((i: any) => (
-        <Row key={i.id} title={`IBAN · ${i.banco ?? ''}`} sub={`${i.iban} · ${i.titular ?? ''}`} left={<Icon name="wallet" />} right={i.verificado ? <St t="Verificado" tone="g" /> : i.id !== 'conta' ? <Mini label="Remover" onPress={() => rm(i.id)} /> : undefined} />
+        <Row key={i.id} title={`IBAN · ${i.banco ?? ''}`} sub={`${i.iban} · ${i.titular ?? ''}`} left={<Icon name="wallet" />} right={i.verificado ? <St t="Verificado" tone="g" /> : i.id !== 'conta' ? <Mini label="Remover" onPress={()=>setRemoving(i.id)} /> : undefined} />
       ))}
       <Row title="Adicionar IBAN" sub="Em nome do titular da conta" href="/metodos/iban" left={<Icon name="plus" />} />
       <GroupDetails rows={[['Limite sem BI', '200 000 Kz por mês']]} />
       <Row title="O teu BI" sub={d?.bi?.estado === 'validado' ? 'Validado' : 'Por validar'} href="/definicoes/bi" left={<Icon name="shield" />} />
-      <Note>Os patrocínios não passam pela carteira: a marca paga-te directamente.</Note>
+      {removing?<GroupPanel><P>Remover este método de pagamento da tua conta?</P><Two><Btn2 label="Cancelar" onPress={()=>setRemoving(null)}/><Btn label="Remover" disabled={DEMO_WORLD||rm.busy} onPress={()=>rm.run(removing)}/></Two>{rm.error?<Problem error={rm.error}/>:null}</GroupPanel>:null}
+      {DEMO_WORLD?<Note tone="a">Dados fictícios; não é possível cadastrar ou remover métodos reais.</Note>:null}<Note>Os patrocínios não passam pela carteira: a marca paga-te directamente.</Note>
     </Screen>
   );
 }
@@ -244,7 +246,7 @@ export function IbanScreen() {
     router.back();
   });
   return (
-    <Screen back eyebrow="Métodos · receber" title="Receber prémios" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Two><Btn2 label="Mais tarde" onPress={() => router.back()} /><Btn label={save.busy ? 'A guardar…' : 'Guardar'} onPress={save.run} /></Two></View>}>
+    <Screen back eyebrow="Métodos · receber" title="Receber prémios" footer={<View style={{ gap: 6 }}>{save.error ? <Note tone="r">{save.error}</Note> : null}<Two><Btn2 label="Mais tarde" onPress={() => router.back()} /><Btn label={save.busy ? 'A guardar…' : 'Guardar'} disabled={DEMO_WORLD||save.busy||!/^AO\d{23}$/.test(iban.replace(/\s/g,""))||(titular||me.data?.nome||"").trim().length<3} onPress={save.run} /></Two></View>}>
       <GroupMetric title="Conta de recebimento" value="IBAN" detail="Bolsas e prémios de marcas são transferidos para esta conta." icon="bank"/>
       <Input label="IBAN" value={iban} onChangeText={(t) => setIban(t.toUpperCase())} autoCapitalize="characters" />
       <Input label="Titular" value={titular} placeholder={me.data?.nome} onChangeText={setTitular} />
@@ -272,7 +274,7 @@ export function PagamentoScreen() {
  // Go back to the charge to choose those options rather than retrying the wrong amount.
  const retryTarget=p.para==='carregamento'?{para:'carregamento' as const,extra:{valor:p.montante}}:null;
  const retryAction=()=>{if(retryTarget)setRetry(true);else if(p.para==='cobranca'&&p.alvo)router.push(`/grupo-cobranca?id=${p.alvo}`);else back()};
- return <Screen back eyebrow={p.descricao} title="Pagamento" footer={pending?<Btn label="Verificar confirmação" onPress={q.reload}/>:confirmed?<Two><Btn2 label="Partilhar recibo" onPress={()=>shareText(`MUNTU RUN · Pago ${kz(p.montante)} · ${p.descricao}${p.recibo?' · '+p.recibo:''}`)}/><Btn label="Voltar" onPress={back}/></Two>:<Btn label="Rever pagamento" onPress={retryAction}/>}>
+ return <Screen back eyebrow={p.descricao} title="Pagamento" footer={pending?<Btn label="Verificar confirmação" onPress={q.reload}/>:confirmed?<Two><Btn2 label="Partilhar recibo" onPress={()=>shareText(`${DEMO_WORLD?"SIMULAÇÃO · ":""}MUNTU RUN · Pago ${kz(p.montante)} · ${p.descricao}${p.recibo?' · '+p.recibo:''}`)}/><Btn label="Voltar" onPress={back}/></Two>:<Btn label="Rever pagamento" onPress={retryAction}/>}>
   <GroupMetric title={status} value={kz(p.montante)} icon={confirmed?'check':pending?'clock':'warn'} detail={DEMO_WORLD?'Simulação · não movimenta dinheiro':p.descricao}/>
   {q.error?<Problem error={q.error} onRetry={q.reload}/>:null}
   {ref?<GroupSection title="Dados para pagamento" detail={left?`Válida por ${left}`:undefined}>{[['Entidade',p.entidade],['Referência',p.referencia],['Montante',kz(p.montante)]].map(([k,v])=><GroupAction key={k} title={DEMO_WORLD?(k==='Montante'?String(v??'—'):'Fictício · não utilizar'):String(v??'—')} subtitle={k} icon="doc" onPress={()=>!DEMO_WORLD&&Clipboard.setStringAsync(String(v??''))}/>)}

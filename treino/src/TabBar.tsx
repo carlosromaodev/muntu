@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle, useSharedValue, useReducedMotion, withSprin
 import { useHomeRunUI } from './lib/home-run-ui';
 import {useCommunityUI} from './lib/community-ui';
 import {socialRoute} from './lib/social-routes';
+import {competitionRoute} from './lib/competition-routes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { Icon, IconName } from './brand';
@@ -31,7 +32,8 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   useDockSystemBar();
   const homeBusy=useHomeRunUI(x=>x.active||x.preparing);
   const community=path==='/comunidade'||active==='comunidade'||path==='/perfil'||active==='perfil'||!!socialRoute(path);
-  const hidden=community||(!active&&path==='/inicio'&&homeBusy);
+  const detail=!!active&&!!(socialRoute(path)||competitionRoute(path));
+  const hidden=community||detail||(!active&&path==='/inicio'&&homeBusy);
   useEffect(()=>{if(!active&&(path==='/inicio'||path==='/competir'||path==='/perfil'))useCommunityUI.getState().rememberTab(path.slice(1) as "inicio"|"competir"|"perfil");},[path,active]);
   const reduce = useReducedMotion();
   const visible = useSharedValue(hidden ? 0 : 1);
@@ -40,7 +42,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const itemsStyle = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateY: (1 - visible.value) * 32 }] }));
   const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === (active==='treinar'?'inicio':active) : path === `/${t.route}`)));
   return (
-    <Animated.View testID="run-tab-dock" style={[{ overflow: 'hidden', backgroundColor: C.ink }, barStyle]} pointerEvents={hidden ? 'none' : 'auto'} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
+    <Animated.View testID="run-tab-dock" style={[{ overflow: 'hidden', backgroundColor: C.ink }, barStyle]} pointerEvents={hidden ? 'none' : 'auto'} aria-hidden={hidden} accessibilityElementsHidden={hidden} importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
       <Animated.View style={[{ flexDirection: 'row', height: 60 }, itemsStyle]}>
       {TABS.map((t, i) => {
         const on = i === idx;

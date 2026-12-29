@@ -1,3 +1,4 @@
+import {canonicalRoute,isWrappedTabRoute} from './route-presentation';
 /** Route families sharing the competition command surface. Active timers,
  * monitoring and chat retain their specialized controls, never get exit shortcuts. */
 const FAMILIES:Record<string,{label:string;accent:string}> = {
@@ -11,12 +12,18 @@ const FAMILIES:Record<string,{label:string;accent:string}> = {
  sala:{label:'Sala de competição',accent:'#ec9a55'},'sala-convidar':{label:'Convites',accent:'#ec9a55'},
  convite:{label:'Convites',accent:'#ec9a55'},chase:{label:'Perseguição',accent:'#f4a879'},
  estafeta:{label:'Revezamento',accent:'#8fc5dc'},
+ 'corrida-grupo':{label:'Corrida de grupo',accent:'#9ce5b9'},'corrida-grupo-ao-vivo':{label:'Corrida de grupo',accent:'#9ce5b9'},'corrida-grupo-chegada':{label:'Corrida de grupo',accent:'#9ce5b9'},
+ 'nova-corrida':{label:'Corridas',accent:'#ec9a55'},correr:{label:'Corrida ao vivo',accent:'#ec9a55'},
+ percurso:{label:'Percursos',accent:'#ec9a55'},percursos:{label:'Percursos',accent:'#ec9a55'},perto:{label:'Percursos',accent:'#ec9a55'},segmento:{label:'Percursos',accent:'#ec9a55'},
+ 'desenhar-corrida':{label:'Organizar',accent:'#edaa69'},temporizador:{label:'Temporizador',accent:'#8fc5dc'},
+ parceiro:{label:'Marcas',accent:'#f7dfa1'},parceiros:{label:'Marcas',accent:'#f7dfa1'},
+ 'sala-chat':{label:'Sala de competição',accent:'#ec9a55'},
+
 };
-const LIVE=new Set(['desafio/ao-vivo','desafio/espectador','despique-vivo/corredor','despique-vivo/proximo','despique-vivo/espectador','foge/ao-vivo','foge/captura','gvg/piloto','gvg/copiloto','gvg/fiscal','gvg/monitor','gvg/espectador','race/ao-vivo','shadow/ao-vivo','territorio/fechar','organizar/ao-vivo']);
-const CHAT=new Set(['foge/canal','gvg/conversas']);
-const TABBED=new Set(['desafios/abertos','shadow','shadow/resultado','foge/rankings','territorio','territorio/regras','territorio/conquistado','territorio/disputa','territorio/classificacao','territorio/meu','territorio/cor','territorio/historico','gvg','gvg/admin','gvg/resultados','gvg/liga','gvg/conversas','patrocinado','marca','rankings','meu-lugar']);
+const LIVE=new Set(['correr','temporizador','corrida-grupo-ao-vivo','desafio/ao-vivo','desafio/espectador','despique-vivo/corredor','despique-vivo/proximo','despique-vivo/espectador','foge/ao-vivo','foge/captura','gvg/piloto','gvg/copiloto','gvg/fiscal','gvg/monitor','gvg/espectador','race/ao-vivo','shadow/ao-vivo','territorio/fechar','organizar/ao-vivo']);
+const CHAT=new Set(['sala-chat','foge/canal','gvg/conversas']);
 export function competitionRoute(path:string){
- const route=path.split('/').filter(Boolean).join('/').replace(/[/]index$/,'');
+ const route=canonicalRoute(path);
  const info=FAMILIES[route.split('/')[0]??''];
- return info?{...info,route,live:LIVE.has(route),chat:CHAT.has(route),tabbed:TABBED.has(route)}:null;
+ return info?{...info,route,live:LIVE.has(route),chat:CHAT.has(route),tabbed:isWrappedTabRoute(path)}:null;
 }

@@ -17,7 +17,7 @@ import { useCommunityUI } from '../lib/community-ui';
 import {usePaymentOverlay} from "../lib/payment-overlay";
 import {DEMO_WORLD} from '../lib/demo-config';
 import { when,km,dur,pace } from '../lib/fmt';
-import {NoticeIsland,type Notice} from './home-notice-island';
+import {NoticeIsland,type Notice,type IslandContext} from './home-notice-island';
 import {CommunityFeed} from './community-feed';
 import {GroupChargeComposer,ChatChargeCard} from './chat-charge';
 
@@ -215,12 +215,13 @@ export function CommunityWorkspace() {
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (keyboard) { inputRef.current?.blur(); Keyboard.dismiss(); return true; }
+      if (topExpanded) { setTopExpanded(false);setCollapseSignal(v=>v+1);return true; }
       if (expanded) { setExpanded(false); setChargeMode(false); return true; }
       if (chat) { closeChat(); return true; }
       exitCommunity();return true;
     });
     return () => sub.remove();
-  }, [chat, closeChat, expanded, keyboard]));
+  }, [chat, closeChat, expanded, keyboard,topExpanded]));
   const changeDraft = (next: string) => { setDraft(next); if (chat) drafts.current[chat.key] = next; };
   const send = async () => {
     const target = chatRef.current, text = draft.trim();
@@ -257,7 +258,7 @@ export function CommunityWorkspace() {
   const allConversations = (conv.data ?? []).filter(c => ['dm', 'grupo', 'sala'].includes(c.tipo));
   const filteredConv = allConversations.filter(c => !q || clean(c.titulo + ' ' + (c.ultima ?? '')).includes(q));
   const filteredGroups = (groups.data ?? []).filter(g => !q || clean(g.nome).includes(q));
-  const chooseSection = (next: Section) => { listY.current = 0; listScroll.current?.scrollTo({ y: 0, animated: false }); Keyboard.dismiss(); setSection(next); setExpanded(false); setSearch(''); };
+  const chooseSection = (next: Section) => { listY.current = 0; listScroll.current?.scrollTo({ y: 0, animated: false }); Keyboard.dismiss(); setSection(next); setExpanded(false); setTopExpanded(false);setCollapseSignal(v=>v+1);setSearch(''); };
   const perms=groupDetail.data?.eu?.permissoes??[];
   const can=(p:string)=>perms.includes(p);
   const actions: QuickAction[] = chat?.type === 'grupo' ? [
@@ -314,9 +315,18 @@ export function CommunityWorkspace() {
   const details = chat?.type === 'dm' ? '/atleta?id=' + chat.id : chat?.type === 'grupo' ? '/grupo?id=' + chat.id : chat ? '/sala?id=' + chat.id : '';
   const canSend = !!chat && !chargeMode && !messages.error && !sending && !!draft.trim() && draft.trim().length <= 2000;
   const freshDM=chat?.type==='dm'&&!messages.loading&&!messages.error&&messageItems.length===0;
+  const identityInIsland=!chat||chat.type==='dm';
+  const communityContext:IslandContext|undefined=!chat?{
+   eyebrow:DEMO_WORLD?'MUNTU · DEMO':'MUNTU RUN',label:'Comunidade',
+   detail:section==='feed'?'Publicações e corridas':section==='messages'?'Conversas e mensagens':section==='groups'?'Os teus grupos':'A tua comunidade',
+   persistent:true,icon:'community',actions:[
+    {label:'Feed',icon:'list',onPress:()=>chooseSection('feed')},{label:'Conversas',icon:'message',onPress:()=>chooseSection('messages')},
+    {label:'Grupos',icon:'community',onPress:()=>chooseSection('groups')},{label:'Nova publicação',icon:'plus',onPress:()=>nav('/publicar')},{label:'Início',icon:'home',onPress:exitCommunity}]
+   }:chat.type==='dm'?{eyebrow:'CONVERSA',label:chatTitle??'Conversa',detail:athlete.data?.utilizador?'@'+athlete.data.utilizador:'Perfil do corredor',avatar:{nome:chatTitle??'Conversa',cor:athlete.data?.cor??chat.color,foto:athlete.data?.foto??chat.photo},persistent:true,icon:'profile',actions:[{label:'Ver perfil',icon:'profile',onPress:()=>nav(details)},{label:'Voltar às conversas',icon:'message',onPress:closeChat}]}:undefined;
+
   return <KeyboardAvoidingView testID="community-workspace" style={s.workspace} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={{ flex: 1, paddingTop: ins.top + 5 }}>
-      <View style={[{paddingHorizontal:chat?.type==='dm'?8:16,paddingBottom:5},chat?.type==='dm'&&{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:60}]}>{chat?.type==='dm'&&!topExpanded?<Round icon="chevron" label="Voltar às conversas" onPress={closeChat} reverse small/>:null}<View style={{flex:1,minWidth:0}}><NoticeIsland notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={chat?.type==='dm'&&!topExpanded?frame.width-72:frame.width} frameHeight={win.height} running={false} onReload={notices.reload} onRead={id=>{notices.setData(old=>old?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);home.reload();}} collapseSignal={collapseSignal} context={chat?.type==='dm'?{eyebrow:'CONVERSA',label:chatTitle??'Conversa',detail:athlete.data?.utilizador?'@'+athlete.data.utilizador:'Perfil do corredor',avatar:{nome:chatTitle??'Conversa',cor:athlete.data?.cor??chat.color,foto:athlete.data?.foto??chat.photo},persistent:true,icon:'profile',actions:[{label:'Ver perfil',icon:'profile',onPress:()=>nav(details)},{label:'Voltar às conversas',icon:'message',onPress:closeChat}]}:undefined} onExpandedChange={v=>{setTopExpanded(v);if(v){setExpanded(false);setChargeMode(false);}}} onOpenInvite={id=>router.navigate(('/competir?convite='+id) as never)}/></View>{chat?.type==='dm'&&!topExpanded?<Round icon="more" label="Ver perfil" onPress={()=>nav(details)} small/>:null}</View>
+      <View testID="community-top-island-slot" style={[{paddingHorizontal:identityInIsland?8:16,paddingBottom:8,minHeight:70,flexShrink:0,justifyContent:'center'},identityInIsland&&{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}]}>{identityInIsland&&!topExpanded?<Round icon="chevron" label={chat?'Voltar às conversas':'Voltar à navegação geral'} onPress={chat?closeChat:exitCommunity} reverse small/>:null}<View style={identityInIsland?{flex:1,minWidth:0,alignSelf:'stretch'}:{width:'100%',flexShrink:0}}><NoticeIsland inFlow notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={identityInIsland&&!topExpanded?frame.width-72:frame.width} frameHeight={win.height} running={false} onReload={notices.reload} onRead={id=>{notices.setData(old=>old?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);home.reload();}} collapseSignal={collapseSignal} context={communityContext} onExpandedChange={v=>{setTopExpanded(v);if(v){setExpanded(false);setChargeMode(false);}}} onOpenInvite={id=>router.navigate(('/competir?convite='+id) as never)}/></View>{identityInIsland&&!topExpanded?<Round icon={chat?'more':'plus'} label={chat?'Ver perfil':'Criar publicação'} onPress={()=>nav(chat?details:'/publicar')} small/>:null}</View>
 
       {chat?.type==='dm'?null:chat ? (
         <View key={'head-' + chat.key} style={s.chatHeader}>
@@ -326,19 +336,16 @@ export function CommunityWorkspace() {
           <Round icon="more" label={chat.type === 'grupo' ? 'Opções do grupo' : 'Ver sala'} background={C.sand} onPress={chat.type==='grupo'?toggleMore:()=>nav(details)} small />
         </View>
       ) : (
-        <View style={s.head}>
-          <View style={s.row}><Round icon="chevron" label="Voltar à navegação geral" onPress={exitCommunity} background={C.sand} reverse small/><View style={{flex:1,minWidth:0,gap:2}}><Text style={s.kicker}>{DEMO_WORLD?'MUNTU RUN · SIMULAÇÃO':'MUNTU RUN'}</Text><Text style={s.title}>Comunidade</Text></View>{section!=='feed'?<Pressable accessibilityRole="button" accessibilityLabel="Criar publicação" onPress={()=>nav('/publicar')} style={s.newPost}><Icon name="plus" size={22} color={C.paper}/></Pressable>:null}</View>
-          {section!=='feed'||search!==''?<View style={s.search}><Icon name="search" size={18} color={C.muted}/><TextInput testID="community-search" accessibilityLabel="Procurar conversas, grupos e atletas" value={search} onChangeText={setSearch} placeholder="Conversas, grupos ou atletas" placeholderTextColor={C.faint} returnKeyType="search" style={[s.searchInput, Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null]}/>{!!search && <Pressable accessibilityRole="button" accessibilityLabel="Limpar procura" onPress={() => setSearch('')} style={{ padding: 6 }}><Icon name="close" size={17}/></Pressable>}</View>:null}
-        </View>
+        (section!=='feed'||search!==''?<View testID="community-search-slot" style={s.head}><View style={s.search}><Icon name="search" size={18} color={C.muted}/><TextInput testID="community-search" accessibilityLabel="Procurar conversas, grupos e atletas" value={search} onChangeText={setSearch} placeholder="Conversas, grupos ou atletas" placeholderTextColor={C.faint} returnKeyType="search" style={[s.searchInput, Platform.OS === 'web' ? { outlineStyle: 'none' } as any : null]}/>{!!search && <Pressable accessibilityRole="button" accessibilityLabel="Limpar procura" onPress={() => setSearch('')} style={{ padding: 6 }}><Icon name="close" size={17}/></Pressable>}</View></View>:null)
       )}
       <View style={{ flex: 1, minHeight: 0 }}>
-        {chat ? <View style={s.chatCanvas}><ConversationTexture/><MessageTimeline key={chat.key} items={messageItems} loading={messages.loading} error={messages.error?.message} retry={messages.reload} onAction={accept} group={chat.type!=='dm'}/></View> : (
-          <ScrollView ref={listScroll} onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+        {chat ? <View testID="community-chat-body" style={s.chatCanvas}><ConversationTexture/><MessageTimeline key={chat.key} items={messageItems} loading={messages.loading} error={messages.error?.message} retry={messages.reload} onAction={accept} group={chat.type!=='dm'}/></View> : (
+          <ScrollView testID="community-list-body" ref={listScroll} onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
             {section==='all'&&!q&&feedItems.length>0?<Animated.View entering={reduce?undefined:FadeInDown.duration(240)} style={s.section}>
               <View style={s.sectionHeading}><Text style={s.sectionTitle}>A comunidade em movimento</Text><Pressable accessibilityRole="button" accessibilityLabel="Ver feed completo" onPress={press(()=>chooseSection('feed'))}><Text style={txt(12,600,C.earth)}>Ver feed</Text></Pressable></View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,paddingVertical:2}}>{feedItems.slice(0,4).map(item=><FeedCard key={item.id} item={item} compact/>)}</ScrollView>
             </Animated.View>:null}
-            {section==='feed'?<CommunityFeed/>:null}
+            {section==='feed'?<CommunityFeed hideCompose/>:null}
             {(section==='all'||section==='messages') && <View style={s.section}><SectionHeader title="Conversas" meta={unread ? unread + ' por ler' : allConversations.length + ' ' + plural(allConversations.length, 'conversa', 'conversas')}/>
               {conv.error ? <LoadError label={conv.error.message} retry={conv.reload}/> : null}
               {filteredConv.map(c => <ConversationRow key={c.chave} c={c} onPress={() => openConversation(c)}/>)}
@@ -394,7 +401,7 @@ const s = StyleSheet.create({
   workspace: { flex: 1, backgroundColor: C.paper },
   flex: { flex: 1, minWidth: 0, gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  head: { paddingHorizontal: 16, paddingBottom: 9, gap: 8 },
+  head: { paddingHorizontal: 16, paddingTop: 1, paddingBottom: 9, gap: 8, flexShrink:0 },
   kicker: { ...type(10, 600, .18, true), color: C.muted },
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: C.accent },
   title: { ...type(28, 600, -.045), color: C.ink, lineHeight: 32 },
@@ -422,7 +429,7 @@ const s = StyleSheet.create({
   blankDescription: { ...type(13), color: C.muted, lineHeight: 19 },
   whiteButton: { flexDirection: 'row', alignItems: 'center', minHeight: 42, borderRadius: 20, paddingHorizontal: 12, backgroundColor: C.sand, gap: 8 },
   error: { borderRadius: 14, backgroundColor: C.badBg, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  chatHeader: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingBottom: 7, borderBottomWidth: 1, borderColor: C.line },
+  chatHeader: { flexShrink:0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 12, paddingBottom: 7, borderBottomWidth: 1, borderColor: C.line },
   chatCanvas:{flex:1,backgroundColor:'#f4f1ea',overflow:'hidden'},
   timeline: { paddingHorizontal: 12, paddingTop: 7, paddingBottom: 14, gap: 3, flexGrow: 1, justifyContent: 'flex-end' },
   date: { alignSelf: 'center', backgroundColor: C.sand, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 5, marginVertical: 9 },

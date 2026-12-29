@@ -1,7 +1,8 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const ts=require('typescript');
 const code=ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/competition-routes.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
-const mod={exports:{}};new Function('module','exports',code)(mod,mod.exports);
+const helper={exports:{}};new Function('module','exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/lib/route-presentation.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(helper,helper.exports);
+const mod={exports:{}};new Function('module','exports','require',code)(mod,mod.exports,n=>n==='./route-presentation'?helper.exports:require(n));
 const {competitionRoute}=mod.exports;
 const root=path.join(__dirname,'../app');
 const families=['desafio','desafios','despique-vivo','foge','gvg','race','shadow','sombra','territorio','marca','organizar','convite'];

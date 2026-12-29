@@ -41,16 +41,7 @@ export const DATA = { me: C.accent, rival: C.paper, other: C.faint } as const;
 export const ZONES = ['#d9d4c4', '#c9b48a', '#d49a4e', '#c8640c', '#7a3a06'] as const;
 
 /** Cores de território (uma por atleta na cidade). */
-export const TERRITORY = [
-  { name: 'Laranja', hex: '#c8640c' },
-  { name: 'Aço', hex: '#2f6f8f' },
-  { name: 'Ameixa', hex: '#7a4f9a' },
-  { name: 'Musgo', hex: '#4d8a5a' },
-  { name: 'Ocre', hex: '#a8842a' },
-  { name: 'Rosa', hex: '#b5536f' },
-  { name: 'Lagoa', hex: '#2f8f86' },
-  { name: 'Índigo', hex: '#3f4f9a' },
-] as const;
+export { TERRITORY } from './lib/territory-palette';
 
 export const F = {
   300: 'Outfit_300Light',

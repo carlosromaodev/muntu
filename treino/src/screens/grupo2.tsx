@@ -100,7 +100,7 @@ export function GrupoMembro({ id }: { id: string }) {
       </GroupSection>:null}
       </>}
         </ScrollView>
-        <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{opacity:overlay?0:1,paddingTop:5,paddingBottom:Math.max(ins.bottom,9)}}><GroupDock id={id} unread={g.chatPorLer} tab={tab} onTab={setTab}/></View>
+        <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{opacity:overlay?0:1,paddingTop:5,paddingBottom:9}}><GroupDock id={id} unread={g.chatPorLer} tab={tab} onTab={setTab}/></View>
       </View>
     </Screen>
   );
@@ -136,6 +136,7 @@ export function PedidoEntrada({ id }: { id: string }) {
 export function CaixaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useApi<any>(`/grupos/${id}/caixa`);
+  const exportCsv=useAction(async()=>downloadFile(`/grupos/${id}/caixa/extracto.csv`,'caixa-grupo.csv'));
   const c = q.data;
   if (!c) return <Screen back eyebrow="Caixa" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   return (
@@ -163,7 +164,7 @@ export function CaixaScreen() {
       ))}
       {!c.cobrancas.length ? <Empty title="Sem cobranças abertas"/> : null}</GroupSection>
       {c.atraso.n ? <Row title={`${c.atraso.n} quotas em atraso`} sub={kz(c.atraso.valorKz)} href={`/grupo-membros?id=${id}&filtro=atraso`} right={c.podeCobrar ? <Mini label="Cobrar" filled href={`/grupo-membros?id=${id}&filtro=atraso`} /> : undefined} /> : null}
-      <GroupAction title="Extrato da caixa" subtitle="Exportar movimentos em CSV" icon="download" onPress={() => downloadFile(`/grupos/${id}/caixa/extracto.csv`, 'caixa-grupo.csv').catch(() => {})}/>
+      <GroupAction title="Extrato da caixa" subtitle="Exportar movimentos em CSV" icon="download" disabled={exportCsv.busy} onPress={exportCsv.run}/>{exportCsv.error?<Problem error={exportCsv.error}/>:null}
     </Screen>
   );
 }

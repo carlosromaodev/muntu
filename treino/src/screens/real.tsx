@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Platform, Text, View } from 'react-native';
+import { AppState, Platform, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { C } from '../theme';
 import { haptic } from '../motion';
@@ -21,10 +21,12 @@ const ALL: { a: Access; icon: IconName; t: string; s: string }[] = [
   { a: 'contactos', icon: 'contacts', t: 'Contactos', s: 'Ver que amigos já usam o MUNTU RUN' },
 ];
 export function PermissoesScreen() {
+  const [error,setError]=useState<string|null>(null);
   const [ntf, setNtf] = useState<string>('undetermined');
   const { reminder, setReminder, setPermsSeen, permsSeen } = useTreino();
   useEffect(() => {
-    notifyStatus().then(setNtf);
+    const refresh=()=>notifyStatus().then(setNtf);
+    void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();
   }, []);
   const first = !permsSeen;
   const done = () => {
@@ -50,12 +52,12 @@ export function PermissoesScreen() {
               setNtf(s);
               if (s !== 'granted') return;
             }
-            setReminder(v);
-            await setDailyReminder(v).catch(() => {});
-            if (v) haptic('success');
+            setError(null);
+            try { await setDailyReminder(v); setReminder(v); if(v)haptic('success'); } catch(e){setError((e as Error).message);}
           }}
         />
       </Up>
+      {error?<Note tone="r">{error}</Note>:null}
       <Up delay={400}>
         <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12.5, lineHeight: 18, color: C.muted }}>O MUNTU RUN envia os seus próprios avisos e não lê as notificações das outras apps.</Text>
       </Up>
@@ -69,20 +71,21 @@ export function ServidorScreen() {
   const set = useSession((s) => s.set);
   const [val, setVal] = useState(override);
   const [state, setState] = useState<string | null>(null);
+  const [checking,setChecking]=useState(false);
   const test = async () => {
-    setState('A testar…');
+    setState('A testar…');setChecking(true);
     try {
       const r = await api<{ estado?: string }>('/saude', { auth: false, timeoutMs: 5000 });
       setState(`Ligado a ${apiUrl()} · ${r?.estado ?? 'ok'}`);
     } catch (e) {
       setState((e as Error).message);
-    }
+    } finally { setChecking(false); }
   };
   useEffect(() => {
     test();
   }, [override]);
   return (
-    <Screen back eyebrow="Perfil · servidor" title="Servidor" footer={<Btn label="Guardar e testar" onPress={() => set({ apiOverride: val.trim() })} />}>
+    <Screen back eyebrow="Perfil · servidor" title="Servidor" footer={<Btn label={checking?"A testar…":"Guardar e testar"} disabled={checking} onPress={()=>{ const url=val.trim(); if(url&&!/^https?:\/\//i.test(url)){setState('Usa um endereço HTTP ou HTTPS válido.');return;} if(url===override){void test();return;}set({apiOverride:url});}}/>}>
       <Up>
         <P>A app fala com a API do MUNTU RUN no teu PC. O Expo identifica o endereço automaticamente. Só precisas de o escrever se usares um túnel ou outro servidor.</P>
       </Up>
@@ -91,7 +94,7 @@ export function ServidorScreen() {
       </Up>
       {state ? <Note tone={state.startsWith('Ligado') ? 'g' : state.startsWith('A testar') ? 'k' : 'r'}>{state}</Note> : null}
       <Up delay={160}>
-        <Mini label="Testar outra vez" onPress={test} />
+        <Mini label="Usar endereço automático" onPress={()=>{setVal('');if(override)set({apiOverride:''});else void test();}} />
       </Up>
     </Screen>
   );
