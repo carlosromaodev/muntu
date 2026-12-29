@@ -18,7 +18,7 @@ const TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png',
 const MIME: Record<string, string> = Object.fromEntries(Object.entries(TYPES).map(([k, v]) => [v, k]));
 const iso = (d: Date | string | null | undefined) => (d ? new Date(d).toISOString() : null);
 
-type PostRow = { id: string; user_id: string; name: string; color: string; photo: string | null; kind: string; caption: string; media: { url: string; tipo: string; duracaoS?: number }[]; activity_id: string | null; overlay: boolean; hide_ends: boolean; visibility: string; created_at: string; claps: number; clapped: boolean; comments: number; distance_m: number | null; moving_s: number | null; act_start: string | null; pr: boolean };
+type PostRow = { group_id: string | null; id: string; user_id: string; name: string; color: string; photo: string | null; kind: string; caption: string; media: { url: string; tipo: string; duracaoS?: number }[]; activity_id: string | null; overlay: boolean; hide_ends: boolean; visibility: string; created_at: string; claps: number; clapped: boolean; comments: number; distance_m: number | null; moving_s: number | null; act_start: string | null; pr: boolean };
 
 /**
  * Publicações do perfil (PF2, PF9, PF10): fotos, vídeos (com o mapa e o ritmo da corrida por cima)
@@ -62,7 +62,8 @@ export class PostsService {
     }
   }
 
-  async create(userId: string, b: { tipo: 'foto' | 'video' | 'corrida' | 'texto'; legenda: string; media: { url: string; tipo: 'foto' | 'video'; duracaoS?: number }[]; actividadeId?: string; sobreposicao: boolean; esconderPontas: boolean; visibilidade: 'todos' | 'seguidores' | 'amigos' }) {
+  async create(userId: string, b: { tipo: 'foto' | 'video' | 'corrida' | 'texto'; legenda: string; media: { url: string; tipo: 'foto' | 'video'; duracaoS?: number }[]; actividadeId?: string; grupoId?:string; sobreposicao: boolean; esconderPontas: boolean; visibilidade: 'todos' | 'seguidores' | 'amigos' }) {
+    if(b.grupoId)await this.requireGroup(userId,b.grupoId);
     if ((b.tipo === 'foto' || b.tipo === 'video') && !b.media.some(m=>m.tipo===b.tipo)) throw new DomainError('PEDIDO_INVALIDO', 'Escolhe uma foto ou um vídeo compatível.');
     if (b.tipo === 'texto' && (!b.legenda.trim() || b.media.length)) throw new DomainError('PEDIDO_INVALIDO', 'Escreve o texto da publicação, sem anexos.');
     if (b.tipo === 'corrida' && !b.actividadeId) throw new DomainError('PEDIDO_INVALIDO', 'Escolhe a corrida.');
@@ -73,8 +74,8 @@ export class PostsService {
     }
     const id = uuidv7(this.clock.now().getTime());
     await this.db.execute(sql`
-      INSERT INTO posts (id, user_id, kind, caption, media, activity_id, overlay, hide_ends, visibility, created_at)
-      VALUES (${id}, ${userId}, ${b.tipo}, ${b.legenda}, ${JSON.stringify(b.media)}::jsonb, ${b.actividadeId ?? null}, ${b.sobreposicao}, ${b.esconderPontas}, ${b.visibilidade}, ${this.clock.now().toISOString()})`);
+      INSERT INTO posts (id, user_id, kind, caption, media, activity_id, overlay, hide_ends, visibility, created_at, group_id)
+      VALUES (${id}, ${userId}, ${b.tipo}, ${b.legenda}, ${JSON.stringify(b.media)}::jsonb, ${b.actividadeId ?? null}, ${b.sobreposicao}, ${b.esconderPontas}, ${b.grupoId?'todos':b.visibilidade}, ${this.clock.now().toISOString()}, ${b.grupoId??null})`);
     return this.get(userId, id);
   }
 
@@ -103,7 +104,8 @@ export class PostsService {
       actividade: p.activity_id ? { id: p.activity_id, distanciaM: p.distance_m, tempoS: p.moving_s, ritmoSKm: p.distance_m ? Math.round((p.moving_s ?? 0) / (p.distance_m / 1000)) : null, inicio: iso(p.act_start), recorde: p.pr } : null,
       sobreposicao: p.overlay,
       esconderPontas: p.hide_ends,
-      visibilidade: p.visibility,
+      grupoId:p.group_id,
+      visibilidade: p.group_id?'grupo':p.visibility,
       em: iso(p.created_at),
       aplausos: { total: p.claps, meu: p.clapped },
       comentarios: p.comments,
@@ -115,13 +117,24 @@ export class PostsService {
   async list(viewerId: string, athleteId: string, tipo?: string) {
     if (viewerId !== athleteId && (await blockedBetween(this.db, viewerId, athleteId))) return [];
     const rel = await relation(this.db, viewerId, athleteId);
-    const list = await this.query(viewerId, sql`p.user_id = ${athleteId} AND (${tipo ?? null}::text IS NULL OR p.kind = ${tipo ?? null})`);
+    const list = await this.query(viewerId, sql`p.user_id = ${athleteId} AND p.group_id IS NULL AND (${tipo ?? null}::text IS NULL OR p.kind = ${tipo ?? null})`);
     return list.filter((p) => canSee(rel, p.visibility)).map((p) => this.view(p, viewerId));
+  }
+
+  private async requireGroup(userId:string,groupId:string){
+    if(!await one(this.db,sql`SELECT 1 FROM ${run.members} members WHERE group_id=${groupId} AND user_id=${userId} AND status='activo'`))throw forbidden('Só os membros activos desta comunidade podem ver e publicar.');
+  }
+
+  async groupList(viewerId:string, groupId:string){
+    await this.requireGroup(viewerId,groupId);
+    const list=await this.query(viewerId,sql`p.group_id=${groupId} AND u.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id=${viewerId} AND b.other_id=p.user_id) OR (b.other_id=${viewerId} AND b.user_id=p.user_id AND b.kind='bloqueio'))`);
+    return list.map(p=>this.view(p,viewerId));
   }
 
   async get(viewerId: string, id: string) {
     const p = (await this.query(viewerId, sql`p.id = ${id}`))[0];
     if (!p) throw notFound('Publicação');
+    if(p.group_id)await this.requireGroup(viewerId,p.group_id);
     if (p.user_id !== viewerId && ((await blockedBetween(this.db, viewerId, p.user_id)) || !canSee(await relation(this.db, viewerId, p.user_id), p.visibility))) throw forbidden('Esta publicação não é pública.');
     return this.view(p, viewerId);
   }

@@ -313,11 +313,11 @@ export class RoomsService {
       return;
     }
     if ((kind === 'pub' || kind === 'act') && isUuid(a)) {
-      type Target = { user_id: string; visibility: string };
+      type Target = { user_id: string; visibility: string; group_id?:string|null };
       const target = kind === 'pub'
-        ? await one<Target>(ex, sql`SELECT user_id, visibility FROM ${run.posts} posts WHERE id = ${a!}`)
+        ? await one<Target>(ex, sql`SELECT user_id, visibility, group_id FROM ${run.posts} posts WHERE id = ${a!}`)
         : await one<Target>(ex, sql`SELECT user_id, visibility FROM ${run.activities} activities WHERE id = ${a!}`);
-      if (!target || !canSee(await relation(ex, userId, target.user_id), target.visibility)
+      if (!target || (target.group_id && !(await this.isGroupMember(ex,userId,target.group_id))) || !canSee(await relation(ex, userId, target.user_id), target.visibility)
         || await blockedBetween(ex, userId, target.user_id)) throw notFound(kind === 'pub' ? 'Publicação' : 'Corrida');
       return;
     }

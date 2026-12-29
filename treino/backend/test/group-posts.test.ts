@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import {after,before,test} from 'node:test';
+import {athlete,setup,type T} from './helpers.js';
+let t:T;before(async()=>t=await setup());after(async()=>t.close());
+test('group mural is scoped to active members, including direct post, applause and comments',async()=>{
+ const owner=await athlete(t,'Dono mural'),member=await athlete(t,'Membro mural'),stranger=await athlete(t,'Fora mural');
+ const g=await t.call('POST','/grupos',{nome:'Corredores do Mural',tipos:['corrida'],entrada:'publica'},owner.token);
+ assert.ok(g.status<300);const id=g.body.id;
+ const joined=await t.call('POST',`/grupos/${id}/entrar`,{},member.token);assert.ok(joined.status<300);
+ const denied=await t.call('POST','/publicacoes',{tipo:'texto',legenda:'Sem permissão',grupoId:id,visibilidade:'todos'},stranger.token);assert.equal(denied.status,403);
+ const post=await t.call('POST','/publicacoes',{tipo:'texto',legenda:'Treino sábado 6h',grupoId:id,visibilidade:'todos'},owner.token);assert.equal(post.status,201);assert.equal(post.body.grupoId,id);assert.equal(post.body.visibilidade,'grupo');
+ const mural=await t.call('GET',`/grupos/${id}/publicacoes`,undefined,member.token);assert.equal(mural.status,200);assert.ok(mural.body.some((p:any)=>p.id===post.body.id));
+ assert.equal((await t.call('GET',`/grupos/${id}/publicacoes`,undefined,stranger.token)).status,403);
+ assert.equal((await t.call('GET',`/publicacoes/${post.body.id}`,undefined,stranger.token)).status,403);
+ assert.equal((await t.call('POST',`/publicacoes/${post.body.id}/aplausos`,{},stranger.token)).status,403);
+ const commentPath=`/conversas/pub:${post.body.id}/mensagens`;
+ assert.ok((await t.call('GET',commentPath,undefined,stranger.token)).status>=400);
+ assert.ok((await t.call('POST',commentPath,{texto:'Sem entrada'},stranger.token)).status>=400);
+ assert.ok((await t.call('POST',commentPath,{texto:'Até sábado!'},member.token)).status<300);
+ assert.ok((await t.call('POST',`/publicacoes/${post.body.id}/aplausos`,{},member.token)).status<300);
+ const publicFeed=await t.call('GET','/feed?ambito=publico',undefined,stranger.token);assert.ok(!publicFeed.body.publicacoes.some((p:any)=>p.id===post.body.id));
+ const memberFeed=await t.call('GET','/feed?ambito=grupos',undefined,member.token);assert.ok(!memberFeed.body.publicacoes.some((p:any)=>p.id===post.body.id));
+ const profile=await t.call('GET',`/publicacoes?atleta=${owner.id}`,undefined,member.token);assert.ok(!profile.body.some((p:any)=>p.id===post.body.id));
+});

@@ -58,7 +58,7 @@ export async function shareMuntu(path:string,message:string){
 function Action({icon,label,onPress,active,disabled,count}:{icon:IconName|'repost';label:string;onPress:()=>void;active?:boolean;disabled?:boolean;count?:number|string}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled} style={({pressed})=>[s.action,active&&s.actionOn,(pressed||disabled)&&{opacity:.55}]}>{icon==='repost'?<RepostGlyph color={active?C.accent:C.muted}/>:<Icon name={icon} size={20} color={active?C.accent:C.muted}/>}<Text numberOfLines={1} adjustsFontSizeToFit style={[s.actionText,active&&{color:C.accent}]}>{count??label}</Text></Pressable>;
 }
-export function FeedCard({entry,post=false,detail=false,onClap}:{entry:FeedEntry;post?:boolean;detail?:boolean;onClap?:(c:Clap)=>void}){
+export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entry:FeedEntry;post?:boolean;detail?:boolean;onClap?:(c:Clap)=>void;flat?:boolean}){
  const id=post?entry.id:entry.actividadeId??entry.id;
  const running=post?entry.actividade:entry;
  const media=post?entry.media??[]:[];
@@ -74,7 +74,7 @@ export function FeedCard({entry,post=false,detail=false,onClap}:{entry:FeedEntry
  const comments=post?path:'/comentarios?id='+id;
  const share=useAction(async()=>setNotice(await shareMuntu(path,entry.nome+' no MUNTU RUN'+(running?.distanciaM?' · '+km(running.distanciaM,1)+' km':''))));
  const label=post?entry.tipo==='video'?'Vídeo':entry.tipo==='foto'?'Fotografia':entry.tipo==='texto'?'Publicação':'Corrida partilhada':'Corrida concluída';
- return <View style={s.card}>
+ return <View style={[s.card,flat&&{borderWidth:0,borderRadius:0,paddingHorizontal:0,paddingVertical:13,borderBottomWidth:1,borderBottomColor:C.line}]}>
   <View style={s.heading}>
    <Pressable accessibilityRole="button" accessibilityLabel={'Abrir perfil de '+entry.nome} onPress={()=>router.push(('/atleta?id='+entry.atletaId)as never)} style={s.author}><RunnerAvatar person={entry} size={44}/><View style={{flex:1,minWidth:0}}><Text style={s.name} numberOfLines={1}>{entry.nome}</Text><Text style={s.sub}>{label} · {entry.em||entry.inicio?when((entry.em||entry.inicio)!):''}</Text></View></Pressable>
    {entry.recorde||running?.recorde?<View style={s.record}><Icon name="trophy" size={13} color={C.ink}/><Text style={s.recordText}>Recorde</Text></View>:null}

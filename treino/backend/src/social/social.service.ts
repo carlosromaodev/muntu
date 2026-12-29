@@ -241,7 +241,7 @@ export class SocialService {
         EXISTS (SELECT 1 FROM post_claps c WHERE c.post_id = p.id AND c.user_id = ${viewerId}) AS clapped,
         (SELECT count(*)::int FROM messages m WHERE m.conv = 'pub:' || p.id AND NOT m.hidden) AS comments
       FROM ${run.posts} p JOIN users u ON u.id = p.user_id LEFT JOIN ${run.activities} a ON a.id = p.activity_id
-      WHERE p.user_id IN (${authors}) AND p.created_at < ${cursor} AND u.deleted_at IS NULL
+      WHERE p.group_id IS NULL AND p.user_id IN (${authors}) AND p.created_at < ${cursor} AND u.deleted_at IS NULL
         AND (${scope} <> 'publico' OR p.visibility = 'todos')
         AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ${viewerId} AND b.other_id = p.user_id) OR (b.other_id = ${viewerId} AND b.user_id = p.user_id AND b.kind = 'bloqueio'))
       ORDER BY p.created_at DESC LIMIT 60`);

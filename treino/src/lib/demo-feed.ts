@@ -1,4 +1,4 @@
-import { DEMO_FEED, DEMO_ME, DEMO_PEOPLE, demoId } from './demo-community';
+import { DEMO_FEED, DEMO_ME, DEMO_PEOPLE, DEMO_GROUPS, demoId } from './demo-community';
 const captions=['Mais uma manhã na Marginal. Cada quilómetro conta.','Ritmo constante e boa companhia.','Nova marca pessoal!','A constância começa no primeiro passo.'];
 const activities=DEMO_FEED.map((a,i)=>({...a,visibilidade:i%5===0?'amigos':'todos',aplausos:{...a.aplausos}}));
 const posts:any[]=activities.slice(0,12).map((a,i)=>({id:demoId(2600+i),atletaId:a.atletaId,nome:a.nome,cor:a.cor,foto:a.foto,tipo:'corrida',legenda:captions[i%4],media:[],actividade:a,visibilidade:a.visibilidade,em:new Date(Date.parse(a.inicio)+1000*60).toISOString(),aplausos:{...a.aplausos},comentarios:0,eu:false,sobreposicao:true}));
@@ -20,12 +20,22 @@ for(const [i,e] of editorial.entries()){
  const related=e.tipo==='foto'?activities.find(a=>a.atletaId===p.id):undefined;
  posts.unshift({id:demoId(2650+i),atletaId:p.id,nome:p.nome,cor:p.cor,foto:null,tipo:e.tipo,legenda:e.legenda,media,actividade:related??null,visibilidade:'todos',em:new Date(Date.now()-e.mins*60000).toISOString(),aplausos:{total:e.likes,meu:false},comentarios:e.comments,eu:false,sobreposicao:!!related});
 }
+// A separate mural per fictional group; never duplicate these into personal/public feeds.
+const groupPosts:any[]=DEMO_GROUPS.filter(g=>g.estado==='activo').flatMap((g,i)=>{
+ const members=g.rostos.filter(p=>p.id!==DEMO_ME.id),one=members[0]??DEMO_PEOPLE[0]!,two=members[1]??one;
+ const items=[{person:one,tipo:'texto',legenda:'Equipa, a próxima corrida está confirmada! Cheguem 10 minutos antes. Vamos manter o ritmo que permite conversar.',media:[],mins:5,claps:12,comments:4},
+ {person:two,tipo:'foto',legenda:'Mais um treino juntos. A melhor parte da corrida é chegar com a equipa. 🧡',media:[{tipo:'foto',url:'demo:photo:grupo'}],mins:36,claps:23,comments:6},
+ {person:one,tipo:'texto',legenda:'Quem está a começar: vamos ter um grupo de ritmo leve este fim de semana. Todos são bem-vindos!',media:[],mins:105,claps:8,comments:2}];
+ return items.map((x,j)=>({id:demoId(3500+i*10+j),grupoId:g.id,atletaId:x.person.id,nome:x.person.nome,cor:x.person.cor,foto:null,tipo:x.tipo,legenda:x.legenda,media:x.media,actividade:null,visibilidade:'grupo',em:new Date(Date.now()-x.mins*60000).toISOString(),aplausos:{total:x.claps,meu:false},comentarios:x.comments,eu:false,sobreposicao:false}));
+});
+const canGroup=(id:unknown)=>typeof id==='string'&&DEMO_GROUPS.some(g=>g.id===id&&g.estado==='activo');
 const mediaUploads=new Map<string,{url:string;tipo:'foto'|'video'}>();
 let uploadSequence=1;
 const messageStore=new Map<string,any[]>();let sequence=2100;
 const ok=(data:unknown)=>({handled:true,data});
 export function demoFeedRequest(path:string,method:string,body?:unknown,own: any[]=[],ownActivities:any[]=[]):{handled:boolean;data?:unknown}{
  const [p,search]=path.split('?');const params=new URLSearchParams(search);const scope=params.get('ambito')??'amigos';
+ const group=p?.match(/^[/]grupos[/]([^/]+)[/]publicacoes$/);if(method==='GET'&&group){if(!canGroup(group[1]))return{handled:false};return ok(groupPosts.filter(x=>x.grupoId===group[1]));}
  if(method==='GET'&&p==='/feed'){
   const allowed=(x:{atletaId:string;visibilidade:string})=>scope==='publico'?x.visibilidade==='todos':x.atletaId===DEMO_ME.id||(scope==='amigos'?DEMO_PEOPLE.some(a=>a.id===x.atletaId&&a.segues):DEMO_PEOPLE.slice(0,8).some(a=>a.id===x.atletaId));
   return ok({ambito:scope,lista:[...activities,...ownActivities.map(a=>({...a,nome:DEMO_ME.nome,cor:DEMO_ME.cor,foto:null,tempoS:a.tempoMovimentoS??a.tempoS,eu:true}))].filter(allowed),publicacoes:[...posts,...own].filter(allowed)});
@@ -40,24 +50,24 @@ export function demoFeedRequest(path:string,method:string,body?:unknown,own: any
  }
  if(method==='POST'&&p==='/publicacoes'){
   const b=body as any,a=ownActivities.find(a=>a.id===b?.actividadeId);
-  if(!['corrida','foto','video','texto'].includes(b?.tipo)||b?.actividadeId&&!a||!['todos','seguidores','amigos'].includes(b.visibilidade??'seguidores'))return{handled:false};
+  if(b?.grupoId&&!canGroup(b.grupoId)||!['corrida','foto','video','texto'].includes(b?.tipo)||b?.actividadeId&&!a||!['todos','seguidores','amigos'].includes(b.visibilidade??'seguidores'))return{handled:false};
   const legenda=typeof b.legenda==='string'?b.legenda.trim().slice(0,500):'';
   const media=(Array.isArray(b.media)?b.media:[]).slice(0,10).map((m:any)=>{const item=mediaUploads.get(m.url);return item&&item.tipo===m.tipo?{...item,duracaoS:m.duracaoS}:null;});
   if(media.some((m:any)=>!m)||b.tipo==='corrida'&&!a||b.tipo==='texto'&&(!legenda||media.length)||['foto','video'].includes(b.tipo)&&!media.some((m:any)=>m.tipo===b.tipo))return{handled:false};
-  const post={id:demoId(sequence++),atletaId:DEMO_ME.id,nome:DEMO_ME.nome,cor:DEMO_ME.cor,foto:null,tipo:b.tipo,legenda,media,actividade:a??null,visibilidade:b.visibilidade??'seguidores',em:new Date().toISOString(),aplausos:{total:0,meu:false},comentarios:0,eu:true,sobreposicao:b.sobreposicao,esconderPontas:b.esconderPontas};
-  own.unshift(post);return ok(post);
+  const post={id:demoId(sequence++),grupoId:b.grupoId??null,atletaId:DEMO_ME.id,nome:DEMO_ME.nome,cor:DEMO_ME.cor,foto:null,tipo:b.tipo,legenda,media,actividade:a??null,visibilidade:b.grupoId?'grupo':b.visibilidade??'seguidores',em:new Date().toISOString(),aplausos:{total:0,meu:false},comentarios:0,eu:true,sobreposicao:b.sobreposicao,esconderPontas:b.esconderPontas};
+  (b.grupoId?groupPosts:own).unshift(post);return ok(post);
  }
  if(method==='GET'&&p==='/publicacoes'&&params.get('atleta')&&params.get('atleta')!==DEMO_ME.id)return ok(posts.filter(a=>a.atletaId===params.get('atleta')&&(!params.has('tipo')||a.tipo===params.get('tipo'))));
  const pub=p?.match(/^\/publicacoes\/([^/]+)(\/aplausos)?$/);
  const act=p?.match(/^\/actividades\/([^/]+)\/aplausos$/);
- const item=pub?[...posts,...own].find(a=>a.id===pub[1]):act?[...activities,...ownActivities].find(a=>a.id===act[1]):undefined;
+ const item=pub?[...posts,...own,...groupPosts].find(a=>a.id===pub[1]):act?[...activities,...ownActivities].find(a=>a.id===act[1]):undefined;
  if(item){
   if(pub&&!pub[2]&&method==='GET')return ok(item);
-  if(pub&&!pub[2]&&method==='DELETE'&&own.some(x=>x.id===item.id)){own.splice(own.findIndex(x=>x.id===item.id),1);return ok({ok:true});}
+  if(pub&&!pub[2]&&method==='DELETE'&&item.eu){const target=item.grupoId?groupPosts:own;const at=target.findIndex(x=>x.id===item.id);if(at>=0){target.splice(at,1);return ok({ok:true});}}
   if(['POST','DELETE'].includes(method)&&(act||pub?.[2])){const on=method==='POST';if(item.aplausos.meu!==on)item.aplausos.total+=on?1:-1;item.aplausos.meu=on;return ok({...item.aplausos});}
  }
  const comment=p?.match(/^\/conversas\/(pub|act):([^/]+)\/mensagens$/);
- const target=comment?.[1]==='pub'?[...posts,...own].find(a=>a.id===comment[2]):[...activities,...ownActivities].find(a=>a.id===comment?.[2]);
+ const target=comment?.[1]==='pub'?[...posts,...own,...groupPosts].find(a=>a.id===comment[2]):[...activities,...ownActivities].find(a=>a.id===comment?.[2]);
  if(comment&&target){
   const key=comment[0];const messages=messageStore.get(key)??(target.comentarios>0&&!target.eu?Array.from({length:Math.min(target.comentarios,12)},(_,i)=>{const person=DEMO_PEOPLE[(i+3)%DEMO_PEOPLE.length]!;return{id:demoId(sequence++),autorId:person.id,nome:person.nome,cor:person.cor,foto:null,tipo:'texto',texto:['Boa corrida! 👏','Bora repetir no próximo fim de semana!','A consistência faz toda a diferença.','Excelente ritmo, parabéns!','Já estou a preparar o próximo treino.'][i%5],em:new Date(Date.now()-(i+1)*60000).toISOString(),eu:false,dados:{}};}):[]);
   if(!messageStore.has(key))messageStore.set(key,messages);

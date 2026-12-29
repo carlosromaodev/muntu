@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Pressable, Text, TextInput, View, ScrollView } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { C, T } from '../theme';
@@ -17,6 +17,11 @@ import { useRooms } from '../lib/rooms';
 import { GroupAction, GroupIdentity, GroupRowCard, GroupSection, Stat, GroupPanel, GroupMetric, GroupChoice, GroupToggle, GroupDetails, GROUP_ENTRY, GROUP_ROLE, groupText } from './group-design';
 import { InviteEmpty, InviteRow, InviteSearch, InviteSection, InviteSelection, normalizeInviteName } from './game-invite-picker';
 import { useSession } from '../lib/api';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {StatusIsland} from '../status-island';
+import {usePaymentOverlay} from '../lib/payment-overlay';
+import {DEMO_WORLD} from '../lib/demo-config';
+import {GroupSocialHeader,GroupWall,GroupDock} from './group-community';
 
 /* ═════════════ Grupo de corrida: página, dinheiro, membros, funções, módulos e regulamento ═════════════ */
 
@@ -50,6 +55,7 @@ function Faces({ list, n }: { list: { nome: string; cor?: string }[]; n?: number
 export function GrupoMembro({ id }: { id: string }) {
   const q = useApi<any>(`/grupos/${id}/pagina`);
   const rooms = useRooms('corrida-grupo', id);
+  const [tab,setTab]=useState(0);const ins=useSafeAreaInsets(),overlay=usePaymentOverlay(s=>s.active);
   const g = q.data;
   if (!g) return <Screen back eyebrow="Comunidade" title="Grupo">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   if (!runningGroup(g.modalidade)) return <GroupUnavailable />;
@@ -59,9 +65,16 @@ export function GrupoMembro({ id }: { id: string }) {
   // O endpoint de salas permite a qualquer membro activo organizar uma corrida do grupo.
   const canPlan=g.eu?.estado==='activo';
   return (
-    <Screen back eyebrow={`O teu grupo · ${g.cidade??'Comunidade'}`} title={g.nome} footer={<Btn label={g.chatPorLer?`Abrir chat · ${g.chatPorLer} por ler`:'Abrir chat do grupo'} href={`/grupo-chat?id=${id}`}/>} >
-      <GroupIdentity g={g} member/>
-      {!g.privado?<GroupAction title="Partilhar perfil do grupo" subtitle="Envia o perfil, sem revelar códigos de convite" icon="share" onPress={()=>shareText(`${g.nome} · MUNTU RUN\nmuntu-treinos://grupo?id=${encodeURIComponent(id)}`)}/>:null}
+    <Screen bare flush scroll={false}>
+      <View style={{flex:1,minHeight:0}}>
+        <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingHorizontal:12,paddingVertical:5}}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={()=>router.canGoBack()?router.back():router.replace('/comunidade?section=groups')} style={{width:42,height:42,borderRadius:22,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" size={22}/></View></Pressable>
+          <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{opacity:overlay?0:1,flex:1,alignItems:'center'}}><StatusIsland label="Grupo" detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':g.privado?'COMUNIDADE PRIVADA':'MUNTU · COMUNIDADE'} icon="community" onPress={()=>router.push('/notificacoes')}/></View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Sobre e gestão" onPress={()=>setTab(t=>t===0?1:0)} style={{width:42,height:42,borderRadius:22,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name={tab===0?'more':'list'} size={22}/></Pressable>
+        </View>
+        <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={{paddingHorizontal:15,paddingTop:6,paddingBottom:12,gap:12}} style={{flex:1}} showsVerticalScrollIndicator={false}>
+      <GroupSocialHeader g={g} member title description={tab===1}/>
+      {tab===0?<GroupWall id={id} name={g.nome}/>:<>
       <GroupSection title="Próxima corrida" detail="A equipa em movimento">
         {upcoming?<View style={{borderRadius:21,backgroundColor:C.sand,padding:16,gap:9}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Icon name="calendar" color={C.earth} size={20}/><Text style={groupText(12,600,C.earth)}>{when(upcoming.comeca!)}</Text></View><Text style={groupText(20,500)}>{upcoming.titulo}</Text><Text style={groupText(13,400,C.muted)}>{[upcoming.dados?.distanciaM?`${(upcoming.dados.distanciaM/1000).toFixed(1)} km`:null,`${upcoming.participantes} participantes`].filter(Boolean).join(' · ')}</Text><Btn2 label="Ver corrida" href={`/corrida-grupo?id=${upcoming.id}`}/></View>:<GroupAction title={canPlan?'Marcar corrida':'Sem corrida agendada'} subtitle={canPlan?'Define data e percurso com a equipa':rooms.loading?'A sincronizar agenda…':'Consulta a agenda do grupo'} icon="run" href={canPlan?`/corrida-grupo?criar=1&grupo=${id}`:'/calendario'}/>}
         {upcoming&&canPlan?<GroupAction title="Marcar outra corrida" subtitle="Organiza uma sessão com a equipa" icon="run" href={`/corrida-grupo?criar=1&grupo=${id}`}/>:null}
@@ -85,6 +98,10 @@ export function GrupoMembro({ id }: { id: string }) {
         {perms.includes('gerir')?<GroupAction title="Módulos" subtitle="Configura o que está disponível no grupo" icon="settings" href={`/grupo-modulos?id=${id}`}/>:null}
         {perms.includes('moderar')?<GroupAction title="Denúncias" subtitle="Mensagens e membros denunciados" icon="shield" href={`/grupo-denuncias?id=${id}`}/>:null}
       </GroupSection>:null}
+      </>}
+        </ScrollView>
+        <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{opacity:overlay?0:1,paddingTop:5,paddingBottom:Math.max(ins.bottom,9)}}><GroupDock id={id} unread={g.chatPorLer} tab={tab} onTab={setTab}/></View>
+      </View>
     </Screen>
   );
 }
@@ -100,8 +117,7 @@ export function PedidoEntrada({ id }: { id: string }) {
   if(g.eu?.estado==='activo')return <GrupoMembro id={id}/>;
   const pending=g.eu?.estado==='pendente'||done?.estado==='pendente',schedules=Array.isArray(g.horarios)?g.horarios:[],rhythms=Array.isArray(g.gruposRitmo)?g.gruposRitmo:[];
   return <Screen back eyebrow="Descobrir grupos" title={g.nome} footer={done?.estado==='activo'?<Btn label="Abrir o grupo" onPress={q.reload}/>:pending?<Btn2 label="Voltar" onPress={()=>router.canGoBack()?router.back():router.replace('/comunidade')}/>:<Two><Btn2 label="Agora não" onPress={()=>router.canGoBack()?router.back():router.replace('/comunidade')}/><Btn label={ask.busy?'A enviar…':g.entrada==='aprovacao'?'Pedir entrada':'Entrar'} disabled={ask.busy||g.entrada==='convite'||(!!g.regulamento?.regras&&!aceito)||(!!emNome.trim()!==!!emTel.trim())} onPress={ask.run}/></Two>}>
-    <GroupIdentity g={g} member={false}/>
-    {!g.privado?<GroupAction title="Partilhar perfil do grupo" subtitle="Mostra esta equipa a outros corredores" icon="share" onPress={()=>shareText(`${g.nome} · MUNTU RUN\nmuntu-treinos://grupo?id=${encodeURIComponent(id)}`)}/>:null}
+    <GroupSocialHeader g={g} member={false}/>
     <GroupSection title="Sobre a equipa"><View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Stat label="Quota/mês" value={g.quota?kz(g.quota.valorKz):'Grátis'}/><Stat label="Ritmos /km" value={rhythms.length?`${rhythms[0].de}–${rhythms.at(-1).ate}`:'Todos'}/><Stat label="Idade mínima" value={g.idadeMinima?`${g.idadeMinima} anos`:'—'}/></View>
       {g.entrada==='aprovacao'?<Note>O pedido fica à espera de aprovação da equipa.</Note>:null}
       {g.quota?.semanasGratis?<Note>{`${g.quota.semanasGratis} semanas grátis. Depois ${kz(g.quota.valorKz)} por mês.`}</Note>:null}

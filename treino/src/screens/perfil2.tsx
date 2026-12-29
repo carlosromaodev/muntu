@@ -288,8 +288,9 @@ export function GruposDeScreen(){
 
 /* ═════════════ PF9 · Nova publicação ═════════════ */
 export function PublicarScreen() {
-  const params=useLocalSearchParams<{actividadeId?:string;tipo?:string;publico?:string}>();
+  const params=useLocalSearchParams<{actividadeId?:string;tipo?:string;publico?:string;grupo?:string}>();
   const tipos=['foto','video','corrida','texto'] as const;
+  const group=useApi<any>(params.grupo?'/grupos/'+encodeURIComponent(params.grupo)+'/pagina':null);
   const [tipo, setTipo] = useState(()=>Math.max(0,tipos.indexOf(params.tipo as typeof tipos[number])));
   const [file, setFile] = useState<{ dados: string; duracaoS?: number } | null>(null);
   const [legenda, setLegenda] = useState('');
@@ -300,7 +301,7 @@ export function PublicarScreen() {
   const acts = useApi<any[]>('/actividades');
   const allRuns=(acts.data ?? []).filter(a=>a.desporto==='corrida');
   const runs=allRuns.filter((a,i)=>i<5||a.id===act);
-  const valid=tipo<2?!!file:tipo===2?!!act:!!legenda.trim();
+  const valid=(!params.grupo||group.data?.eu?.estado==='activo')&&(tipo<2?!!file:tipo===2?!!act:!!legenda.trim());
   const pick = useAction(async () => setFile(await pickMedia(tipo === 1 ? 'video' : 'foto')));
   const pub = useAction(async () => {
     let m: any[] = [];
@@ -308,13 +309,13 @@ export function PublicarScreen() {
       const up = await api<any>('/media', { method: 'POST', body: { dados: file.dados }, timeoutMs: 120000 });
       m = [{ url: up.url, tipo: up.tipo, duracaoS: file.duracaoS }];
     }
-    const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: tipos[tipo], legenda:legenda.trim(), media: m, actividadeId: act ?? undefined, sobreposicao: overlay, esconderPontas: ends, visibilidade: ['todos', 'seguidores', 'amigos'][vis] } });
-    router.replace(`/publicacao?id=${r.id}`);
+    const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: tipos[tipo], legenda:legenda.trim(), media: m, actividadeId: act ?? undefined, sobreposicao: overlay, esconderPontas: ends, visibilidade: params.grupo?'todos':['todos', 'seguidores', 'amigos'][vis],grupoId:params.grupo??undefined } });
+    if(params.grupo){if(router.canGoBack())router.back();else router.replace(`/grupo?id=${params.grupo}`);}else router.replace(`/publicacao?id=${r.id}`);
   });
   return (
-    <Screen back eyebrow="Comunidade" title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || !valid} onPress={pub.run} /></View>}>
+    <Screen back eyebrow={params.grupo?(group.data?.nome??"Comunidade do grupo"):"Comunidade"} title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || !valid} onPress={pub.run} /></View>}>
       <RunnerSegment items={['Foto', 'Vídeo', 'Corrida','Texto']} selected={tipo} onChange={(i) => (setTipo(i), setFile(null))} />
-      <P>Partilha um momento, uma marca ou a tua última corrida com a comunidade.</P>
+      <P>{params.grupo?"Partilha um momento com os membros desta comunidade.":"Partilha um momento, uma marca ou a tua última corrida com a comunidade."}</P>{params.grupo&&group.error?<Problem error={group.error} onRetry={group.reload}/>:null}
       {tipo < 2 ? (
         <Press onPress={pick.run} style={{ height: 200, borderRadius:24, overflow:'hidden', backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
           {file && tipo === 0 ? <Image source={{ uri: file.dados }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" /> : null}
@@ -330,7 +331,7 @@ export function PublicarScreen() {
       ))}
       {act && tipo < 2 ? <Toggle title="Mapa e ritmo por cima" sub={tipo === 1 ? 'Por cima do vídeo' : 'Por cima da foto'} value={overlay} onChange={setOverlay} /> : null}
       {act ? <Toggle title="Esconder início e fim" sub="Os primeiros e últimos 200 m" value={ends} onChange={setEnds} /> : null}
-      <View style={{gap:8,backgroundColor:C.paper,padding:16,borderRadius:24,borderWidth:1,borderColor:C.line}}><Text style={T.h3}>Quem pode ver?</Text><RunnerSegment items={['Público', 'Seguidores', 'Amigos']} selected={vis} onChange={setVis}/><P>{['Aparece no feed público de todos os atletas.','Só quem te segue pode ver.','Só os teus amigos MUNTU podem ver.'][vis]}</P></View>
+      {params.grupo?<View style={{gap:6,backgroundColor:C.sand,padding:15,borderRadius:20}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Icon name="community" color={C.earth} size={21}/><Text style={T.bodyStrong}>Só membros da comunidade</Text></View><P>A publicação aparece no mural de {group.data?.nome??'este grupo'}, não no teu perfil público.</P></View>:<View style={{gap:8,backgroundColor:C.paper,padding:16,borderRadius:24,borderWidth:1,borderColor:C.line}}><Text style={T.h3}>Quem pode ver?</Text><RunnerSegment items={['Público', 'Seguidores', 'Amigos']} selected={vis} onChange={setVis}/><P>{['Aparece no feed público de todos os atletas.','Só quem te segue pode ver.','Só os teus amigos MUNTU podem ver.'][vis]}</P></View>}
     </Screen>
   );
 }
