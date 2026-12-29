@@ -23,7 +23,7 @@ import {DEMO_WORLD} from '../lib/demo-config';
 import { when,km,dur,pace } from '../lib/fmt';
 import {NoticeIsland,type Notice,type IslandContext} from './home-notice-island';
 import {CommunityFeed,RunPrint} from './community-feed';
-import {useBrandRefresh} from '../brand-refresh';
+import {useBrandRefresh,BrandRefreshGesture} from '../brand-refresh';
 import {islandWidth,islandHeight,topIslandGap} from '../lib/island-layout';
 import {GroupChargeComposer,ChatChargeCard,ChargeIslandContext,type InlineChargeRequest} from './chat-charge';
 
@@ -114,7 +114,7 @@ function MessageTimeline({ items, onAction, loading, error, retry, group }: { it
     const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: !first }), 100);
     return () => clearTimeout(t);
   }, [newest, items.length]);
-  return <View style={{flex:1}}><ScrollView ref={scroll} refreshControl={refresh.control} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={[s.timeline, !items.length && { justifyContent: 'center' }]} onScroll={e => { const x = e.nativeEvent; atBottom.current = x.contentOffset.y + x.layoutMeasurement.height >= x.contentSize.height - 100; }} scrollEventThrottle={80}>
+  return <View style={{flex:1}}><BrandRefreshGesture gesture={refresh.gesture} touchAction="pan-y"><ScrollView ref={scroll} {...refresh.scrollProps} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={[s.timeline, !items.length && { justifyContent: 'center' }]} onScroll={e => { refresh.onScroll(e);const x = e.nativeEvent; atBottom.current = x.contentOffset.y + x.layoutMeasurement.height >= x.contentSize.height - 100; }} scrollEventThrottle={16}>
     {error ? <LoadError label={error} retry={retry} /> : null}
     {!items.length && !error && <Blank icon="chat" title={loading ? 'A abrir conversa…' : 'Uma corrida começa com um passo.'} description={loading ? 'A sincronizar as mensagens.' : 'Dá início à conversa. Escreve a primeira mensagem.'} />}
     {items.map((m, i) => {
@@ -127,7 +127,7 @@ function MessageTimeline({ items, onAction, loading, error, retry, group }: { it
        {m.tipo==='sistema'?<SystemMessage m={m}/>:m.tipo==='texto'?<TextMessage m={m} first={!same(before)} last={!same(after)} group={group}/>:m.tipo==='cobranca'?<ChatChargeCard m={m}/>:<RichMessage m={m} onAction={onAction}/>}
       </View>;
     })}
-  </ScrollView>{refresh.indicator}</View>;
+  </ScrollView></BrandRefreshGesture>{refresh.indicator}</View>;
 }
 
 type SectionChoice = {id:Section;icon:IconName;label:string;desc:string};
@@ -366,7 +366,7 @@ export function CommunityWorkspace() {
       )}
       <View pointerEvents={chargePay?'none':'auto'} accessibilityElementsHidden={!!chargePay} importantForAccessibility={chargePay?'no-hide-descendants':'auto'} style={{ flex: 1, minHeight: 0 }}>
         {chat ? <Animated.View key={chat.key} entering={reduce?undefined:FadeInRight.duration(240)} testID="community-chat-body" style={s.chatCanvas}><ConversationTexture/><MessageTimeline key={chat.key} items={messageItems} loading={messages.loading} error={messages.error?.message} retry={messages.reload} onAction={accept} group={chat.type!=='dm'}/></Animated.View> : (
-          <Animated.View key="community-list" entering={reduce?undefined:FadeInLeft.duration(240)} style={{flex:1,minHeight:0}}><ScrollView testID="community-list-body" ref={listScroll} refreshControl={refresh.control} onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+          <Animated.View key="community-list" entering={reduce?undefined:FadeInLeft.duration(240)} style={{flex:1,minHeight:0}}><BrandRefreshGesture gesture={refresh.gesture} touchAction="pan-y"><ScrollView testID="community-list-body" ref={listScroll} {...refresh.scrollProps} onScroll={e => { refresh.onScroll(e);listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={16} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
             {section==='all'&&!q&&feedItems.length>0?<Animated.View entering={reduce?undefined:FadeInDown.duration(240)} style={s.section}>
               <View style={s.sectionHeading}><Text style={s.sectionTitle}>A comunidade em movimento</Text><Pressable accessibilityRole="button" accessibilityLabel="Ver feed completo" onPress={press(()=>chooseSection('feed'))}><Text style={txt(12,600,C.earth)}>Ver feed</Text></Pressable></View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,paddingVertical:2}}>{feedItems.slice(0,4).map(item=><FeedCard key={item.id} item={item} compact/>)}</ScrollView>
@@ -389,7 +389,7 @@ export function CommunityWorkspace() {
               </Pressable>)}
               {!people.length && !matched.error && <Text style={txt(13, 400, C.muted)}>{matched.loading ? 'A procurar atletas…' : 'Nenhum atleta encontrado.'}</Text>}
             </View>}
-          </ScrollView></Animated.View>
+          </ScrollView></BrandRefreshGesture></Animated.View>
         )}{!chat?refresh.indicator:null}
       </View>
       {freshDM&&!draft&&!expanded?<View style={{flexDirection:'row',justifyContent:'center',gap:7,paddingHorizontal:12,paddingTop:7}}>{['👋','Olá!','Tudo bem?'].map(v=><Pressable key={v} accessibilityRole="button" accessibilityLabel={'Sugestão: '+v} onPress={()=>{changeDraft(v);inputRef.current?.focus();}} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:19,backgroundColor:C.sand}}><Text style={txt(13,500)}>{v}</Text></Pressable>)}</View>:null}

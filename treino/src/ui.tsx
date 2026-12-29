@@ -1,7 +1,7 @@
 import {PaymentIslandContext,usePaymentIslandHost} from './payment-island';
 import {topIslandGap} from './lib/island-layout';
 import {WorkFeedback} from './ux-feedback';
-import {useBrandRefresh} from './brand-refresh';
+import {useBrandRefresh,BrandRefreshGesture} from './brand-refresh';
 import {islandWidth} from './lib/island-layout';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, PressableProps, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewStyle } from 'react-native';
@@ -212,9 +212,9 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
           </View>
         ) : null}
         {scroll ? (
-          <View style={{flex:1}}><ScrollView style={{ flex: 1 }} refreshControl={refresh.control} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={{flex:1}}><BrandRefreshGesture gesture={refresh.gesture} touchAction="pan-y"><ScrollView style={{ flex: 1 }} {...refresh.scrollProps} onScroll={refresh.onScroll} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {body}
-          </ScrollView>{refresh.indicator}</View>
+          </ScrollView></BrandRefreshGesture>{refresh.indicator}</View>
         ) : (
           <View style={[{ flex: 1 }, !flush && { paddingHorizontal: GUTTER, paddingVertical: 14, gap: 12 }]}>{children}</View>
         )}

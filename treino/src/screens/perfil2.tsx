@@ -1,6 +1,6 @@
 import {WorkSteps,WorkFeedback} from '../ux-feedback';
 import {lengthError,UX} from '../lib/ux-rules';
-import {useBrandRefresh} from '../brand-refresh';
+import {useBrandRefresh,BrandRefreshGesture} from '../brand-refresh';
 import {useFrame} from '../responsive';
 import {IDLE_ISLAND_SURFACE,islandWidth,islandHeight,topIslandGap} from '../lib/island-layout';
 import React, { useEffect, useState } from 'react';
@@ -121,20 +121,19 @@ function useProfileCoverMotion(){
  const scroll=useAnimatedScrollHandler({onScroll:e=>{y.value=e.contentOffset.y;}});
  const docked=topIslandGap(Platform.OS,4)===0;
  const island=useAnimatedStyle(()=>({top:docked?0:Math.max(4,(height-54)/2-y.value)}));
- return{height,scroll,island};
+ return{height,scroll,island,y};
 }
 export function PerfilScreen(){
  const overlay=usePaymentOverlay(x=>x.active);
- const refresh=useBrandRefresh();
  const me=useSession(s=>s.userId),q=useApi<any>(me?`/atletas/${me}/perfil`:null),p=q.data;
  const [tab,setTab]=useState(0),[top,setTop]=useState(false),[bottom,setBottom]=useState(false),[toast,setToast]=useState<string|null>(null);
- const ins=useSafeAreaInsets(),cover=useProfileCoverMotion();
+ const ins=useSafeAreaInsets(),cover=useProfileCoverMotion(),refresh=useBrandRefresh(undefined,cover.y,!top);
  const navigate=(href:string)=>{setTop(false);setBottom(false);router.navigate(href as never);};
  const select=(i:number)=>{setTab(i);setBottom(false);};
  const share=useAction(async()=>{const text=await shareMuntu('/atleta?id='+p.id,p.nome+' no MUNTU RUN');if(text)setToast(text);});
  return <Screen bare scroll={false} flush>
   <View style={{flex:1}}>
-   <Animated.ScrollView refreshControl={refresh.control} onScroll={cover.scroll} scrollEventThrottle={16} scrollEnabled={!top} style={{flex:1}} contentContainerStyle={{paddingBottom:14}} showsVerticalScrollIndicator={false}>
+   <BrandRefreshGesture gesture={refresh.gesture} touchAction="pan-y"><Animated.ScrollView {...refresh.scrollProps} onScroll={cover.scroll} scrollEventThrottle={16} scrollEnabled={!top} style={{flex:1}} contentContainerStyle={{paddingBottom:14}} showsVerticalScrollIndicator={false}>
     <RunnerCover person={p} height={cover.height}/>
     {!p?<View style={{padding:14}}>{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading label="A carregar o perfil…"/>}</View>:<>
       <OwnRunnerIdentity person={p} onEdit={()=>navigate('/editar-perfil')} onShare={share.run}/>
@@ -145,7 +144,7 @@ export function PerfilScreen(){
        <PostGrid atleta={p.id} selected={tab} onSelect={select}/>
       </View>
     </>}
-   </Animated.ScrollView>{refresh.indicator}
+   </Animated.ScrollView></BrandRefreshGesture>{refresh.indicator}
    <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><ProfileIsland top expanded={top} onToggle={()=>{setTop(v=>!v);setBottom(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></Animated.View>
    <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:3,paddingBottom:7,opacity:overlay?0:1}}><ProfileIsland expanded={bottom} onToggle={()=>{setBottom(v=>!v);setTop(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></View>
   </View>
@@ -165,7 +164,7 @@ export function AtletaScreen(){
  return <Atleta key={id} id={id}/>;
 }
 function Atleta({id}:{id:string}){
- const cover=useProfileCoverMotion(),overlay=usePaymentOverlay(s=>s.active),refresh=useBrandRefresh();
+ const cover=useProfileCoverMotion(),overlay=usePaymentOverlay(s=>s.active),refresh=useBrandRefresh(undefined,cover.y);
  const q=useApi<any>(`/atletas/${id}/perfil`),[dare,setDare]=useState(false),[more,setMore]=useState(false),[toast,setToast]=useState<string|null>(null);
  const follow=useAction(async()=>{
   const previous=q.data;if(!previous)return;const on=!previous.relacao?.aSeguir;
@@ -179,7 +178,7 @@ function Atleta({id}:{id:string}){
  return <Screen bare flush scroll={false} back title="Perfil de atleta"
   footer={<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Mensagem" icon="message" onPress={()=>router.navigate(('/comunidade?com='+id)as never)}/><RunnerAction label="Desafiar" icon="flag" primary onPress={()=>setDare(true)}/></View>}>
   <View style={{flex:1}}>
-   <Animated.ScrollView refreshControl={refresh.control} onScroll={cover.scroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{flex:1}} contentContainerStyle={{paddingBottom:14}}>
+   <BrandRefreshGesture gesture={refresh.gesture} touchAction="pan-y"><Animated.ScrollView {...refresh.scrollProps} onScroll={cover.scroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{flex:1}} contentContainerStyle={{paddingBottom:14}}>
     <RunnerCover person={p} height={cover.height}/>
     <OwnRunnerIdentity person={p} relation={relation} actionLabel={follow.busy?'A atualizar…':r.aSeguir?'A seguir':'Seguir'} actionIcon={r.aSeguir?'check':'addPerson'} busy={follow.busy} onEdit={follow.run} onShare={share.run}/>
     <View style={{paddingHorizontal:14,gap:8}}>
@@ -193,7 +192,7 @@ function Atleta({id}:{id:string}){
    {(p.aceitaPatrocinios||DEMO_WORLD)?<RunnerTile label="Patrocinar" icon="star" desc="Consultar media kit" href={`/media-kit?id=${id}`}/>:null}
   </RunnerSection>
     </View>
-   </Animated.ScrollView>{refresh.indicator}
+   </Animated.ScrollView></BrandRefreshGesture>{refresh.indicator}
    <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><StatusIsland label="Opções do atleta" icon="profile" detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':'MUNTU RUN'} onPress={()=>setMore(true)}/></Animated.View>
   </View>
   <Sheet open={dare} onClose={()=>setDare(false)}>
