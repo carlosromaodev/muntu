@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Image, Platform, Text, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { C, T } from '../theme';
 import { haptic } from '../motion';
@@ -7,7 +7,10 @@ import { Icon } from '../brand';
 import { Btn, Btn2, Card, Chips, Empty, Face, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Toggle, Two, Txt, Up, useInk } from '../ui';
 import { Check, Choice, Composer, ini, kz, MessageList, Person, shareText, Summary } from '../kit';
 import { Sheet } from '../pay';
-import { AtletaScreen as ProcurarAtletas } from './social';
+import { AtletaProcura as ProcurarAtletas } from './social';
+import { FeedCard, shareMuntu, useDemoReposts, RepostGlyph } from './community-feed';
+import { AthleteListRow, RunnerAction, RunnerAvatar, RunnerHero, RunnerMetrics, RunnerSocialMetrics, RunnerSearch, RunnerSection, RunnerSegment, RunnerTile, displayNumber, normalizedName } from './athlete-ui';
+import { DEMO_WORLD } from '../lib/demo-config';
 import { api, apiUrl, useSession } from '../lib/api';
 import { useAction, useApi } from '../lib/query';
 import { pickMedia } from '../lib/access';
@@ -34,182 +37,119 @@ function StatsRow({ items }: { items: [string, string, string?][] }) {
 
 /** Grelha de publicações (fotos, vídeos, corridas, desafios). */
 function PostGrid({ atleta }: { atleta: string }) {
-  const [tab, setTab] = useState(0);
-  const tipos = [undefined, 'video', 'corrida'];
-  const q = useApi<any[]>(tab < 3 ? `/publicacoes?atleta=${atleta}${tipos[tab] ? `&tipo=${tipos[tab]}` : ''}` : null);
-  const acts = useApi<any>(tab === 3 ? `/atletas/${atleta}/perfil` : null);
-  return (
-    <View style={{ gap: 8 }}>
-      <Seg options={['Publicações', 'Vídeos', 'Corridas', 'Desafios']} value={tab} onChange={setTab} />
-      {tab < 3 ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4 }}>
-          {q.error ? <Problem error={q.error} onRetry={q.reload} /> : !q.data ? <Loading /> : null}
-          {(q.data ?? []).map((p) => (
-            <Press key={p.id} href={`/publicacao?id=${p.id}`} style={{ width: '32%', aspectRatio: 1, backgroundColor: C.ink, justifyContent: 'flex-end', padding: 6 }}>
-              {p.media[0]?.tipo === 'foto' ? <Image source={{ uri: media(p.media[0].url) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} /> : null}
-              <Text style={[T.tab, { color: C.paper }]}>{p.media[0]?.tipo === 'video' ? `▶ ${p.media[0].duracaoS ? dur(p.media[0].duracaoS) : ''}` : p.actividade ? `${km(p.actividade.distanciaM, 1)} km` : ''}</Text>
-              <Text style={[T.tab, { color: C.accent }]}>{`♥ ${p.aplausos.total}`}</Text>
-            </Press>
-          ))}
-          {q.data && !q.data.length ? <P>Ainda sem publicações.</P> : null}
-        </View>
-      ) : (
-        acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : acts.data ? <P>{`Desafios este mês · ${acts.data.mes.desafios} · Vitórias · ${acts.data.vitorias}`}</P> : <Loading />
-      )}
-    </View>
-  );
+ const [tab,setTab]=useState(0);
+ const me=useSession(s=>s.userId),mine=me===atleta,reposts=useDemoReposts();
+ const q=useApi<any[]>(tab!==1?`/publicacoes?atleta=${atleta}`:null);
+ const data=Array.isArray(q.data)?q.data:[];
+ const labels=['Publicações','Republicações','Média','Corridas'];
+ const items=data.filter(p=>tab===2?!!p.media?.length:tab===3?p.tipo==='corrida'||!!p.actividade:true);
+ const row=tab===1?(DEMO_WORLD&&mine?reposts:[]):items;
+ return <View style={{gap:12}}>
+  <View style={{flexDirection:'row',borderBottomWidth:1,borderColor:C.line,gap:3,backgroundColor:C.paper,borderTopLeftRadius:19,borderTopRightRadius:19}}>
+   {labels.map((label,i)=><Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===tab}} key={label} onPress={()=>{haptic('select');setTab(i);}} style={{flex:1,minHeight:58,paddingVertical:8,borderBottomWidth:2,borderBottomColor:i===tab?C.accent:'transparent',alignItems:'center',justifyContent:'center',gap:5}}>{i===1?<RepostGlyph color={i===tab?C.accent:C.muted}/>:<Icon name={i===0?'list':i===2?'grid':'run'} size={20} color={i===tab?C.accent:C.muted}/>}<Text adjustsFontSizeToFit numberOfLines={1} style={{...T.small,fontSize:10,color:i===tab?C.ink:C.muted}}>{label}</Text></Pressable>)}
+  </View>
+  {tab===1?<P>{DEMO_WORLD?'Republicações locais da demonstração.':'As republicações precisam de suporte do servidor e ainda não estão disponíveis.'}</P>:null}
+  {tab!==1&&q.error?<Problem error={q.error} onRetry={q.reload}/>:tab!==1&&!q.data?<Loading/>:!row.length?<Empty title={tab===1?'Sem republicações':tab===2?'Sem fotografias ou vídeos':tab===3?'Sem corridas partilhadas':'Sem publicações'} sub={mine&&tab===0?'Partilha o teu primeiro momento da corrida.':'As próximas partilhas aparecem aqui.'}/>:tab===2?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{row.map(p=>{const m=p.media?.[0];return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.legenda||'Ver publicação'} onPress={()=>router.push(`/publicacao?id=${p.id}`)} style={{width:'47%',flexGrow:1,aspectRatio:1,borderRadius:18,overflow:'hidden',backgroundColor:C.ink,justifyContent:'space-between',padding:12}}>{m?.tipo==='foto'&&m.url?<Image source={{uri:media(m.url)}} style={{position:'absolute',width:'100%',height:'100%'}}/>:null}<View style={{alignSelf:'flex-start',padding:8,borderRadius:18,backgroundColor:C.dk2}}><Icon name={m?.tipo==='video'?'video':'image'} color={C.paper} size={19}/></View><Text style={{...T.small,color:C.paper}} numberOfLines={2}>{p.legenda||p.texto||''}</Text></Pressable>;})}</View>:row.map(p=><View key={p.id} style={{gap:6}}>{tab===1?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:6}}><RepostGlyph size={16}/><Text style={{...T.small,color:C.muted}}>Republicaste · demonstração</Text></View>:null}<FeedCard entry={p} post/></View>)}
+ </View>;
+}
+const total=(n:unknown)=>typeof n==='number'?mil(n):displayNumber(n);
+const fmtTime=(n:unknown)=>typeof n==='number'&&n>0?dur(n):'—';
+const go=(href:string)=>router.push(href as never);
+const profileMetrics=(p:any,mine=false)=>[
+ {value:total(p.seguidores),label:'Seguidores',icon:'community' as const,href:`/seguidores?id=${p.id}`},
+ {value:total(p.aSeguir),label:'A seguir',icon:'addPerson' as const,href:`/seguidores?id=${p.id}&lista=seguindo`},
+ {value:displayNumber(p.kmAno),label:`Km em ${new Date().getFullYear()}`,icon:'run' as const},
+ {value:mine?fmtTime(p.melhor10k):displayNumber(p.vitorias),label:mine?'Melhor 10 km':'Vitórias',icon:'trophy' as const},
+];
+
+/* ═════════════ N5 · Perfil ═════════════ */
+export function PerfilScreen(){
+ const me=useSession(s=>s.userId),q=useApi<any>(me?`/atletas/${me}/perfil`:null),p=q.data;
+ if(!p)return <Screen eyebrow="MUNTU RUN" title="Perfil">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading label="A carregar o teu perfil…"/>}</Screen>;
+ return <Screen eyebrow="A tua corrida" title="Perfil" right={<Press accessibilityLabel="Definições" href="/definicoes" style={{padding:11,borderRadius:22,backgroundColor:C.sand}}><Icon name="settings"/></Press>}>
+  <RunnerHero person={p} mine><View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Editar perfil" icon="edit" primary onPress={()=>go('/editar-perfil')}/><RunnerAction label="Notificações" icon="bell" onPress={()=>go('/notificacoes')}/><RunnerAction label="Partilhar perfil" icon="share" onPress={()=>void shareMuntu('/atleta?id='+p.id,p.nome+' no MUNTU RUN')}/></View></RunnerHero>
+  <RunnerSocialMetrics items={profileMetrics(p,true)}/>
+  <RunnerSection title="O teu perfil público" right={<Mini label="+ Nova" filled href="/publicar"/>}><PostGrid atleta={p.id}/></RunnerSection>
+  <RunnerSection title="Este mês" eyebrow="O teu progresso"><RunnerMetrics items={[{value:displayNumber(p.mes?.km),label:'Quilómetros',href:'/evolucao',icon:'route'},{value:displayNumber(p.mes?.corridas),label:'Corridas',href:'/publicacoes',icon:'run'},{value:p.mes?.ritmoSKm?pace(p.mes.ritmoSKm):'—',label:'Ritmo /km',href:'/evolucao',icon:'clock'},{value:String(p.mes?.desafios??'—'),label:'Desafios',href:'/competir',icon:'flag'}]}/></RunnerSection>
+  <RunnerSection title="A tua comunidade" eyebrow="Conexões">
+   <RunnerTile label="Grupos" icon="community" desc="As tuas equipas de corrida" badge={displayNumber(p.grupos)} href={`/grupos-de?id=${p.id}`}/>
+   <RunnerTile label="Mensagens" icon="message" desc="Conversas e convites" href="/comunidade?section=messages"/>
+   <RunnerTile label="Território" icon="territory" desc="As zonas que conquistaste" href="/territorio/meu"/>
+  </RunnerSection>
+  <RunnerSection title="Desempenho">
+   <RunnerTile label="Histórico de corridas" icon="run" href="/publicacoes"/>
+   <RunnerTile label="Estatísticas e saúde" icon="chart" href="/evolucao"/>
+   <RunnerTile label="Conquistas" icon="trophy" href="/conquistas"/>
+  </RunnerSection>
+  <RunnerSection title="O teu espaço MUNTU">
+   <RunnerTile label="Prémios" icon="gift" href="/recompensas"/>
+   <RunnerTile label="Carteira" icon="wallet" href="/carteira"/>
+   <RunnerTile label="Marcas" icon="star" href="/patrocina-me"/>
+   <RunnerTile label="Contratos" icon="doc" badge={displayNumber(p.contratos)} href="/propostas"/>
+  </RunnerSection>
+ </Screen>;
 }
 
-/* ═════════════ N5 · Perfil (N5a · a carregar) ═════════════ */
-export function PerfilScreen() {
-  const me = useSession((s) => s.userId);
-  const q = useApi<any>(me ? `/atletas/${me}/perfil` : null);
-  const p = q.data;
-  if (!p)
-    return (
-      <Screen eyebrow="Perfil" title="Perfil">
-        {q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading label="A carregar o perfil MUNTU RUN…" />}
-      </Screen>
-    );
-  return (
-    <Screen flush>
-      <View style={{ backgroundColor: C.ink, paddingHorizontal: 24, paddingTop: 14, paddingBottom: 18, gap: 10 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <Mini label="Editar perfil" href="/editar-perfil" />
-          <Press href="/definicoes" accessibilityLabel="Definições" hitSlop={10}><Icon name="settings" color={C.paper} /></Press>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <Face uri={p.foto} name={p.nome} color={p.cor} size={64} ring />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontFamily: 'Outfit_500Medium', fontSize: 22, color: C.paper }}>{p.nome}</Text>
-            <Press href="/recompensas"><Text style={[T.lab, { color: C.accent }]}>{`Nível ${p.nivel} ›`}</Text></Press>
-            <Text style={[T.small, { color: C.dkMuted }]}>{`${p.utilizador ? `@${p.utilizador} · ` : ''}${p.cidade ?? ''}`}</Text>
-          </View>
-        </View>
-        {p.bio ? <Text style={[T.p, { color: C.paper }]}>{p.bio}</Text> : null}
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-        <StatsRow items={[[mil(p.seguidores), 'Seguidores', `/seguidores?id=${p.id}`], [mil(p.aSeguir), 'A seguir', `/seguidores?id=${p.id}&lista=seguindo`], [String(p.kmAno), `Km ${new Date().getFullYear()}`], [p.melhor10k ? dur(p.melhor10k) : '—', 'Melhor 10 km']]} />
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          <Mini label={`Grupos · ${p.grupos}`} href={`/grupos-de?id=${p.id}`} />
-          <Mini label="Marcas" href="/patrocina-me" />
-          <Mini label={`Contratos · ${p.contratos}`} href="/propostas" />
-          <Mini label="Território" href="/territorio/meu" />
-          <Mini label="Prémios" href="/recompensas" />
-          <Mini label="Carteira" href="/carteira" />
-        </View>
-        <Lab>Este mês até agora</Lab>
-        <StatsRow items={[[String(p.mes.km), 'Km', '/evolucao'], [String(p.mes.corridas), 'Corridas', '/publicacoes'], [pace(p.mes.ritmoSKm), '/km', '/evolucao'], [String(p.mes.desafios), 'Desafios', '/competir']]} />
-        <Row first title="Histórico de corridas" href="/publicacoes" left={<Icon name="run" />} />
-        <Row title="Conquistas" href="/conquistas" left={<Icon name="trophy" />} />
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Lab>Publicações</Lab>
-          <Mini label="+ Nova" filled href="/publicar" />
-        </View>
-        <PostGrid atleta={p.id} />
-        <Row title="Mensagens" href="/mensagens" left={<Icon name="message" />} />
-        <Row title="Estatísticas e saúde" href="/evolucao" left={<Icon name="chart" />} />
-      </View>
-    </Screen>
-  );
+/* ═════════════ AP1 · Perfil de outro atleta ═════════════ */
+export function AtletaScreen(){
+ const {id}=useLocalSearchParams<{id?:string}>(),me=useSession(s=>s.userId);
+ if(!id)return <ProcurarAtletas/>;
+ if(id===me)return <PerfilScreen/>;
+ return <Atleta key={id} id={id}/>;
 }
-
-/* ═════════════ AP1 · Perfil de outro atleta (AP1B, AP1D, RP0) ═════════════ */
-export function AtletaScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  const me = useSession((s) => s.userId);
-  if (!id) return <ProcurarAtletas />;
-  if (id === me) return <PerfilScreen />;
-  return <Atleta id={id} />;
-}
-function Atleta({ id }: { id: string }) {
-  const q = useApi<any>(`/atletas/${id}/perfil`);
-  const [dare, setDare] = useState(false);
-  const [more, setMore] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const follow = useAction(async () => {
-    const on = !q.data?.relacao?.aSeguir;
-    await api(`/atletas/${id}/seguir`, { method: on ? 'POST' : 'DELETE' });
-    haptic('select');
-    setToast(on ? `Segues ${first(q.data.nome)} · avisamos quando correr` : null);
-    q.reload();
-  });
-  const p = q.data;
-  if (!p) return <Screen back eyebrow="Perfil" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
-  const r = p.relacao ?? {};
-  return (
-    <Screen flush>
-      <View style={{ backgroundColor: C.ink, paddingHorizontal: 24, paddingTop: 12, paddingBottom: 18, gap: 10 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/comunidade'))} hitSlop={10}><Text style={{ color: C.paper, fontSize: 20 }}>‹</Text></Press>
-          {p.aCorrerAgoraKm != null ? <St t={`A correr agora · ${km(p.aCorrerAgoraKm * 1000, 1)} km`} tone="o" /> : <View />}
-          <Press onPress={() => setMore(true)} hitSlop={10}><Icon name="more" color={C.paper} /></Press>
-        </View>
-        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
-          <Face uri={p.foto} name={p.nome} color={p.cor} size={64} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={{ fontFamily: 'Outfit_500Medium', fontSize: 22, color: C.paper }}>{p.nome}</Text>
-            <Text style={[T.lab, { color: C.accent }]}>{`Nível ${p.nivel}${p.utilizador ? ` · @${p.utilizador}` : ''}`}</Text>
-            <Text style={[T.small, { color: C.dkMuted }]}>{[p.cidade, p.grupoPrincipal].filter(Boolean).join(' · ')}</Text>
-          </View>
-        </View>
-        <Two>
-          <Btn2 label={r.aSeguir ? 'A seguir' : 'Seguir'} onPress={follow.run} />
-          <Btn label="Desafiar" onPress={() => setDare(true)} />
-        </Two>
-        <Text style={[T.small, { color: C.dkMuted }]}>{[r.segueTe ? 'Segue-te' : null, r.amigos ? 'Agora são amigos' : null, r.emComum ? `${r.emComum} amigos em comum` : null].filter(Boolean).join(' · ')}</Text>
-        {p.aceitaPatrocinios ? (
-          <Press href={`/media-kit?id=${id}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: C.dk2, padding: 10 }}>
-            <Text style={[T.small, { color: C.paper }]}>Aceita patrocínios · media kit</Text>
-            <Text style={[T.mini, { color: C.accent }]}>Patrocinar</Text>
-          </Press>
-        ) : null}
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-        {toast ? <Note tone="g">{toast}</Note> : null}
-        <StatsRow items={[[mil(p.seguidores), 'Seguidores'], [mil(p.aSeguir), 'A seguir'], [String(p.kmAno), `Km ${new Date().getFullYear()}`], [String(p.vitorias), 'Vitórias']]} />
-        <Card tone="sand">
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            <Lab>{`Tu vs ${first(p.nome)}`}</Lab>
-            <Txt style={T.value}>{r.frenteAFrente ?? '0–0'}</Txt>
-          </View>
-          <Summary rows={[['5 km', p.marcas['5k'] ? dur(p.marcas['5k']) : '—'], ['10 km', p.marcas['10k'] ? dur(p.marcas['10k']) : '—'], ['21 km', p.marcas['21k'] ? dur(p.marcas['21k']) : '—']]} />
-        </Card>
-        <Row title="Mensagem" href={`/mensagens?com=${id}`} left={<Icon name="message" />} />
-        <PostGrid atleta={id} />
-      </View>
-      <Sheet open={dare} onClose={() => setDare(false)}>
-        <Lab>{`Desafiar ${first(p.nome)}`}</Lab>
-        <Txt style={T.h3}>{`${r.frenteAFrente ?? '0–0'} no histórico`}</Txt>
-        <Choice t="Revanche" s="Mesmas regras do último" on={false} onPress={() => (setDare(false), router.push(`/desafio?contra=${id}&jogo=corrida`))} />
-        <Lab>Ou um desafio novo · onde?</Lab>
-        <Choice t="Presencial" s="Juntos no mesmo sítio" on={false} onPress={() => (setDare(false), router.push(`/desafio?contra=${id}&onde=presencial`))} />
-        <Choice t="À distância" s="Cada um onde está" on={false} onPress={() => (setDare(false), router.push(`/desafio?contra=${id}&onde=distancia`))} />
-        <Btn2 label="Cancelar" onPress={() => setDare(false)} />
-      </Sheet>
-      <MaisOpcoes open={more} onClose={() => setMore(false)} p={p} onDone={setToast} />
-    </Screen>
-  );
+function Atleta({id}:{id:string}){
+ const q=useApi<any>(`/atletas/${id}/perfil`),[dare,setDare]=useState(false),[more,setMore]=useState(false),[toast,setToast]=useState<string|null>(null);
+ const follow=useAction(async()=>{
+  const on=!q.data?.relacao?.aSeguir;
+  await api(`/atletas/${id}/seguir`,{method:on?'POST':'DELETE'});haptic('select');
+  setToast(on?`Segues ${first(q.data.nome)}`:null);q.reload();
+ });
+ const share=useAction(async()=>{const result=await shareMuntu('/atleta?id='+id,q.data.nome+' no MUNTU RUN'); if(result)setToast(result);});
+ const p=q.data;
+ if(!p)return <Screen back eyebrow="Comunidade" title="Atleta">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ const r=p.relacao??{},name=first(p.nome),relation=[r.amigos?'Amigos MUNTU':r.segueTe?'Segue-te':null,r.emComum?`${r.emComum} amigos em comum`:null].filter(Boolean).join(' · ');
+ return <Screen back eyebrow="Comunidade" title="Perfil de atleta" right={<Press accessibilityRole="button" accessibilityLabel="Mais opções do atleta" onPress={()=>setMore(true)} style={{padding:11,borderRadius:22,backgroundColor:C.sand}}><Icon name="more"/></Press>}
+  footer={<><View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Mensagem" icon="message" onPress={()=>router.navigate(('/comunidade?com='+id)as never)}/><RunnerAction label="Desafiar" icon="flag" primary onPress={()=>setDare(true)}/></View></>}>
+  <RunnerHero person={p} relation={relation}>
+   <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label={follow.busy?'A atualizar…':r.aSeguir?'A seguir':'Seguir'} icon={r.aSeguir?'check':'addPerson'} primary={!r.aSeguir} disabled={follow.busy} onPress={follow.run}/><RunnerAction label="Grupos" icon="community" onPress={()=>go(`/grupos-de?id=${id}`)}/><RunnerAction label="Partilhar perfil" icon="share" disabled={share.busy} onPress={share.run}/></View>
+  </RunnerHero>
+  {toast?<Note tone="g">{toast}</Note>:null}{follow.error||share.error?<Problem error={follow.error||share.error}/>:null}
+  <RunnerSocialMetrics items={profileMetrics(p)}/>
+  <RunnerSection title="Atividade pública"><PostGrid atleta={id}/></RunnerSection>
+  <RunnerSection title="Marcas pessoais" eyebrow="Competição">
+   <View style={{backgroundColor:C.ink,borderRadius:23,padding:16,gap:10}}><Text style={{...T.lab,color:C.dkMuted}}>Tu vs {name}</Text><Text style={{fontFamily:'Outfit_500Medium',fontSize:36,color:C.paper}}>{r.frenteAFrente??'—'}</Text><Text style={{...T.small,color:C.dkMuted}}>Histórico de desafios entre vocês</Text><View style={{flexDirection:'row',gap:5}}>{(['5k','10k','21k'] as const).map(k=><View key={k} style={{flex:1,minWidth:0,borderRadius:15,padding:10,backgroundColor:C.dk2,gap:4}}><Text style={{...T.small,color:C.dkMuted}}>{k.replace('k',' km')}</Text><Text style={{fontFamily:'Outfit_500Medium',fontSize:15,color:C.paper}} adjustsFontSizeToFit numberOfLines={1}>{fmtTime(p.marcas?.[k])}</Text></View>)}</View></View>
+   <RunnerTile label="Desafiar na sombra" icon="ghost" desc="Corre contra a marca do atleta" href={`/sombra/desafiar?atleta=${id}`}/>
+   {p.aceitaPatrocinios?<RunnerTile label="Patrocinar" icon="star" desc="Consultar media kit" href={`/media-kit?id=${id}`}/>:null}
+  </RunnerSection>
+  <Sheet open={dare} onClose={()=>setDare(false)}>
+   <RunnerSection title={`Desafiar ${name}`} eyebrow="Escolhe o jogo">
+    <RunnerTile label="Revanche" icon="flag" desc={r.frenteAFrente?`Histórico ${r.frenteAFrente} · nova corrida`:'Nova corrida contigo'} onPress={()=>{setDare(false);go(`/desafio?contra=${id}&jogo=corrida`);}}/>
+    <RunnerTile label="Presencial" icon="pin" desc="Juntos no mesmo sítio" onPress={()=>{setDare(false);go(`/desafio?contra=${id}&onde=presencial`);}}/>
+    <RunnerTile label="À distância" icon="globe" desc="Cada um onde está" onPress={()=>{setDare(false);go(`/desafio?contra=${id}&onde=distancia`);}}/>
+    <RunnerTile label="Sombra" icon="ghost" desc="Bater uma marca pessoal" onPress={()=>{setDare(false);go(`/sombra/desafiar?atleta=${id}`);}}/>
+   </RunnerSection><Btn2 label="Cancelar" onPress={()=>setDare(false)}/>
+  </Sheet>
+  <MaisOpcoes open={more} onClose={()=>setMore(false)} p={p} onDone={setToast}/>
+ </Screen>;
 }
 
 /* ═════════════ RP0 · Mais opções ═════════════ */
-function MaisOpcoes({ open, onClose, p, onDone }: { open: boolean; onClose: () => void; p: any; onDone: (t: string) => void }) {
-  const block = async (tipo: 'bloqueio' | 'silencio') => {
-    await api(`/bloqueios/${p.id}`, { method: 'POST', body: { tipo } }).catch(() => {});
-    onClose();
-    onDone(tipo === 'silencio' ? `Já não vês as corridas de ${first(p.nome)} no feed.` : `${first(p.nome)} foi bloqueado.`);
-  };
-  return (
-    <Sheet open={open} onClose={onClose}>
-      <Person first name={p.nome} sub={p.utilizador ? `@${p.utilizador}` : undefined} color={p.cor} photo={p.foto} />
-      <Row first title="Partilhar perfil" sub="Link ou QR" onPress={() => shareText(`${p.nome} no MUNTU RUN`)} left={<Icon name="share" />} />
-      <Row title="Silenciar" sub="Deixas de ver as corridas dele no feed" onPress={() => block('silencio')} left={<Icon name="eye" />} />
-      <Row title="Só amigos me escrevem" sub="Restringe mensagens de quem não segues" onPress={async () => (await api('/eu/mensagens', { method: 'PATCH', body: { soAmigos: true } }).catch(() => {}), onClose(), onDone('Só amigos te podem escrever.'))} left={<Icon name="message" />} />
-      <Row title="Bloquear" sub="Ele deixa de te ver e de te escrever" onPress={() => block('bloqueio')} left={<Icon name="lock" />} />
-      <Row title="Denunciar" sub="Assédio, batota, conta falsa…" onPress={() => (onClose(), router.push(`/denunciar?id=${p.id}`))} left={<Icon name="shield" color={C.bad} />} />
-      <Btn2 label="Cancelar" onPress={onClose} />
-    </Sheet>
-  );
+function MaisOpcoes({open,onClose,p,onDone}:{open:boolean;onClose:()=>void;p:any;onDone:(t:string)=>void}){
+ const action=useAction(async(tipo:'bloqueio'|'silencio'|'amigos')=>{
+  if(tipo==='amigos')await api('/eu/mensagens',{method:'PATCH',body:{soAmigos:true}});
+  else await api(`/bloqueios/${p.id}`,{method:'POST',body:{tipo}});
+  onClose();onDone(tipo==='amigos'?'Só amigos te podem escrever.':tipo==='silencio'?`Já não vês as corridas de ${first(p.nome)} no feed.`:`${first(p.nome)} foi bloqueado.`);
+ });
+ return <Sheet open={open} onClose={onClose}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:11}}><RunnerAvatar person={p} size={48}/><View style={{flex:1}}><Txt style={T.h3}>{p.nome}</Txt><P>{p.utilizador?'@'+p.utilizador:'Atleta MUNTU'}</P></View></View>
+  <RunnerTile label="Partilhar perfil" icon="share" desc="Enviar ligação directa ao perfil" onPress={()=>void shareMuntu('/atleta?id='+p.id,p.nome+' no MUNTU RUN')}/>
+  <RunnerTile label="Silenciar" icon="eye" desc="Não mostrar as corridas no feed" onPress={()=>action.run('silencio')}/>
+  <RunnerTile label="Só amigos me escrevem" icon="message" desc="Restringir mensagens" onPress={()=>action.run('amigos')}/>
+  <RunnerTile label="Bloquear" icon="lock" desc="Impedir contacto" onPress={()=>action.run('bloqueio')}/>
+  <RunnerTile label="Denunciar" icon="shield" desc="Assédio, batota, conta falsa…" onPress={()=>{onClose();go(`/denunciar?id=${p.id}`);}}/>
+  {action.error?<Problem error={action.error}/>:null}{action.busy?<Loading label="A atualizar…"/>:null}
+  <Btn2 label="Cancelar" onPress={onClose}/>
+ </Sheet>;
 }
 
 /* ═════════════ RP1 · Denunciar / RP2 · Denúncia enviada ═════════════ */
@@ -253,56 +193,34 @@ export function DenunciarScreen() {
 }
 
 /* ═════════════ SG1 · Seguidores ═════════════ */
-export function SeguidoresScreen() {
-  const p = useLocalSearchParams<{ id: string; lista?: string }>();
-  const lists = ['seguidores', 'seguindo', 'pedidos'];
-  const [tab, setTab] = useState(Math.max(0, lists.indexOf(p.lista ?? 'seguidores')));
-  const [qq, setQq] = useState('');
-  const q = useApi<any>(`/atletas/${p.id}/seguidores?lista=${lists[tab]}&q=${encodeURIComponent(qq)}`);
-  const who = useApi<any>(`/atletas/${p.id}/perfil`, { refocus: false });
-  const toggle = async (a: any) => {
-    await api(`/atletas/${a.atletaId}/seguir`, { method: a.segues ? 'DELETE' : 'POST' }).catch(() => {});
-    q.reload();
-  };
-  const d = q.data;
-  const row = (a: any, i: number) => <Person key={a.atletaId} first={i === 0} name={a.nome} color={a.cor} photo={a.foto} sub={a.sub} onPress={() => router.push(`/atleta?id=${a.atletaId}`)} right={a.eu ? undefined : <Mini label={a.segues ? 'A seguir' : 'Seguir'} filled={!a.segues} onPress={() => toggle(a)} />} />;
-  return (
-    <Screen back eyebrow={who.data?.nome ?? ''} title={['Seguidores', 'A seguir', 'Pedidos'][tab]!}>
-      <Seg options={[`Seguidores ${d ? mil(d.contagem.seguidores) : ''}`, `A seguir ${d ? mil(d.contagem.seguindo) : ''}`, `Pedidos ${d?.contagem.pedidos ?? ''}`]} value={tab} onChange={setTab} />
-      <TextInput value={qq} onChangeText={setQq} placeholder="Procurar" placeholderTextColor={C.faint} style={{ height: 44, backgroundColor: C.sand, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }} />
-      {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
-      {d && tab === 0 ? (
-        <>
-          {d.seguesDeVolta.length ? <Lab>{`Segues de volta · ${d.seguesDeVolta.length}`}</Lab> : null}
-          {d.seguesDeVolta.map(row)}
-          {d.aindaNao.length ? <Lab>Ainda não segues</Lab> : null}
-          {d.aindaNao.map(row)}
-        </>
-      ) : (
-        (d?.lista ?? []).map(row)
-      )}
-      {d && !d.lista.length ? <Empty title="Ninguém aqui ainda" sub="Segue amigos para veres aqui as corridas deles." /> : null}
-      {!d && !q.error ? <Loading /> : null}
-    </Screen>
-  );
+export function SeguidoresScreen(){
+ const p=useLocalSearchParams<{id:string;lista?:string}>(),me=useSession(x=>x.userId),id=p.id||me||'',mine=id===me;
+ const lists=mine?['seguidores','seguindo','pedidos']:['seguidores','seguindo'];
+ const [tab,setTab]=useState(Math.max(0,lists.indexOf(p.lista??'seguidores'))),[qq,setQq]=useState(''),[busy,setBusy]=useState<string|null>(null),[error,setError]=useState<string|null>(null);
+ const selected=Math.min(tab,lists.length-1);
+ const q=useApi<any>(id?`/atletas/${id}/seguidores?lista=${lists[selected]}&q=${encodeURIComponent(qq)}`:null),who=useApi<any>(id?`/atletas/${id}/perfil`:null,{refocus:false});
+ const d=q.data,raw=Array.isArray(d?.lista)?d.lista:[],items=raw.filter((a:any)=>!qq.trim()||normalizedName(a.nome+' '+(a.utilizador??'')).includes(normalizedName(qq.trim())));
+ const toggle=async(a:any)=>{if(busy)return;setBusy(a.atletaId);setError(null);try{await api(`/atletas/${a.atletaId}/seguir`,{method:a.segues?'DELETE':'POST'});q.reload();}catch(e){setError((e as Error).message);}finally{setBusy(null);}};
+ const row=(a:any)=><AthleteListRow key={a.atletaId} person={{...a,id:a.atletaId}} sub={a.sub||undefined} following={!!a.segues} busy={busy===a.atletaId} onFollow={a.eu||a.atletaId===me?undefined:()=>toggle(a)} onOpen={()=>go(`/atleta?id=${a.atletaId}`)}/>;
+ const ct=d?.contagem,labels=[ct?.seguidores!=null?`Seguidores ${total(ct.seguidores)}`:'Seguidores',ct?.seguindo!=null?`A seguir ${total(ct.seguindo)}`:'A seguir',ct?.pedidos!=null?`Pedidos ${ct.pedidos}`:'Pedidos'].slice(0,lists.length);
+ const following=items.filter((a:any)=>a.segues),others=items.filter((a:any)=>!a.segues);
+ return <Screen back eyebrow={who.data?.nome??'Comunidade'} title="Conexões">
+  <RunnerSearch value={qq} onChange={setQq}/>
+  <RunnerSegment items={labels} selected={selected} onChange={setTab}/>
+  {error?<Problem error={error}/>:null}{q.error?<Problem error={q.error} onRetry={q.reload}/>:!d?<Loading/>:!items.length?<Empty title="Ninguém aqui ainda" sub={qq?'Não há resultados para essa pesquisa.':'Segue amigos para veres aqui as corridas deles.'}/>:selected===0?<>{following.length?<RunnerSection title="Segues de volta">{following.map(row)}</RunnerSection>:null}{others.length?<RunnerSection title="Outras conexões">{others.map(row)}</RunnerSection>:null}</>:<RunnerSection title={labels[selected]}>{items.map(row)}</RunnerSection>}
+ </Screen>;
 }
 
 /* ═════════════ GL1 · Grupos ═════════════ */
-export function GruposDeScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const q = useApi<any>(`/atletas/${id}/grupos`);
-  const who = useApi<any>(`/atletas/${id}/perfil`, { refocus: false });
-  const d = q.data;
-  return (
-    <Screen back eyebrow={who.data?.nome ?? ''} title="Grupos" footer={<Btn2 label="Explorar grupos" href="/grupos-explorar" />}>
-      {q.error ? <Problem error={q.error} /> : null}
-      {(d?.grupos ?? []).map((g: any, i: number) => (
-        <Row key={g.id} first={i === 0} left={<Icon name="community" />} title={g.nome} sub={`${g.papel !== 'membro' ? `${g.papel === 'dono' ? 'Admin' : g.papel} · ` : ''}${g.membros} membros${g.porLer ? ` · ${g.porLer} mensagens` : ''}`} right={g.aoVivo ? <St t="Ao vivo" tone="o" /> : g.porLer ? <St t={String(g.porLer)} tone="o" /> : undefined} href={`/grupo?id=${g.id}`} />
-      ))}
-      {d && !d.grupos.length ? <Empty title="Sem grupos visíveis" sub="Encontra outros corredores e combina a próxima corrida." action={<Btn label="Criar grupo" href="/grupo-novo" />} /> : null}
-      <P>Quem visita o teu perfil vê estes grupos, excepto os privados.</P>
-    </Screen>
-  );
+export function GruposDeScreen(){
+ const {id:pid}=useLocalSearchParams<{id:string}>(),me=useSession(s=>s.userId),id=pid||me||'',mine=id===me;
+ const q=useApi<any>(id?`/atletas/${id}/grupos`:null),who=useApi<any>(id?`/atletas/${id}/perfil`:null,{refocus:false}),d=q.data;
+ const groups=Array.isArray(d)?d:Array.isArray(d?.grupos)?d.grupos:[];
+ return <Screen back eyebrow={who.data?.nome??'Comunidade'} title="Grupos" footer={<Btn2 label="Explorar grupos" href="/grupos-explorar"/>}>
+  {q.error?<Problem error={q.error} onRetry={q.reload}/>:!d?<Loading/>:groups.length?<RunnerSection title={mine?'Os teus grupos':'Grupos visíveis'} eyebrow="Comunidade">{groups.map((g:any)=><RunnerTile key={g.id} label={g.nome} desc={`${g.papel==='dono'?'Admin · ':g.papel&&g.papel!=='membro'?g.papel+' · ':''}${displayNumber(g.membros)} membros`} icon="community" href={`/grupo?id=${g.id}`} badge={g.aoVivo?'Ao vivo':g.porLer?`${g.porLer} por ler`:undefined}/>)}</RunnerSection>:<Empty title="Sem grupos visíveis" sub="Encontra corredores e combina a próxima corrida."/>}
+  {mine?<RunnerTile label="Criar grupo" icon="plus" desc="Reunir a tua equipa" href="/grupo-novo"/>:null}
+  <P>{mine?'Os grupos privados só aparecem para ti.':'Apenas grupos visíveis do atleta.'}</P>
+ </Screen>;
 }
 
 /* ═════════════ PF9 · Nova publicação ═════════════ */
@@ -327,71 +245,48 @@ export function PublicarScreen() {
     router.replace(`/publicacao?id=${r.id}`);
   });
   return (
-    <Screen back eyebrow="Publicações" title="Nova" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || (tipo < 2 ? !file : !act)} onPress={pub.run} /></View>}>
-      <Seg options={['Foto', 'Vídeo', 'Corrida']} value={tipo} onChange={(i) => (setTipo(i), setFile(null))} />
+    <Screen back eyebrow="Comunidade" title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || (tipo < 2 ? !file : !act)} onPress={pub.run} /></View>}>
+      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida']} selected={tipo} onChange={(i) => (setTipo(i), setFile(null))} />
+      <P>Partilha um momento, uma marca ou a tua última corrida com a comunidade.</P>
       {tipo < 2 ? (
-        <Press onPress={pick.run} style={{ height: 200, backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
+        <Press onPress={pick.run} style={{ height: 200, borderRadius:24, overflow:'hidden', backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
           {file && tipo === 0 ? <Image source={{ uri: file.dados }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" /> : null}
           <Icon name={file ? 'check' : tipo ? 'camera' : 'image'} color={C.accent} size={30} />
           <Text style={[T.mini, { color: C.paper, marginTop: 6 }]}>{pick.busy ? 'A abrir…' : file ? (tipo ? `Vídeo · ${file.duracaoS ? dur(file.duracaoS) : ''}` : 'Mudar foto') : tipo ? 'Escolher vídeo' : 'Escolher foto'}</Text>
         </Press>
       ) : null}
       <Input label="Legenda" value={legenda} onChangeText={setLegenda} placeholder="Marginal ao nascer. Recorde dos 10 km." multiline />
-      <Lab>Ligar a uma corrida</Lab>
+      <View style={{gap:5}}><Text style={T.h3}>Ligar a uma corrida</Text><P>{tipo===2?'Escolhe a corrida que queres partilhar.':'Opcional: adiciona os dados de uma corrida à publicação.'}</P></View>
       {acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : !acts.data ? <Loading /> : !runs.length ? <Empty title="Ainda sem corridas" sub="Grava uma corrida para a poderes partilhar." action={<Mini label="Nova corrida" href="/nova-corrida" />} /> : null}
       {runs.map((a, i) => (
-        <Person key={a.id} first={i === 0} name={`${km(a.distanciaM, 1)} km · ${dur(a.tempoMovimentoS)}`} sub={`${when(a.inicio)} · ${pace(a.distanciaM > 0 ? a.tempoMovimentoS * 1000 / a.distanciaM : null)} /km`} onPress={() => setAct(act === a.id ? null : a.id)} right={<Check on={act === a.id} onPress={() => setAct(act === a.id ? null : a.id)} />} />
+        <Pressable accessibilityRole="radio" accessibilityState={{checked:act===a.id}} key={a.id} onPress={()=>setAct(act===a.id?null:a.id)} style={{padding:13,backgroundColor:C.paper,borderRadius:19,borderColor:act===a.id?C.accent:C.line,borderWidth:1,flexDirection:'row',alignItems:'center',gap:10}}><View style={{width:42,height:42,borderRadius:21,backgroundColor:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name="run" size={22}/></View><View style={{flex:1}}><Text style={T.bodyStrong}>{km(a.distanciaM,1)} km · {dur(a.tempoMovimentoS)}</Text><Text style={[T.small,{color:C.muted}]}>{when(a.inicio)} · {pace(a.distanciaM>0?a.tempoMovimentoS*1000/a.distanciaM:null)} /km</Text></View><Check on={act===a.id}/></Pressable>
       ))}
       {act && tipo < 2 ? <Toggle title="Mapa e ritmo por cima" sub={tipo === 1 ? 'Por cima do vídeo' : 'Por cima da foto'} value={overlay} onChange={setOverlay} /> : null}
       {act ? <Toggle title="Esconder início e fim" sub="Os primeiros e últimos 200 m" value={ends} onChange={setEnds} /> : null}
-      <Lab>Quem vê</Lab>
-      <Seg options={['Todos', 'Seguidores', 'Amigos']} value={vis} onChange={setVis} />
+      <View style={{gap:8,backgroundColor:C.paper,padding:16,borderRadius:24,borderWidth:1,borderColor:C.line}}><Text style={T.h3}>Quem pode ver?</Text><RunnerSegment items={['Público', 'Seguidores', 'Amigos']} selected={vis} onChange={setVis}/><P>{['Aparece no feed público de todos os atletas.','Só quem te segue pode ver.','Só os teus amigos MUNTU podem ver.'][vis]}</P></View>
     </Screen>
   );
 }
 
 /* ═════════════ PF10 · Publicação ═════════════ */
 export function PublicacaoScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const q = useApi<any>(`/publicacoes/${id}`);
-  const c = useApi<any[]>(`/conversas/pub:${id}/mensagens`);
-  const clap = async () => {
-    haptic('tap');
-    const r = await api<any>(`/publicacoes/${id}/aplausos`, { method: q.data?.aplausos.meu ? 'DELETE' : 'POST' }).catch(() => null);
-    if (r && q.data) q.setData({ ...q.data, aplausos: r });
-  };
-  const p = q.data;
-  if (!p) return <Screen back eyebrow="Publicação" title="…">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
-  const m = p.media[0];
-  return (
-    <Screen flush>
-      <View style={{ height: 300, backgroundColor: C.ink, justifyContent: 'flex-end', padding: 16 }}>
-        {m?.tipo === 'foto' ? <Image source={{ uri: media(m.url) }} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} resizeMode="cover" /> : null}
-        {m?.tipo === 'video' && Platform.OS === 'web' ? React.createElement('video', { src: media(m.url), controls: true, style: { position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover' } }) : null}
-        {m?.tipo === 'video' && Platform.OS !== 'web' ? <Text style={[T.lab, { color: C.paper, position: 'absolute', top: 16, left: 16 }]}>{`▶ Vídeo ${m.duracaoS ? dur(m.duracaoS) : ''}`}</Text> : null}
-        <Press onPress={() => (router.canGoBack() ? router.back() : router.replace('/perfil'))} style={{ position: 'absolute', top: 12, left: 12, width: 32, height: 32, backgroundColor: C.paper, alignItems: 'center', justifyContent: 'center' }}><Text style={{ fontSize: 18 }}>‹</Text></Press>
-        {p.actividade && p.sobreposicao ? (
-          <View style={{ flexDirection: 'row', gap: 14 }}>
-            {[`${km(p.actividade.distanciaM, 0)} KM`, dur(p.actividade.tempoS ?? 0), `${pace(p.actividade.ritmoSKm)} /KM`].map((t) => (
-              <Text key={t} style={{ fontFamily: 'Outfit_600SemiBold', fontSize: 16, color: C.paper, letterSpacing: 1.5 }}>{t}</Text>
-            ))}
-          </View>
-        ) : null}
-      </View>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-        <Person first name={p.nome} color={p.cor} photo={p.foto} sub={`${when(p.em)}${p.actividade?.recorde ? ' · Recorde' : ''}`} onPress={() => router.push(`/atleta?id=${p.atletaId}`)} />
-        {p.legenda ? <P>{p.legenda}</P> : null}
-        <Two>
-          <Btn2 label={`Aplaudir · ${p.aplausos.total}`} onPress={clap} />
-          {p.actividade && !p.eu ? <Btn label="Desafiar no percurso" href={`/desafio?contra=${p.atletaId}&jogo=percurso`} /> : <Btn2 label="Partilhar" onPress={() => shareText(`${p.nome} no MUNTU: ${p.legenda}`)} />}
-        </Two>
-        <Lab>{`Comentários · ${(c.data ?? []).length}`}</Lab>
-        <MessageList items={(c.data ?? []) as any} empty="Sê o primeiro a comentar." />
-        <Composer onSend={async (t) => (await api(`/conversas/pub:${id}/mensagens`, { method: 'POST', body: { texto: t } }), c.reload())} placeholder="Comentar" />
-        {!p.eu ? <Mini label="Denunciar" href={`/denunciar?id=${p.atletaId}&alvo=publicacao&msg=${p.id}`} /> : <Mini label="Apagar" onPress={async () => (await api(`/publicacoes/${id}`, { method: 'DELETE' }).catch(() => {}), router.back())} />}
-      </View>
-    </Screen>
-  );
+ const {id}=useLocalSearchParams<{id:string}>();
+ const q=useApi<any>(id?'/publicacoes/'+id:null);
+ const c=useApi<any[]>(q.data?'/conversas/pub:'+id+'/mensagens':null);
+ const remove=useAction(async()=>{await api('/publicacoes/'+id,{method:'DELETE'});router.canGoBack()?router.back():router.replace('/comunidade?section=feed');});
+ const [confirm,setConfirm]=useState(false);
+ const p=q.data;
+ if(!p)return <Screen back eyebrow="Comunidade" title="Publicação">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ return <Screen back eyebrow="Comunidade" title="Publicação">
+   <FeedCard entry={p} post detail onClap={aplausos=>q.setData({...p,aplausos})}/>
+   {p.actividade&&!p.eu?<RunnerTile icon="flag" label="Desafiar no percurso" desc="Cria um novo desafio" href={'/desafio?contra='+p.atletaId+'&jogo=percurso'}/>:null}
+   <RunnerSection title="Comentários" eyebrow={String((c.data??[]).length)+' comentários'}>
+     {c.error?<Problem error={c.error} onRetry={c.reload}/>:!c.data?<Loading/>:<MessageList items={c.data as any} empty="Sê o primeiro a comentar."/>}
+     <View style={{borderRadius:23,backgroundColor:C.paper,borderWidth:1,borderColor:C.line,padding:12}}><Composer onSend={async t=>{await api('/conversas/pub:'+id+'/mensagens',{method:'POST',body:{texto:t}});c.reload();}} placeholder="Escreve um comentário"/></View>
+   </RunnerSection>
+   {!p.eu?<RunnerTile icon="shield" label="Denunciar publicação" href={'/denunciar?id='+p.atletaId+'&alvo=publicacao&msg='+p.id}/>:<RunnerTile icon="close" label="Apagar publicação" onPress={()=>setConfirm(true)}/>}
+   <Sheet open={confirm} onClose={()=>setConfirm(false)}><Txt style={T.h3}>Apagar publicação?</Txt><P>Esta ação remove a publicação do teu perfil.</P>{remove.error?<Problem error={remove.error}/>:null}<Btn label="Apagar" disabled={remove.busy} onPress={remove.run}/><Btn2 label="Cancelar" onPress={()=>setConfirm(false)}/></Sheet>
+ </Screen>;
 }
 
 /* ═════════════ PB0 · Media kit (pré-visualização) / PB1 · Media kit (marca) ═════════════ */

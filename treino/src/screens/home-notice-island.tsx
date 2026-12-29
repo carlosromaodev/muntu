@@ -7,6 +7,8 @@ import { C, T, type } from '../theme';
 import { api, useSession } from '../lib/api';
 import { haptic } from '../motion';
 import type { HomeNotice } from '../lib/home-command';
+import {useInteractionStatus,feedbackTone} from '../lib/interaction-status';
+import {DEMO_WORLD} from '../lib/demo-config';
 import type {MapGroup} from '../lib/home-group';
 import {GroupAvatars,initials,type GroupVisual} from './group-visual';
 
@@ -77,6 +79,8 @@ export type IslandContext={eyebrow:string;label:string;detail?:string;bg?:string
 export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite }: {
   notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;
 }) {
+  const feedback=useInteractionStatus(x=>x.current),ft=feedback?feedbackTone[feedback.phase]:null;
+  if(feedback&&ft)context={eyebrow:DEMO_WORLD?'SIMULAÇÃO · '+ft.label:ft.label,label:feedback.title,detail:feedback.detail,bg:ft.bg,line:ft.line,icon:ft.icon,actions:context?.actions??[]};
   const [expanded,setExpanded] = useState(false);
   const [selected,setSelected] = useState<string|null>(null);
   const [busy,setBusy] = useState(false);
@@ -107,11 +111,11 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const joined=group?.estado==="aceite";
   const live=group?.membros.filter(p=>p.ligado)??[];
   const connected=!!joined&&live.some(p=>p.eu)&&live.some(p=>!p.eu);
-  const showGroup=!!visual&&(visual.demo||(latest?.tipo!=="territorio_perdido"&&latest?.tipo!=="alerta"));
+  const showGroup=!feedback&&!!visual&&(visual.demo||(latest?.tipo!=="territorio_perdido"&&latest?.tipo!=="alerta"));
   const green=visual?.stage==="aceite"||visual?.stage==="ligado";
   const groupTone=green?tones.success:tones.action;
-  const showContext=!!context&&!showGroup&&!latest;
-  const contextTone:Tone={...tones.idle,bg:context?.bg??C.ink,line:context?.line??C.dkLine};
+  const showContext=!!context&&!showGroup&&(!latest||!!feedback);
+  const contextTone:Tone={...tones.idle,bg:context?.bg??C.ink,line:context?.line??C.dkLine,accent:ft?.accent??tones.idle.accent,muted:ft?.accent??tones.idle.muted};
   const max = Math.min(408,width-32);
   const tone = showGroup&&(!expanded||!detail)?groupTone:showContext&&(!expanded||!detail)?contextTone:toneFor(expanded ? detail : latest, error && !latest);
   const previewTone = toneFor(latest, error && !latest);
@@ -183,8 +187,8 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
       </View>
     </View>:null}
     <Animated.View pointerEvents={expanded?'none':'auto'} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
-      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?'Expandir Competir e notificações':showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
-        {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:C.accent}]}><Mark size={23} color={C.ink}/></View>:<NoticeAvatar n={latest} size={latest?36:26}/>}
+      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?(feedback?feedback.title+' · '+(ft?.label??''):'Expandir opções e notificações'):showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
+        {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:ft?.accent??C.accent}]}>{feedback&&ft?<Icon name={ft.icon} size={20} color={C.ink}/>:<Mark size={23} color={C.ink}/>}</View>:<NoticeAvatar n={latest} size={latest?36:26}/>}
         <Animated.View style={[s.flex,appear]}>
           {showContext?<><Text style={[s.label,{color:contextTone.muted}]} numberOfLines={1}>{context?.eyebrow}</Text><Text style={s.title} numberOfLines={1}>{context?.label}</Text></>:showGroup?<><Text style={[s.label,{color:groupTone.muted}]} numberOfLines={1}>{visual?.demo?"MUNTU · PRÉVIA":"MUNTU · GRUPO"}</Text><Text style={s.title} numberOfLines={1}>{visual?.label}</Text></>:latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
           <Text style={s.title} numberOfLines={1}>{latest.titulo}</Text>

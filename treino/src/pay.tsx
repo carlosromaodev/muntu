@@ -9,6 +9,9 @@ import { Btn, Btn2, Lab, Note, P, Press, St, Txt, useInk } from './ui';
 import { kz, shareText, Summary } from './kit';
 import { api, ApiError } from './lib/api';
 import { hhmm } from './lib/fmt';
+import {StatusIsland} from './status-island';
+import {beginStatus,updateStatus,clearStatus} from './lib/interaction-status';
+import {DEMO_WORLD} from './lib/demo-config';
 
 /* ═════════════ Pagamentos: carteira, Multicaixa Express, referência e caixa do grupo ═════════════ */
 
@@ -71,13 +74,14 @@ export function PayMethods({ q, value, onChange, only }: { q: Quote | null; valu
 }
 
 /** Folha que sobe de baixo (modais do desenho: CG8·X, CP6·P…). */
-export function Sheet({ open, onClose, children, dark }: { open: boolean; onClose?: () => void; children: React.ReactNode; dark?: boolean }) {
+export function Sheet({ open, onClose, children, dark,feedback=false,paymentTone }: { open: boolean; onClose?: () => void; children: React.ReactNode; dark?: boolean;feedback?:boolean;paymentTone?:'success'|'declined' }) {
   const ins = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable accessibilityLabel="Fechar" onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(29,28,26,.55)' }} />
-        <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: dark ? C.ink : C.paper, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 18 + ins.bottom, gap: 12, maxHeight: '88%' }}>
+        {feedback?<View pointerEvents="box-none" style={{position:'absolute',top:ins.top+14,left:0,right:0,zIndex:3}}><StatusIsland onlyActive/></View>:null}
+        <View style={{ width: '100%', maxWidth: 640, alignSelf: 'center', backgroundColor: paymentTone==='success'?'#eaf4ed':paymentTone==='declined'?'#fce9e5':dark ? C.ink : C.paper,borderTopLeftRadius:28,borderTopRightRadius:28, paddingHorizontal: 24, paddingTop: 18, paddingBottom: 18 + ins.bottom, gap: 12, maxHeight: '88%' }}>
           <View style={{ alignSelf: 'center', width: 40, height: 4, backgroundColor: dark ? C.dkLine : C.lineStrong }} />
           <ScrollView contentContainerStyle={{ gap: 12 }} showsVerticalScrollIndicator={false}>
             {children}
@@ -160,55 +164,64 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
   const [err, setErr] = useState<string | null>(null);
   const left = useLeft(p?.expira);
   const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const statusId=useRef<number|null>(null);
+  const currentPayment=useRef<Payment|null>(null);
+  const requestEpoch=useRef(0);
 
   useEffect(() => {
     if (!open) return;
-    setErr(null);
+    requestEpoch.current++;currentPayment.current=null;
+    if(statusId.current!==null){clearStatus(statusId.current);statusId.current=null;}
+    setErr(null);setBusy(false);
     setP(null);
     if (method) go(method);
     else setStep('escolher');
     return () => {
       if (poll.current) clearInterval(poll.current);
+      requestEpoch.current++;
+      if(statusId.current!==null&&currentPayment.current?.estado==='pendente')clearStatus(statusId.current);
     };
   }, [open]);
 
   const finish = (x: Payment) => {
     if (poll.current) clearInterval(poll.current);
-    setP(x);
+    currentPayment.current=x;setP(x);
+    const sid=statusId.current;
     if (x.estado === 'confirmado') {
-      haptic('success');
-      setStep('pago');
-    } else if (x.estado === 'recusado' || x.estado === 'expirado') setStep('recusado');
+      if(sid!==null)updateStatus(sid,'success',DEMO_WORLD?'Pagamento simulado':'Pagamento confirmado',titulo,true);
+      haptic('success');setStep('pago');
+    } else if (x.estado === 'recusado' || x.estado === 'expirado' || x.estado==='cancelado') {
+      if(sid!==null)updateStatus(sid,x.estado==='cancelado'?'cancelled':'declined',x.estado==='recusado'?'Pagamento recusado':x.estado==='expirado'?'Pagamento expirado':'Pagamento cancelado',x.motivo??undefined,true);
+      if(x.estado==='recusado')haptic('select');
+      setStep('recusado');
+    }
   };
   const check = async (id: string) => {
+    const epoch=requestEpoch.current;
     try {
-      const x = await api<Payment>(`/pagamentos/${id}`);
-      if (x.estado !== 'pendente') finish(x);
-      else setP(x);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      const x=await api<Payment>(`/pagamentos/${id}`);
+      if(epoch!==requestEpoch.current||currentPayment.current?.id!==id)return;
+      if(x.estado!=='pendente')finish(x);
+      else {currentPayment.current=x;setP(x);if(statusId.current!==null)updateStatus(statusId.current,'waiting','A aguardar confirmação',titulo,true);}
+    } catch(e) {
+      if(epoch!==requestEpoch.current)return;
+      setErr(e instanceof Error?e.message:String(e));
+      if(statusId.current!==null)updateStatus(statusId.current,'error','Confirmação indisponível','O estado ainda não foi confirmado.',true);
     }
   };
   const start = async (mm: PayMethod) => {
-    if (!target) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      const x = await api<Payment>('/pagamentos', { method: 'POST', body: { para: target.para, alvo: target.alvo, metodo: mm, ...(target.extra ?? {}) } });
-      setP(x);
-      if (x.estado === 'confirmado') finish(x);
-      else {
-        // O Express e a referência confirmam no servidor: pergunta-se a cada 3 s.
-        if (poll.current) clearInterval(poll.current);
-        poll.current = setInterval(() => check(x.id), 3000);
-      }
+    if(!target||busy)return;
+    const epoch=++requestEpoch.current,sid=beginStatus('payment','A preparar pagamento…',titulo);statusId.current=sid;
+    setBusy(true);setErr(null);
+    try{
+      const x=await api<Payment>('/pagamentos',{method:'POST',body:{para:target.para,alvo:target.alvo,metodo:mm,...(target.extra??{})}});
+      if(epoch!==requestEpoch.current)return null;
+      currentPayment.current=x;setP(x);
+      if(x.estado!=='pendente')finish(x);
+      else {updateStatus(sid,'waiting','A aguardar confirmação',titulo,true);if(poll.current)clearInterval(poll.current);poll.current=setInterval(()=>check(x.id),3000);}
       return x;
-    } catch (e) {
-      setErr(e instanceof ApiError || e instanceof Error ? e.message : String(e));
-      return null;
-    } finally {
-      setBusy(false);
-    }
+    }catch(e){if(epoch===requestEpoch.current){setErr(e instanceof Error?e.message:String(e));updateStatus(sid,'error','Pagamento não concluído',e instanceof Error?e.message:undefined,true);}return null;}
+    finally{if(epoch===requestEpoch.current)setBusy(false);}
   };
   const go = (mm: PayMethod) => {
     setM(mm);
@@ -220,6 +233,7 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
     }
   };
   const other = async () => {
+    requestEpoch.current++;if(statusId.current!==null)clearStatus(statusId.current);statusId.current=null;currentPayment.current=null;setBusy(false);
     if (p?.estado === 'pendente') await api(`/pagamentos/${p.id}/cancelar`, { method: 'POST' }).catch(() => {});
     if (poll.current) clearInterval(poll.current);
     setP(null);
@@ -227,6 +241,8 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
     reload();
   };
   const close = async () => {
+    requestEpoch.current++;
+    if(statusId.current!==null){const sid=statusId.current;if(p?.estado==='confirmado')updateStatus(sid,'success',DEMO_WORLD?'Pagamento simulado':'Pagamento confirmado',titulo);else if(p?.estado==='recusado')updateStatus(sid,'declined','Pagamento recusado',p.motivo??undefined);else clearStatus(sid);statusId.current=null;}
     if (p?.estado === 'pendente' && step === 'express') await api(`/pagamentos/${p.id}/cancelar`, { method: 'POST' }).catch(() => {});
     if (poll.current) clearInterval(poll.current);
     onClose();
@@ -235,7 +251,7 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
   const balance = m === 'caixa' ? (q?.caixa?.disponivel ?? 0) : (q?.carteira ?? 0);
 
   return (
-    <Sheet open={open} onClose={close}>
+    <Sheet open={open} onClose={close} feedback paymentTone={step==='pago'?'success':step==='recusado'?'declined':undefined}>
       {qErr ? <Note tone="r">{qErr}</Note> : null}
       {step === 'escolher' ? (
         <>
@@ -278,7 +294,7 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
               <Btn2 label={method ? 'Cancelar' : 'Voltar'} onPress={method ? close : () => setStep('escolher')} />
             </View>
             <View style={{ flex: 1 }}>
-              <Btn label={busy ? 'A pagar…' : 'Confirmar'} disabled={busy || balance < amount} onPress={() => start(m)} />
+              <Btn label={busy ? 'A pagar…' : 'Confirmar'} disabled={busy || !q || !q.metodos.includes(m) || balance < amount || amount<=0} onPress={() => start(m)} />
             </View>
           </View>
         </>
@@ -290,7 +306,7 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
             <SheetTitle t="Aprova no Express" />
             <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 22, fontVariant: ['tabular-nums'] }}>{left ?? '…'}</Txt>
           </View>
-          <P>{`Enviámos ${kz(amount)} para ${p?.telefone ?? q?.express.telefone ?? ''} · ${titulo}. Abre a app do banco e aprova.`}</P>
+          <P>{DEMO_WORLD?'Pedido simulado. Não abre uma aplicação bancária nem movimenta dinheiro.':`Enviámos ${kz(amount)} para ${p?.telefone ?? q?.express.telefone ?? ''} · ${titulo}. Abre a app do banco e aprova.`}</P>
           <View>
             <Stage t="Pedido enviado" s="Agora" state={p ? 'ok' : 'wait'} />
             <Stage t="Aprovação no Express" s="Na app do banco" state={p ? 'wait' : 'next'} />
@@ -324,7 +340,7 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
           ) : (
             <P>A gerar a referência…</P>
           )}
-          <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, lineHeight: 17, color: C.grey }}>ATM Multicaixa ou banco online. Confirmamos em até 10 min e avisamos-te.</Text>
+          <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, lineHeight: 17, color: C.grey }}>{DEMO_WORLD?'Referência fictícia: não utilizar num multicaixa ou banco.':'ATM Multicaixa ou banco online. Confirmamos em até 10 min e avisamos-te.'}</Text>
           {err ? <Note tone="r">{err}</Note> : null}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <View style={{ flex: 1 }}>
@@ -340,12 +356,12 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
 
       {step === 'recusado' && p ? (
         <>
-          <Lab color={C.bad}>Não foi pago</Lab>
+          <Lab color={C.bad}>{p.estado==='cancelado'?'Cancelado':p.estado==='expirado'?'Expirado':'Recusado'}</Lab>
           <Txt style={T.h3}>{kz(p.montante)}</Txt>
-          <Note tone="r">{p.motivo ?? 'O banco recusou o pagamento.'}</Note>
-          <Summary rows={[['Cobrado', '0 Kz · nada saiu da conta'], ['Tentativas', `${p.tentativasHoje} de ${p.maxTentativas} hoje`]]} />
+          <Note tone="r">{p.motivo??(p.estado==='recusado'?'O banco recusou o pagamento.':'O pedido não foi concluído.')}</Note>
+          <Summary rows={[['Cobrança', 'Não confirmada pelo servidor'], ['Tentativas', `${p.tentativasHoje} de ${p.maxTentativas} hoje`]]} />
           {q && q.carteira >= amount ? <P>{`A carteira tem ${kz(q.carteira)}.`}</P> : null}
-          <Btn label="Pagar de outra forma" onPress={other} />
+          <Press accessibilityRole="button" onPress={other} style={{minHeight:50,borderRadius:25,backgroundColor:C.bad,alignItems:"center",justifyContent:"center"}}><Text style={{...T.bodyStrong,color:C.paper}}>Pagar de outra forma</Text></Press>
           <Btn2 label="Fechar" onPress={close} />
         </>
       ) : null}
@@ -356,18 +372,12 @@ export function PayFlow({ open, target, titulo, method, onClose, onPaid, note }:
             <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: C.ok, alignItems: 'center', justifyContent: 'center' }}>
               <Icon name="check" size={28} color={C.paper} stroke={2.2} />
             </View>
-            <Lab>Pago</Lab>
+            <Lab color={C.ok}>{DEMO_WORLD?'Pago · simulação':'Pago'}</Lab>
             <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 34 }}>{kz(p.montante)}</Txt>
             {p.confirmadoEm ? <P>{`Confirmado pelo servidor às ${hhmm(p.confirmadoEm)}.`}</P> : null}
           </View>
           <Summary rows={[['Para', p.descricao], ['Método', methodLabel(p.metodo, q)], ['Referência', p.movimento ?? '—'], ['Factura', p.recibo ? `${p.recibo} · por SMS` : '—']]} />
-          <Btn
-            label="Continuar"
-            onPress={() => {
-              onClose();
-              onPaid?.(p);
-            }}
-          />
+          <Press accessibilityRole="button" onPress={()=>{if(statusId.current!==null)updateStatus(statusId.current,'success',DEMO_WORLD?'Pagamento simulado':'Pagamento confirmado',titulo);onClose();onPaid?.(p);}} style={{minHeight:52,borderRadius:26,backgroundColor:'#24523b',alignItems:'center',justifyContent:'center'}}><Text style={{...T.bodyStrong,color:C.paper}}>Continuar</Text></Press>
         </>
       ) : null}
     </Sheet>

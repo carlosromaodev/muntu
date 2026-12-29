@@ -9,6 +9,7 @@ import { sound } from '../sound';
 import { Icon, type IconName } from '../brand';
 import { LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
+import { GameCreationMap,GameRouteEditor,zoneRing } from './game-creation-map';
 import { Av, Back, Bar, Btn, Face, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Stats, Toggle, Two, Txt, Up, useInk } from '../ui';
 import { ActionTiles, Bubble, Check, Choice, Choices, Composer, Countdown, Faces, kz, LiveLine, MessageList, Person, Pulse, QR, shareText, ShareScreen, StepsBar, Summary } from '../kit';
 import { PayFlow, Sheet, useLeft, type PayMethod } from '../pay';
@@ -128,6 +129,14 @@ const purse = (pot: number, pcts: number[]) => {
 const players = (d: Draft) => d.pessoas.length + d.sms.length + 1;
 
 
+// Keep the selected geographical context in every subsequent wizard step.
+const draftMap = (d: Draft) => {
+  if (!d.rota?.local) return undefined;
+  const center={latitude:d.rota.local.lat,longitude:d.rota.local.lng};
+  const route=d.rota.pontos.map(toLL);
+  return {center,start:center,route,fit:route.length>1&&d.jogo!=='foge'?route:undefined,...(d.jogo==='foge'?{routes:[{coords:zoneRing(center,d.foge.raio),color:C.accent}]}:{})};
+};
+
 /** Botão de contorno com ícone (.sbn com svg), 50 px. */
 function IconBtn2({ icon, label, href, onPress }: { icon: IconName; label: string; href?: string; onPress?: () => void }) {
   return (
@@ -172,7 +181,7 @@ export function JogoScreen() {
   useEffect(() => {
     if (contra.data) set({ pessoas: [{ id: contra.data.id, nome: contra.data.nome, cor: contra.data.cor, foto: contra.data.foto, sub: 'Do perfil dele' }], formato: 'duelo' });
   }, [contra.data?.id]);
-  if (direct) return <Screen back eyebrow="Competir" title="Novo jogo"><Loading /></Screen>;
+  if (direct) return <GameCreationMap map={draftMap(d)} back eyebrow="Competir" title="Novo jogo"><Loading /></GameCreationMap>;
   const dist = d.onde === 'distancia';
   const games: { j: Jogo | 'gvg'; s: string; f: string; novo?: boolean }[] = dist
     ? [
@@ -195,7 +204,7 @@ export function JogoScreen() {
     router.push(j === 'foge' ? '/desafio/foge-jogadores' : '/desafio/quem');
   };
   return (
-    <Screen back eyebrow="Competir · novo jogo" title="Escolhe o jogo">
+    <GameCreationMap map={draftMap(d)} back eyebrow="Competir · novo jogo" title="Escolhe o jogo">
       <StepsBar steps={STEPS} at={0} />
       {/* .seg com ícones (pin · globo). */}
       <View style={{ flexDirection: 'row', gap: 4, padding: 4, backgroundColor: C.sand }}>
@@ -227,7 +236,7 @@ export function JogoScreen() {
       </View>
       {dist ? <Note>Foge! e Revezamento são corridas presenciais.</Note> : <P>Depois de escolheres o jogo, só aparecem os formatos que ele aceita.</P>}
       {dist ? <Row title="Sozinha · Sombra" sub="Contra a tua própria marca, sem convites" href="/shadow" left={<Icon name="ghost" />} /> : null}
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -240,7 +249,7 @@ export function QuemScreen() {
   const n = d.pessoas.length + d.sms.length;
   const dist = d.onde === 'distancia';
   return (
-    <Screen eyebrow="Novo desafio" title="Quem"
+    <GameCreationMap map={draftMap(d)} eyebrow="Novo desafio" title="Quem"
       back
       footer={
         <View style={{ gap: 6 }}>
@@ -272,7 +281,7 @@ export function QuemScreen() {
         {n < max ? <InviteMethods options={[{label:'Amigos',icon:'community'},{label:'Telefone',icon:'phone'}]} value={-1} onChange={i => router.push(i ? '/desafio/amigos?sms=1' : '/desafio/amigos')}/> : null}
       </InviteSection>
       {n < max ? <Btn2 label="Reservar lugar por link" onPress={() => router.push('/desafio/onde')} /> : null}
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -281,7 +290,7 @@ export function FogeJogadoresScreen() {
   const { d, set } = useDesafio();
   const n = d.foge.jogadores;
   return (
-    <Screen eyebrow="Foge! · nova partida · presencial" title="Jogadores" back footer={<Btn label="Continuar · Onde" disabled={players(d)>n} onPress={() => router.push('/desafio/onde')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow="Foge! · nova partida · presencial" title="Jogadores" back footer={<Btn label="Continuar · Onde" disabled={players(d)>n} onPress={() => router.push('/desafio/onde')} />}>
       <StepsBar steps={STEPS} at={1} />
       <Lab>Quantos jogam</Lab>
       <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -295,7 +304,7 @@ export function FogeJogadoresScreen() {
         {players(d)<n ? <InviteMethods options={[{label:'Amigos',icon:'community'},{label:'Telefone',icon:'phone'}]} value={-1} onChange={i=>router.push(i?'/desafio/amigos?sms=1':'/desafio/amigos')}/> : null}
         <Text style={{color:C.dkMuted,...T.small}}>O convite só é enviado quando publicares a partida.</Text>
       </InviteSection>
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -342,7 +351,7 @@ export function AmigosScreen() {
   const remove = (id:string) => id.startsWith('sms:') ? setSmsDraft(v=>v.filter(t=>t!==id.slice(4))) : setPicked(v=>v.filter(x=>x.id!==id));
   const issue=tab===0?list.error:tab===1?follow.error:members.error;
   const loading=tab===0?list.loading:tab===1?follow.loading:groups.loading||members.loading;
-  return <Screen back eyebrow={`${GAME[d.jogo].t} · ${Math.max(0,capacity-total)} lugares livres`} title="Convidar" footer={<Btn label={total? `Confirmar ${total} convite${total===1?'':'s'}` : 'Confirmar seleção'} disabled={total>capacity} onPress={()=>{ set({pessoas:picked,sms:smsDraft}); router.back(); }}/>} >
+  return <GameCreationMap map={draftMap(d)} back eyebrow={`${GAME[d.jogo].t} · ${Math.max(0,capacity-total)} lugares livres`} title="Convidar" footer={<Btn label={total? `Confirmar ${total} convite${total===1?'':'s'}` : 'Confirmar seleção'} disabled={total>capacity} onPress={()=>{ set({pessoas:picked,sms:smsDraft}); router.back(); }}/>} >
     <InviteSection title="Escolhe com quem jogar" subtitle="Nada será enviado até publicares o jogo.">
       <InviteMethods options={[{label:'Amigos',icon:'community'},{label:'Seguidores',icon:'profile'},{label:'Grupo',icon:'club'},{label:'Telefone',icon:'phone'}]} value={tab} onChange={i=>{setQ('');setTab(i);}}/>
       <InviteSelection selected={selected} max={capacity} onRemove={remove}/>
@@ -361,7 +370,7 @@ export function AmigosScreen() {
       {issue?<InviteEmpty message="Não foi possível carregar." onRetry={tab===0?list.reload:tab===1?follow.reload:members.reload}/>:people.length?people.map(x=><InviteRow key={x.id} person={x} selected={picked.some(y=>y.id===x.id)} disabled={!picked.some(y=>y.id===x.id)&&total>=capacity} onPress={()=>toggle(x)}/>):<InviteEmpty message={loading?'A procurar…':tab===2&&!gid?'Ainda não estás num grupo.':'Ninguém com esse nome.'}/>}
       </>}
     </InviteSection>
-  </Screen>;
+  </GameCreationMap>;
 }
 
 /* ═════════════ CP4 / CP4D · Onde e quando ═════════════ */
@@ -373,7 +382,7 @@ export function OndeScreen() {
   const next = RULES_ROUTE[d.jogo];
   const [pickDay, setPickDay] = useState(false);
   return (
-    <Screen eyebrow={`${d.rota ? d.rota.nome.replace(/ · [\d,]+ km$/, '') : GAME[d.jogo].t}${d.rota ? ` · ${km(d.rota.distanciaM, 1)} km` : ''}`} title="Quando" back footer={<Btn label="Continuar · Regras" onPress={() => router.push(next)} />}>
+    <GameCreationMap map={{center:d.rota?.local?{latitude:d.rota.local.lat,longitude:d.rota.local.lng}:here??LUANDA,me:here,route:d.rota?.pontos.map(toLL),start:d.rota?.pontos[0]?toLL(d.rota.pontos[0]):null,fit:d.rota?.pontos.map(toLL)}} eyebrow={`${d.rota ? d.rota.nome.replace(/ · [\d,]+ km$/, '') : GAME[d.jogo].t}${d.rota ? ` · ${km(d.rota.distanciaM, 1)} km` : ''}`} title="Quando" back footer={<Btn label="Continuar · Regras" onPress={() => router.push(next)} />}>
       <StepsBar steps={STEPS} at={2} />
       {dist ? (
         <>
@@ -386,6 +395,7 @@ export function OndeScreen() {
         onChange={(r) => set({ rota: r, distanciaM: r?.distanciaM ? Math.round(r.distanciaM / 100) * 100 : d.distanciaM })}
         here={here}
         alvoKm={Math.max(1, Math.round(d.distanciaM / 1000))}
+        hideMap onDraw={()=>router.push('/desafio/desenhar')}
         sugeridosTitulo={dist ? 'Percursos equivalentes sugeridos' : 'Sugeridos para este jogo'}
         nota={dist ? 'Cada um corre perto de casa: mesma distância, desnível ±20 m.' : undefined}
       />
@@ -437,7 +447,7 @@ export function OndeScreen() {
           ))}
         </View>
       </Sheet>
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -457,7 +467,7 @@ export function CorridaScreen() {
     </View>
   );
   return (
-    <Screen eyebrow={`Desafio${rival ? ` · ${rival.nome}` : ''}`} title="Distância" back footer={<Btn label="Continuar · Regras" onPress={() => router.push('/desafio/corrida-regras')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow={`Desafio${rival ? ` · ${rival.nome}` : ''}`} title="Distância" back footer={<Btn label="Continuar · Regras" onPress={() => router.push('/desafio/corrida-regras')} />}>
       <StepsBar steps={STEPS} at={3} />
       {/* Cartão "Celma vs Nelson": os dois níveis e o atalho para juntar mais um atleta. */}
       {rival ? (
@@ -505,7 +515,7 @@ export function CorridaScreen() {
         </View>
         <Mini label="Mudar" href="/desafio/onde" />
       </Card>
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -515,7 +525,7 @@ export function CorridaRegrasScreen() {
   const r = d.regras;
   const rr = (p: Partial<Draft['regras']>) => set({ regras: { ...r, ...p } });
   return (
-    <Screen eyebrow={`Desafio${d.pessoas[0] ? ` · ${d.pessoas[0].nome}` : ''}`} title="Regras" back footer={<Two><Btn2 label="Voltar" onPress={() => router.back()} /><Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} /></Two>}>
+    <GameCreationMap map={draftMap(d)} eyebrow={`Desafio${d.pessoas[0] ? ` · ${d.pessoas[0].nome}` : ''}`} title="Regras" back footer={<Two><Btn2 label="Voltar" onPress={() => router.back()} /><Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} /></Two>}>
       <StepsBar steps={STEPS} at={3} />
       <Lab>Validação da corrida</Lab>
       <Rule t="GPS obrigatório" s="Precisão até 20 m. Sinal perdido mais de 60 s anula o troço." v={r.gps} on={(v) => rr({ gps: v })} />
@@ -525,7 +535,7 @@ export function CorridaRegrasScreen() {
       <Rule t="Handicap por nível" s="Quem tem nível mais alto parte com menos metros." v={r.handicap} on={(v) => rr({ handicap: v })} />
       <Lab>Casos especiais</Lab>
       <Summary rows={[['Empate', 'Menor tempo no último km'], ['Desistência', 'Perde quem parar 5 min'], ['Falta de comparência', 'Vitória após 15 min'], ['Contestação', '24 h, com o registo GPS']]} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -535,7 +545,7 @@ export function PercursoRegrasScreen() {
   const r = d.regras;
   const rr = (p: Partial<Draft['regras']>) => set({ regras: { ...r, ...p } });
   return (
-    <Screen eyebrow={`${d.titulo || 'Percurso'}${d.rota ? ` · ${km(d.rota.distanciaM, 1)} km` : ''}`} title="Regras" back footer={<Two><Btn2 label="Voltar" onPress={() => router.back()} /><Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} /></Two>}>
+    <GameCreationMap map={draftMap(d)} eyebrow={`${d.titulo || 'Percurso'}${d.rota ? ` · ${km(d.rota.distanciaM, 1)} km` : ''}`} title="Regras" back footer={<Two><Btn2 label="Voltar" onPress={() => router.back()} /><Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} /></Two>}>
       <StepsBar steps={STEPS} at={3} />
       <Lab>Validação</Lab>
       <Rule t="GPS obrigatório" s="Precisão até 20 m. Sinal perdido mais de 60 s anula o troço." v={r.gps} on={(v) => rr({ gps: v })} />
@@ -546,23 +556,14 @@ export function PercursoRegrasScreen() {
       <Rule t={`${d.rota?.obrigatorios?.length ?? 0} pontos obrigatórios`} s="Falhar um ponto anula a corrida" v={r.obrigatorios} on={(v) => rr({ obrigatorios: v })} />
       <Lab>Casos especiais</Lab>
       <Summary rows={[['Empate', 'Menor tempo no último km'], ['Desistência', 'Perde quem parar 5 min'], ['Falta de comparência', 'Vaga perdida após 15 min'], ['Contestação', '24 h, com o registo GPS']]} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
 /* ═════════════ RC1b · Desenhar percurso ═════════════ */
 export function DesenharScreen() {
-  const { d, set } = useDesafio();
-  const here = useHere();
-  return (
-    // RC1b: sem cabeçalho; os passos em cima, o mapa grande com as ferramentas e o ‹ por cima.
-    <Screen bare flush footer={<Btn label="Usar este percurso" disabled={!d.rota || d.rota.pontos.length < 2} onPress={() => router.back()} />}>
-      <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 10 }}>
-        <StepsBar steps={STEPS} at={2} />
-      </View>
-      <RouteDrawer value={d.rota} onChange={(r) => set({ rota: r, distanciaM: r?.distanciaM ?? d.distanciaM })} center={here} height={470} onBack={() => (router.canGoBack() ? router.back() : router.replace('/desafio/onde'))} />
-    </Screen>
-  );
+ const {d,set}=useDesafio(),here=useHere();
+ return <GameRouteEditor value={d.rota} onChange={r=>set({rota:r,distanciaM:r?.distanciaM??d.distanciaM})} center={here} title="Desenhar percurso" eyebrow={GAME[d.jogo].t} footer={<Btn label="Usar este percurso" disabled={!d.rota||d.rota.pontos.length<2} onPress={()=>router.back()}/>}/>;
 }
 
 /* ═════════════ JS1 · Sombra: marca a bater ═════════════ */
@@ -578,7 +579,7 @@ export function SombraMarcaScreen() {
   if (!marks.length) marks.push({ t: '5 km', s: 'marca livre', secs: 28 * 60, dist: 5000 });
   const idx = Math.max(0, marks.findIndex((m) => m.secs === d.marcaS && m.dist === d.distanciaM));
   return (
-    <Screen eyebrow="Sombra · à distância" title="Marca a bater" back footer={<Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow="Sombra · à distância" title="Marca a bater" back footer={<Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} />}>
       <StepsBar steps={STEPS} at={3} />
       <Lab>A marca</Lab>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -594,7 +595,7 @@ export function SombraMarcaScreen() {
       </View>
       <Rule t="Ver a sombra durante a corrida" s="Distância à frente ou atrás" v={d.sombraVer} on={(v) => set({ sombraVer: v })} />
       <Rule t="Também ganha quem melhora a própria marca" v={d.melhoraGanha} on={(v) => set({ melhoraGanha: v })} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -604,14 +605,13 @@ export function FogeZonaScreen() {
   const here = useHere();
   const c = d.rota?.local ? { latitude: d.rota.local.lat, longitude: d.rota.local.lng } : here ?? LUANDA;
   return (
-    <Screen eyebrow="Foge!" title="Zona" back footer={<Btn label="Pistas e alertas" onPress={() => router.push('/desafio/foge-pistas')} />}>
+    <GameCreationMap map={{center:c,zoom:14,me:here,start:c,routes:[{coords:zoneRing(c,d.foge.raio),color:C.accent}]}} eyebrow="Foge!" title="Zona" back footer={<Btn label="Pistas e alertas" onPress={() => router.push('/desafio/foge-pistas')} />}>
       <StepsBar steps={STEPS} at={3} />
       <Row first title={d.rota?.local?.nome ?? 'Onde estás'} sub="Escolhido no passo Onde · aqui só defines as regras da zona" right={<Mini label="Mudar" href="/desafio/onde" />} left={<Icon name="pin" />} />
-      <RealMap height={220} center={c} zoom={14} me={c} interactive={false} />
       <Lab>{`Zona de jogo · raio ${km(d.foge.raio, 1)} km`}</Lab>
       <Seg options={['600 m', '1,1 km', '1,5 km', '2 km']} value={[600, 1100, 1500, 2000].indexOf(d.foge.raio)} onChange={(i) => set({ foge: { ...d.foge, raio: [600, 1100, 1500, 2000][i]! } })} />
       <Summary rows={[['Rota', 'Livre: o fugitivo escolhe as ruas dentro da zona'], ['Zona segura', 'Sem captura durante 15 s'], ['Proibido', 'Sair da zona anula a ronda']]} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -621,7 +621,7 @@ export function FogePistasScreen() {
   const f = d.foge;
   const ff = (p: Partial<Draft['foge']>) => set({ foge: { ...f, ...p } });
   return (
-    <Screen eyebrow="O que os perseguidores recebem" title="Pistas" back footer={<Btn label="Poderes" onPress={() => router.push('/desafio/foge-poderes')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow="O que os perseguidores recebem" title="Pistas" back footer={<Btn label="Poderes" onPress={() => router.push('/desafio/foge-poderes')} />}>
       <StepsBar steps={STEPS} at={3} />
       <P>Quem foge primeiro é sorteado na sala, quando todos estiverem prontos. Em cada ronda foge outra pessoa.</P>
       <Rule t="Rasto do fugitivo" s="Nunca o GPS exacto" v on={() => {}} />
@@ -635,7 +635,7 @@ export function FogePistasScreen() {
       <Seg options={['50 m', '100 m', '200 m']} value={[50, 100, 200].indexOf(f.alertaM)} onChange={(i) => ff({ alertaM: [50, 100, 200][i]! })} />
       <Lab>{`Vantagem · ${f.vantagemS} s`}</Lab>
       <Seg options={['30 s', '60 s', '90 s', '2 min']} value={[30, 60, 90, 120].indexOf(f.vantagemS)} onChange={(i) => ff({ vantagemS: [30, 60, 90, 120][i]! })} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -665,7 +665,7 @@ export function FogePoderesScreen() {
     set({ foge: { ...d.foge, ...(side ? { poderesP: next } : { poderesF: next }) } });
   };
   return (
-    <Screen eyebrow="Escolhe 3 para cada lado" title="Poderes" back footer={<Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow="Escolhe 3 para cada lado" title="Poderes" back footer={<Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} />}>
       <StepsBar steps={STEPS} at={3} />
       <Seg options={[`Fugitivo ${d.foge.poderesF.length}/${POWERS_F.length}`, `Perseguidores ${d.foge.poderesP.length}/${POWERS_P.length}`]} value={side} onChange={setSide} />
       {list.map((p, i) => (
@@ -673,7 +673,7 @@ export function FogePoderesScreen() {
       ))}
       <Summary rows={[['Energia inicial', '100 ⚡'], ['Recupera', '+5 a cada 2 min'], ['Entre poderes', '45 s no mínimo']]} />
       <Note>Não se compram poderes durante a partida.</Note>
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -683,11 +683,7 @@ export function EtapasScreen() {
   const here = useHere();
   return (
     // DV2: sem cabeçalho; os passos, o mapa com as ferramentas e, por baixo, as etapas com a cor de cada uma.
-    <Screen bare flush footer={<Btn label="Regras" onPress={() => router.push('/desafio/revezamento-regras')} />}>
-      <View style={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 10 }}>
-        <StepsBar steps={STEPS} at={3} />
-      </View>
-      <RouteDrawer value={d.rota} onChange={(r) => set({ rota: r })} center={here} height={330} onBack={() => (router.canGoBack() ? router.back() : router.replace('/desafio/onde'))} />
+    <GameRouteEditor value={d.rota} onChange={r=>set({rota:r})} center={here} eyebrow={GAME[d.jogo].t} title="Percurso e etapas" footer={<Btn label="Regras" onPress={() => router.push('/desafio/revezamento-regras')} />}>
       <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, gap: 2 }}>
@@ -708,7 +704,7 @@ export function EtapasScreen() {
         </View>
         <Text style={{ fontFamily: 'Outfit_400Regular', fontSize: 12, color: C.grey }}>Zonas de transição com 60 m. A passagem só conta com entrada na zona e QR validado.</Text>
       </View>
-    </Screen>
+    </GameRouteEditor>
   );
 }
 
@@ -721,7 +717,7 @@ export function RevezamentoRegrasScreen() {
   const v = d.rev;
   const rv = (p: Partial<Draft['rev']>) => set({ rev: { ...v, ...p } });
   return (
-    <Screen eyebrow="Regras da competição" title="Regras" back footer={<Btn label="Equipas e convites" onPress={() => router.push('/desafio/equipas')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow="Regras da competição" title="Regras" back footer={<Btn label="Equipas e convites" onPress={() => router.push('/desafio/equipas')} />}>
       <StepsBar steps={STEPS} at={3} />
       <Lab>Quem escolhe o primeiro corredor</Lab>
       <Seg options={['Capitão', 'Organizador', 'Sorteio']} value={['capitao', 'organizador', 'sorteio'].indexOf(v.primeiro)} onChange={(i) => rv({ primeiro: (['capitao', 'organizador', 'sorteio'] as const)[i]! })} />
@@ -732,7 +728,7 @@ export function RevezamentoRegrasScreen() {
       <Lab>Reservas por equipa</Lab>
       <Seg options={['0', '1', '2']} value={v.reservas} onChange={(i) => rv({ reservas: i })} />
       <Summary rows={[['Espera por ausente', `${v.esperaMin} min`], ['Tempo de passagem', 'Conta para a equipa'], ['Validação', 'GPS 20 m · ritmo máx. 2:30'], ['Contestação', '24 h, com o registo GPS']]} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -747,7 +743,7 @@ export function EquipasScreen() {
   const free = d.pessoas.filter((p) => !teams.some((t) => t.ids.includes(p.id)));
   const me = useApi<any>('/eu', { refocus: false });
   return (
-    <Screen eyebrow="Revezamento" title="Equipas" back footer={<Two ratio={[1, 1.5]}><Btn2 label="Convidar amigos" href="/desafio/amigos" /><Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} /></Two>}>
+    <GameCreationMap map={draftMap(d)} eyebrow="Revezamento" title="Equipas" back footer={<Two ratio={[1, 1.5]}><Btn2 label="Convidar amigos" href="/desafio/amigos" /><Btn label="Continuar · Entrada" onPress={() => router.push('/desafio/entrada')} /></Two>}>
       <StepsBar steps={STEPS} at={3} />
       {/* Uma caixa por equipa com o contorno da cor dela: capitão, quem já está e as vagas livres. */}
       {teams.map((t, ti) => {
@@ -795,7 +791,7 @@ export function EquipasScreen() {
           { icon: 'community', t: 'Amigos', href: '/desafio/amigos' },
         ]}
       />
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -808,7 +804,7 @@ export function EntradaScreen() {
   const splits: number[][] = n >= 3 ? [[100], [70, 30], [60, 25, 15]] : [[100]];
   const [entradaTxt, setEntradaTxt] = useState(kz(d.entradaKz));
   return (
-    <Screen eyebrow={`${FORMATS[d.formato].t} · ${d.rota?.nome ?? GAME[d.jogo].t}`} title="Entrada" back footer={<Btn label="Rever desafio" onPress={() => router.push('/desafio/rever')} />}>
+    <GameCreationMap map={draftMap(d)} eyebrow={`${FORMATS[d.formato].t} · ${d.rota?.nome ?? GAME[d.jogo].t}`} title="Entrada" back footer={<Btn label="Rever desafio" onPress={() => router.push('/desafio/rever')} />}>
       <StepsBar steps={STEPS} at={4} />
       <Seg options={['Grátis', 'Com entrada', 'Patrocinado']} value={['gratis', 'paga', 'patrocinado'].indexOf(d.entrada)} onChange={(i) => set({ entrada: (['gratis', 'paga', 'patrocinado'] as const)[i]! })} />
       {d.entrada === 'paga' ? (
@@ -845,7 +841,7 @@ export function EntradaScreen() {
       </View>
       <P>Privado: só convidados e quem tiver o link. Público: aparece em Abertos perto de ti e quem quiser pede para entrar.</P>
       {d.entrada === 'paga' ? <Summary rows={[[`Menos de 2 pagos até ${fmtWhen(new Date(startDate(d).getTime() - 12 * 3600_000))}`, 'Devolvemos tudo']]} /> : null}
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -907,7 +903,7 @@ export function ReverScreen() {
     }
   });
   return (
-    <Screen eyebrow="Novo desafio" title="Rever"
+    <GameCreationMap map={draftMap(d)} eyebrow="Novo desafio" title="Rever"
       back
       footer={
         <View style={{ gap: 6 }}>
@@ -942,7 +938,7 @@ export function ReverScreen() {
       />
       <P>Ao enviar aceitas o regulamento. Cancelas sem custo até alguém pagar.</P>
       <PayFlow open={pay} target={roomId ? { para: 'sala', alvo: roomId } : null} titulo={title} onClose={() => setPay(false)} onPaid={() => router.replace(`/desafio/convites?id=${roomId}`)} note="Fica cativo até ao resultado. Se for anulado, volta sem taxa." />
-    </Screen>
+    </GameCreationMap>
   );
 }
 

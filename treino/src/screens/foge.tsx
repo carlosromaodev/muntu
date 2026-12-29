@@ -8,6 +8,7 @@ import { preloadSounds, sound } from '../sound';
 import { Icon } from '../brand';
 import { LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
+import { GameCreationMap } from './game-creation-map';
 import { QrScanner } from '../qr';
 import { Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Problem, Row, Screen, St, Toggle, Two, Txt, Up } from '../ui';
 import { Check, Choices, Composer, Countdown, IconBox, KAV, kz, MessageList, Person, Pot, QR, SegSimple, ShareScreen, StepsBar, Summary } from '../kit';
@@ -142,7 +143,7 @@ function Criar() {
   };
   const footer = step < 4 ? <Btn label={['Zona de jogo', 'Pistas e alertas', 'Poderes', 'Rever'][step]!} disabled={step === 0 && nome.trim().length < 3} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar" onPress={create} />;
   return (
-    <Screen back={step ? () => setStep(step - 1) : true} eyebrow={['Foge! · nova partida', 'Zona', 'O que os perseguidores recebem', 'Escolhe 3 para cada lado', 'Revê antes de publicar'][step]} title={['Criar partida', 'Zona', 'Pistas', 'Poderes', 'Publicar'][step]} footer={footer}>
+    <GameCreationMap map={{center:c,zoom:14,me:here,start:c,routes:[{coords:ring(c,raio),color:C.accent}],onRegion:step===1?setCentro:undefined}} back={step ? () => setStep(step - 1) : true} eyebrow={['Foge! · nova partida', 'Zona', 'O que os perseguidores recebem', 'Escolhe 3 para cada lado', 'Revê antes de publicar'][step]} title={['Criar partida', 'Zona', 'Pistas', 'Poderes', 'Publicar'][step]} footer={footer}>
       <StepsBar steps={['Geral', 'Zona', 'Pistas', 'Poderes', 'Publicar']} at={step} />
       {step === 0 ? (
         <>
@@ -167,7 +168,6 @@ function Criar() {
         </>
       ) : step === 1 ? (
         <>
-          <RealMap height={280} center={c} zoom={14} me={here} start={c} routes={[{ coords: ring(c, raio), color: C.accent }]} onRegion={setCentro} />
           <Lab>{`Raio ${km(raio, 1)} km · arrasta o mapa para mudar o centro`}</Lab>
           <Chips options={['600 m', '800 m', '1,1 km', '1,5 km', '2 km']} value={[[600, 800, 1100, 1500, 2000].indexOf(raio)]} onChange={(x) => setRaio([600, 800, 1100, 1500, 2000][x[0] ?? 2]!)} />
           <Row first left={<IconBox name="route" />} title="Rota livre" sub="O fugitivo escolhe as ruas dentro da zona" />
@@ -211,7 +211,7 @@ function Criar() {
           {err ? <Problem error={err} /> : null}
         </>
       )}
-    </Screen>
+    </GameCreationMap>
   );
 }
 
@@ -342,10 +342,9 @@ export function FogeZonaScreen() {
   const here = useHere();
   const c = r?.dados.centro ? toLL(r.dados.centro) : LUANDA;
   return (
-    <Screen back eyebrow={r?.titulo ?? 'Foge!'} title="Zona de jogo">
-      <RealMap height={360} center={c} zoom={14} me={here} start={c} routes={[{ coords: ring(c, r?.dados.raioM ?? 1100), color: C.accent }]} />
+    <GameCreationMap map={{center:c,zoom:14,me:here,start:c,routes:[{coords:ring(c,r?.dados.raioM??1100),color:C.accent}]}} back eyebrow={r?.titulo ?? 'Foge!'} title="Zona de jogo">
       <Summary rows={[['Raio', `${km(r?.dados.raioM ?? 1100, 1)} km`], ['Estás', here ? `a ${km(dist(here, c), 1)} km do centro` : 'sem GPS'], ['Fora da zona', '+30 s e aviso a todos']]} />
-    </Screen>
+    </GameCreationMap>
   );
 }
 

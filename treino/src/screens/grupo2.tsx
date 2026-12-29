@@ -1,18 +1,22 @@
-import React, { useState } from 'react';
-import { Text, TextInput, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { Pressable, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { C, T } from '../theme';
 import { haptic } from '../motion';
 import { Icon } from '../brand';
-import { Bar, Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Toggle, Two, Txt, Up } from '../ui';
+import { Bar, Btn, Btn2, Card, Chips, Empty, Face, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Toggle, Two, Txt, Up } from '../ui';
 import { ActionTiles, Check, Choice, InkHero, kz, Person, Progress, shareText, StepsBar, Summary } from '../kit';
 import { methodLabel, PayFlow, PayMethods, useQuote, type PayMethod } from '../pay';
 import { useHere } from './tabs';
 import { api } from '../lib/api';
 import { useAction, useApi } from '../lib/query';
 import { downloadFile } from '../lib/files';
-import { dayMonth, first, hhmm, initials } from '../lib/fmt';
+import { dayMonth, first, hhmm, initials, when } from '../lib/fmt';
+import { useRooms } from '../lib/rooms';
+import { GroupAction, GroupIdentity, GroupRowCard, GroupSection, Stat, GroupPanel, GroupMetric, GroupChoice, GroupToggle, GroupDetails, GROUP_ENTRY, GROUP_ROLE, groupText } from './group-design';
+import { InviteEmpty, InviteRow, InviteSearch, InviteSection, InviteSelection, normalizeInviteName } from './game-invite-picker';
+import { useSession } from '../lib/api';
 
 /* ═════════════ Grupo de corrida: página, dinheiro, membros, funções, módulos e regulamento ═════════════ */
 
@@ -45,129 +49,71 @@ function Faces({ list, n }: { list: { nome: string; cor?: string }[]; n?: number
 /* ═════════════ GR1 · Grupo (membro) ═════════════ */
 export function GrupoMembro({ id }: { id: string }) {
   const q = useApi<any>(`/grupos/${id}/pagina`);
+  const rooms = useRooms('corrida-grupo', id);
   const g = q.data;
-  if (!g) return <Screen back eyebrow="Grupo" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
+  if (!g) return <Screen back eyebrow="Comunidade" title="Grupo">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   if (!runningGroup(g.modalidade)) return <GroupUnavailable />;
-  const perms: string[] = g.eu?.permissoes ?? [];
-  const quota = g.quota;
+  const perms:string[] = g.eu?.permissoes ?? [], enabled = (key:string) => g.modulos?.[key] !== false;
+  const quota = g.quota, schedules=Array.isArray(g.horarios)?g.horarios:[], rhythms=Array.isArray(g.gruposRitmo)?g.gruposRitmo:[];
+  const upcoming=(rooms.data??[]).filter(r=>r.estado==='aberta'&&r.comeca&&Date.parse(r.comeca)>Date.now()-3600000).sort((a,b)=>Date.parse(a.comeca!)-Date.parse(b.comeca!))[0];
+  // O endpoint de salas permite a qualquer membro activo organizar uma corrida do grupo.
+  const canPlan=g.eu?.estado==='activo';
   return (
-    <Screen flush>
-      <InkHero back eyebrow={`${SPORT[g.modalidade]}${g.cidade ? ` · ${g.cidade}` : ''} · desde ${g.desde}`} title={g.nome}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <Faces list={g.rostos} />
-          <Text style={[T.small, { color: C.dkMuted }]}>{`${g.membros} membros · ${g.online} activos hoje`}</Text>
-        </View>
-        {perms.includes('gerir') ? <Mini label="Módulos" href={`/grupo-modulos?id=${id}`} /> : null}
-      </InkHero>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-        <ActionTiles
-          items={[
-            { icon: 'message', t: 'Chat', href: `/grupo-chat?id=${id}`, badge: g.chatPorLer ? String(g.chatPorLer) : undefined },
-            { icon: 'warn', t: 'Alerta', href: `/grupo-alerta?id=${id}`, tone: 'red' },
-            { icon: 'wallet', t: 'Caixa', href: `/grupo-caixa?id=${id}`, tone: 'orange' },
-            { icon: 'community', t: 'Membros', href: `/grupo-membros?id=${id}`, badge: g.pedidosPendentes ? String(g.pedidosPendentes) : undefined },
-          ]}
-        />
-        {quota ? (
-          <Card href={`/grupo-quota?id=${id}`}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Lab>Quota mensal</Lab>
-              <Txt style={T.value}>{kz(quota.valorKz)}</Txt>
-            </View>
-            <P>{quota.isento ? `Isento · ${quota.isento}` : quota.emDia ? `A tua está paga até ${dm(quota.pagaAte)}` : 'A tua quota está em atraso'}</P>
-            <Mini label={quota.emDia ? 'Adiantar' : 'Pagar'} filled={!quota.emDia} href={`/grupo-quota?id=${id}`} />
-          </Card>
-        ) : null}
-        {g.horarios.length ? (
-          <>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Lab>Horários</Lab>
-              <Mini label="Calendário ›" href="/calendario" />
-            </View>
-            {g.horarios.map((h: any, i: number) => (
-              <Row key={i} first={i === 0} left={<View style={{ width: 44 }}><Lab>{h.dia}</Lab><Txt style={T.bodyStrong}>{h.hora}</Txt></View>} title={h.local} sub={h.treino} right={i === 0 ? <St t="Próximo" tone="o" /> : undefined} href={`/corrida-grupo?criar=1&grupo=${id}`} />
-            ))}
-          </>
-        ) : null}
-        {g.gruposRitmo.length ? (
-          <>
-            <Lab>Grupos de ritmo</Lab>
-            <View style={{ flexDirection: 'row', gap: 4 }}>
-              {g.gruposRitmo.map((p: any) => (
-                <View key={p.nome} style={{ flex: 1, backgroundColor: g.eu?.grupoRitmo === p.nome ? C.ink : C.sand, padding: 10 }}>
-                  <Txt style={[T.bodyStrong, { color: g.eu?.grupoRitmo === p.nome ? C.accent : C.ink }]}>{p.nome}</Txt>
-                  <Text style={[T.small, { color: g.eu?.grupoRitmo === p.nome ? C.paper : C.muted }]}>{`${p.de}–${p.ate}`}</Text>
-                </View>
-              ))}
-            </View>
-          </>
-        ) : null}
-        {g.regulamento ? (
-          <Row title="Regulamento" sub={`${g.regulamento.regras} regras${g.regulamento.actualizado ? ` · actualizado a ${dayMonth(g.regulamento.actualizado)}` : ''}`} href={`/grupo-regulamento?id=${id}`} left={<Icon name="book" />} right={g.regulamento.mudou.length ? <St t="Novo" tone="o" /> : undefined} />
-        ) : null}
-        <Row title="Marcar corrida" sub="Convida o grupo a correr" href={`/corrida-grupo?criar=1&grupo=${id}`} left={<Icon name="run" />} />
-        <Row title="Grupo vs Grupo" sub="Desafiar outro grupo" href="/gvg" left={<Icon name="flag" />} />
-        {perms.includes('moderar') ? <Row title="Denúncias" sub="Mensagens e membros denunciados" href={`/grupo-denuncias?id=${id}`} left={<Icon name="shield" />} /> : null}
-        <Row title="Convidar" sub="Link e QR do grupo" href={`/grupo-convidar?id=${id}`} left={<Icon name="link" />} />
-      </View>
+    <Screen back eyebrow={`O teu grupo · ${g.cidade??'Comunidade'}`} title={g.nome} footer={<Btn label={g.chatPorLer?`Abrir chat · ${g.chatPorLer} por ler`:'Abrir chat do grupo'} href={`/grupo-chat?id=${id}`}/>} >
+      <GroupIdentity g={g} member/>
+      {!g.privado?<GroupAction title="Partilhar perfil do grupo" subtitle="Envia o perfil, sem revelar códigos de convite" icon="share" onPress={()=>shareText(`${g.nome} · MUNTU RUN\nmuntu-treinos://grupo?id=${encodeURIComponent(id)}`)}/>:null}
+      <GroupSection title="Próxima corrida" detail="A equipa em movimento">
+        {upcoming?<View style={{borderRadius:21,backgroundColor:C.sand,padding:16,gap:9}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Icon name="calendar" color={C.earth} size={20}/><Text style={groupText(12,600,C.earth)}>{when(upcoming.comeca!)}</Text></View><Text style={groupText(20,500)}>{upcoming.titulo}</Text><Text style={groupText(13,400,C.muted)}>{[upcoming.dados?.distanciaM?`${(upcoming.dados.distanciaM/1000).toFixed(1)} km`:null,`${upcoming.participantes} participantes`].filter(Boolean).join(' · ')}</Text><Btn2 label="Ver corrida" href={`/corrida-grupo?id=${upcoming.id}`}/></View>:<GroupAction title={canPlan?'Marcar corrida':'Sem corrida agendada'} subtitle={canPlan?'Define data e percurso com a equipa':rooms.loading?'A sincronizar agenda…':'Consulta a agenda do grupo'} icon="run" href={canPlan?`/corrida-grupo?criar=1&grupo=${id}`:'/calendario'}/>}
+        {upcoming&&canPlan?<GroupAction title="Marcar outra corrida" subtitle="Organiza uma sessão com a equipa" icon="run" href={`/corrida-grupo?criar=1&grupo=${id}`}/>:null}
+        {rooms.error?<Problem error={rooms.error} onRetry={rooms.reload}/>:null}
+      </GroupSection>
+      <GroupSection title="A tua equipa" detail={`${g.membros??0} membros`}>
+        <GroupAction title="Membros e funções" subtitle="Conhece a equipa e as funções de cada pessoa" icon="community" href={`/grupo-membros?id=${id}`} badge={g.pedidosPendentes}/>
+        <GroupAction title="Convidar pessoas" subtitle="Partilha o convite, link e código do grupo" icon="link" href={`/grupo-convidar?id=${id}`}/>
+        {enabled('sos')?<GroupAction title="Alerta ao grupo" subtitle="Avisa os colegas quando precisares de apoio" icon="warn" danger href={`/grupo-alerta?id=${id}`}/>:null}
+      </GroupSection>
+      {enabled('horarios')&&schedules.length>0?<GroupSection title="Horários fixos" action={{label:'Calendário',onPress:()=>router.push('/calendario')}}>{schedules.map((h:any,i:number)=><View key={i} style={{borderRadius:20,backgroundColor:C.paper,borderWidth:1,borderColor:C.line,padding:11,gap:12,flexDirection:'row',alignItems:'center'}}><View style={{width:67,minHeight:56,borderRadius:15,backgroundColor:C.sand,alignItems:'center',justifyContent:'center',gap:3}}><Text style={groupText(10,600,C.earth)}>{h.dia}</Text><Text style={groupText(16,500)}>{h.hora}</Text></View><View style={{flex:1,minWidth:0,gap:4}}><Text style={groupText(15,500)}>{h.local}</Text><Text style={groupText(12,400,C.muted)}>{h.treino}</Text></View></View>)}</GroupSection>:null}
+      {enabled('ritmos')&&rhythms.length>0?<GroupSection title="Grupos de ritmo" detail={g.eu?.grupoRitmo?'O teu ritmo · '+g.eu.grupoRitmo:'Ajusta a corrida ao teu ritmo'}><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{rhythms.map((p:any)=><View key={p.nome} style={{flexGrow:1,flexBasis:'29%',minWidth:81,borderRadius:18,backgroundColor:g.eu?.grupoRitmo===p.nome?C.ink:C.sand,padding:12,gap:5}}><Text style={groupText(18,500,g.eu?.grupoRitmo===p.nome?C.paper:C.ink)}>{p.nome}</Text><Text style={groupText(12,400,g.eu?.grupoRitmo===p.nome?C.dkMuted:C.muted)}>{p.de}–{p.ate}/km</Text></View>)}</View></GroupSection>:null}
+      {enabled('desafios')?<GroupSection title="Competir em equipa"><GroupAction title="Grupo vs Grupo" subtitle="Abre a competição de equipas" icon="flag" href="/gvg"/></GroupSection>:null}
+      {(quota||enabled('caixaAberta')||perms.includes('caixa')||perms.includes('cobrar'))?<GroupSection title="Finanças do grupo">
+        {quota?<GroupAction primary title={kz(quota.valorKz)+' por mês'} subtitle={quota.isento?`Isento · ${quota.isento}`:quota.emDia?`Quota paga até ${dm(quota.pagaAte)}`:'Quota em atraso'} badge={quota.emDia?'Em dia':undefined} icon="wallet" href={`/grupo-quota?id=${id}`}/>:null}
+        {enabled('caixaAberta')||perms.includes('caixa')||perms.includes('cobrar')?<GroupAction title="Caixa e cobranças" subtitle="Consultar entradas, despesas e cobranças abertas" icon="bank" href={`/grupo-caixa?id=${id}`}/>:null}
+      </GroupSection>:null}
+      {(g.regulamento||perms.includes('gerir')||perms.includes('moderar'))?<GroupSection title="Organização">
+        {g.regulamento?<GroupAction title="Regulamento" subtitle={`${g.regulamento.regras} regras${g.regulamento.actualizado?' · actualizado '+dayMonth(g.regulamento.actualizado):''}`} badge={g.regulamento.mudou?.length?'Novo':undefined} icon="book" href={`/grupo-regulamento?id=${id}`}/>:null}
+        {perms.includes('gerir')?<GroupAction title="Funções e permissões" subtitle="Define o acesso de cada função" icon="shield" href={`/grupo-funcoes?id=${id}`}/>:null}
+        {perms.includes('gerir')?<GroupAction title="Módulos" subtitle="Configura o que está disponível no grupo" icon="settings" href={`/grupo-modulos?id=${id}`}/>:null}
+        {perms.includes('moderar')?<GroupAction title="Denúncias" subtitle="Mensagens e membros denunciados" icon="shield" href={`/grupo-denuncias?id=${id}`}/>:null}
+      </GroupSection>:null}
     </Screen>
   );
 }
 
 /* ═════════════ FU4 · Pedido de entrada (convidado) ═════════════ */
 export function PedidoEntrada({ id }: { id: string }) {
-  const q = useApi<any>(`/grupos/${id}/pagina`);
-  const [aceito, setAceito] = useState(false);
-  const [emNome, setEmNome] = useState('');
-  const [emTel, setEmTel] = useState('');
-  const [done, setDone] = useState<any>(null);
-  const ask = useAction(async () => setDone(await api(`/grupos/${id}/pedir`, { method: 'POST', body: { aceitaRegulamento: aceito, emergencia: emNome && emTel ? { nome: emNome, telefone: emTel } : undefined } })));
-  const g = q.data;
-  if (!g) return <Screen back eyebrow="Grupo" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
-  if (!runningGroup(g.modalidade)) return <GroupUnavailable />;
-  if (g.eu?.estado === 'activo') return <GrupoMembro id={id} />;
-  const pending = g.eu?.estado === 'pendente' || done?.estado === 'pendente';
-  return (
-    <Screen flush footer={done?.estado === 'activo' ? <Btn label="Abrir o grupo" onPress={() => q.reload()} /> : pending ? <Btn2 label="Voltar" onPress={() => router.back()} /> : <Two><Btn2 label="Agora não" onPress={() => (router.canGoBack() ? router.back() : router.replace('/comunidade'))} /><Btn label={ask.busy ? 'A enviar…' : g.entrada === 'aprovacao' ? 'Pedir entrada' : 'Entrar'} disabled={ask.busy || g.entrada === 'convite' || (!!g.regulamento?.regras && !aceito)} onPress={ask.run} /></Two>}>
-      <InkHero back eyebrow={`Grupo de ${SPORT[g.modalidade]?.toLowerCase()}${g.cidade ? ` · ${g.cidade}` : ''}`} title={g.nome}>
-        <Faces list={g.rostos} n={g.membros} />
-      </InkHero>
-      <View style={{ paddingHorizontal: 24, paddingVertical: 14, gap: 12 }}>
-        {g.descricao ? <Card><Lab>{g.convidadoPor ? `${first(g.convidadoPor)} convidou-te` : 'Sobre o grupo'}</Lab><P>{`“${g.descricao}”`}</P></Card> : null}
-        <View style={{ flexDirection: 'row', gap: 4 }}>
-          {[
-            [String(g.treinosSemana), 'Corridas/sem.'],
-            [g.gruposRitmo.length ? `${g.gruposRitmo[0].de}–${g.gruposRitmo[g.gruposRitmo.length - 1].ate}` : 'Todos', 'Ritmos /km'],
-            [g.quota ? kz(g.quota.valorKz) : 'Grátis', 'Quota/mês'],
-          ].map(([n, l]) => (
-            <View key={l} style={{ flex: 1, backgroundColor: C.sand, padding: 10 }}>
-              <Txt style={T.bodyStrong}>{n}</Txt>
-              <Lab>{l}</Lab>
-            </View>
-          ))}
-        </View>
-        {g.horarios.map((h: any, i: number) => (
-          <Row key={i} first={i === 0} left={<View style={{ width: 44 }}><Lab>{h.dia}</Lab><Txt style={T.bodyStrong}>{h.hora}</Txt></View>} title={h.local} sub={h.treino} />
-        ))}
-        {g.entrada === 'aprovacao' ? <P>Um admin aprova, normalmente no mesmo dia.</P> : null}
-        {g.quota?.semanasGratis ? <P>{`${g.quota.semanasGratis} semanas grátis. Depois ${kz(g.quota.valorKz)} por mês.`}</P> : null}
-        {g.regulamento?.regras ? (
-          <Row title="Aceito o regulamento" sub={`${g.regulamento.regras} regras`} href={`/grupo-regulamento?id=${id}`} right={<Check on={aceito} onPress={() => setAceito(!aceito)} />} />
-        ) : null}
-        {g.termo ? (
-          <>
-            <Lab>Contacto de emergência</Lab>
-            <Two>
-              <Input label="Nome" value={emNome} onChangeText={setEmNome} />
-              <Input label="Telemóvel" value={emTel} onChangeText={setEmTel} keyboardType="phone-pad" />
-            </Two>
-          </>
-        ) : null}
-        {pending ? <Note tone="a">O teu pedido está à espera de aprovação.</Note> : g.entrada === 'convite' ? <Note tone="a">Este grupo é só por convite.</Note> : null}
-        {ask.error ? <Note tone="r">{ask.error}</Note> : null}
-      </View>
-    </Screen>
-  );
+  const q=useApi<any>(`/grupos/${id}/pagina`);
+  const [aceito,setAceito]=useState(false),[emNome,setEmNome]=useState(''),[emTel,setEmTel]=useState(''),[done,setDone]=useState<any>(null);
+  const ask=useAction(async()=>setDone(await api(`/grupos/${id}/pedir`,{method:'POST',body:{aceitaRegulamento:aceito,emergencia:emNome.trim()&&emTel.trim()?{nome:emNome.trim(),telefone:emTel.trim()}:undefined}})));
+  const g=q.data;
+  if(!g)return <Screen back eyebrow="Comunidade" title="Grupo">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+  if(!runningGroup(g.modalidade))return <GroupUnavailable/>;
+  if(g.eu?.estado==='activo')return <GrupoMembro id={id}/>;
+  const pending=g.eu?.estado==='pendente'||done?.estado==='pendente',schedules=Array.isArray(g.horarios)?g.horarios:[],rhythms=Array.isArray(g.gruposRitmo)?g.gruposRitmo:[];
+  return <Screen back eyebrow="Descobrir grupos" title={g.nome} footer={done?.estado==='activo'?<Btn label="Abrir o grupo" onPress={q.reload}/>:pending?<Btn2 label="Voltar" onPress={()=>router.canGoBack()?router.back():router.replace('/comunidade')}/>:<Two><Btn2 label="Agora não" onPress={()=>router.canGoBack()?router.back():router.replace('/comunidade')}/><Btn label={ask.busy?'A enviar…':g.entrada==='aprovacao'?'Pedir entrada':'Entrar'} disabled={ask.busy||g.entrada==='convite'||(!!g.regulamento?.regras&&!aceito)||(!!emNome.trim()!==!!emTel.trim())} onPress={ask.run}/></Two>}>
+    <GroupIdentity g={g} member={false}/>
+    {!g.privado?<GroupAction title="Partilhar perfil do grupo" subtitle="Mostra esta equipa a outros corredores" icon="share" onPress={()=>shareText(`${g.nome} · MUNTU RUN\nmuntu-treinos://grupo?id=${encodeURIComponent(id)}`)}/>:null}
+    <GroupSection title="Sobre a equipa"><View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><Stat label="Quota/mês" value={g.quota?kz(g.quota.valorKz):'Grátis'}/><Stat label="Ritmos /km" value={rhythms.length?`${rhythms[0].de}–${rhythms.at(-1).ate}`:'Todos'}/><Stat label="Idade mínima" value={g.idadeMinima?`${g.idadeMinima} anos`:'—'}/></View>
+      {g.entrada==='aprovacao'?<Note>O pedido fica à espera de aprovação da equipa.</Note>:null}
+      {g.quota?.semanasGratis?<Note>{`${g.quota.semanasGratis} semanas grátis. Depois ${kz(g.quota.valorKz)} por mês.`}</Note>:null}
+    </GroupSection>
+    {schedules.length>0?<GroupSection title="Horários">{schedules.map((h:any,i:number)=><View key={i} style={{borderRadius:18,padding:12,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',gap:12}}><View style={{width:65,borderRadius:14,padding:8,backgroundColor:C.sand,alignItems:'center'}}><Text style={groupText(11,600,C.earth)}>{h.dia}</Text><Text style={groupText(16,500)}>{h.hora}</Text></View><View style={{flex:1,minWidth:0,gap:4}}><Text style={groupText(15,500)}>{h.local}</Text><Text style={groupText(12,400,C.muted)}>{h.treino}</Text></View></View>)}</GroupSection>:null}
+    {!pending&&done?.estado!=='activo'&&g.entrada!=='convite'?<>
+      {g.regulamento?.regras?<GroupSection title="Antes de entrar"><GroupAction title="Ler regulamento" subtitle={`${g.regulamento.regras} regras`} icon="book" href={`/grupo-regulamento?id=${id}`}/><Toggle title="Aceito o regulamento" value={aceito} onChange={setAceito}/></GroupSection>:null}
+      {g.termo?<GroupSection title="Contacto de emergência" detail="Utiliza o contacto já registado ou indica um novo."><Input label="Nome" value={emNome} onChangeText={setEmNome}/><Input label="Telemóvel" value={emTel} onChangeText={setEmTel} keyboardType="phone-pad"/></GroupSection>:null}
+    </>:null}
+    {pending?<Note tone="a">O teu pedido está à espera de aprovação.</Note>:g.entrada==='convite'?<Note tone="a">Este grupo é só por convite. Pede um código a quem o gere.</Note>:null}
+    {ask.error?<Note tone="r">{ask.error}</Note>:null}
+  </Screen>;
 }
 
 /* ═════════════ GR5 · Cobranças e caixa ═════════════ */
@@ -177,22 +123,20 @@ export function CaixaScreen() {
   const c = q.data;
   if (!c) return <Screen back eyebrow="Caixa" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   return (
-    <Screen back eyebrow={`Caixa · ${c.grupo}`} title={kz(c.saldo)} footer={c.podeCobrar ? <Btn label="Nova cobrança" href={`/grupo-cobrar?id=${id}`} /> : <Btn label="A minha quota" href={`/grupo-quota?id=${id}`} />}>
-      <View style={{ flexDirection: 'row', gap: 4 }}>
+    <Screen back eyebrow={`Caixa · ${c.grupo}`} title="Caixa do grupo" footer={c.podeCobrar ? <Btn label="Nova cobrança" href={`/grupo-cobrar?id=${id}`} /> : <Btn label="A minha quota" href={`/grupo-quota?id=${id}`} />}>
+      <GroupMetric title="Saldo da caixa" value={kz(c.saldo)} detail="Entradas, saídas e recebimentos" icon="bank"/>
+      <View style={{ flexDirection: 'row', gap: 8, flexWrap:'wrap' }}>
         {[
           [`+${kz(c.entrouMes).replace(' Kz', '')}`, 'Entrou este mês'],
           [`−${kz(c.saiuMes).replace(' Kz', '')}`, 'Saiu este mês'],
           [kz(c.porReceber).replace(' Kz', ''), 'Por receber'],
         ].map(([n, l]) => (
-          <View key={l} style={{ flex: 1, backgroundColor: C.sand, padding: 10 }}>
-            <Txt style={T.bodyStrong}>{n}</Txt>
-            <Lab>{l}</Lab>
-          </View>
+          <Stat key={l} label={l} value={n}/>
         ))}
       </View>
-      <Lab>{`Cobranças abertas · ${c.cobrancas.length}`}</Lab>
+      <GroupSection title="Cobranças abertas" detail={`${c.cobrancas.length} cobrança(s)`}>
       {c.cobrancas.map((x: any, i: number) => (
-        <Card key={x.id} href={x.tipo === 'quota' ? `/grupo-cobranca?id=${x.id}` : `/grupo-cobranca?id=${x.id}`}>
+        <Card key={x.id} style={{borderRadius:20,padding:15}} href={`/grupo-cobranca?id=${x.id}`}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Lab>{{ quota: 'Quota mensal', inscricao: 'Inscrição', compra: 'Compra', meta: 'Meta' }[x.tipo as string]}</Lab>
             <Text style={T.small}>{x.pessoas}</Text>
@@ -201,9 +145,9 @@ export function CaixaScreen() {
           <Progress left={`${kz(x.pago)} de ${kz(x.alvo)}`} right={x.extra ?? x.sub} pct={(x.pago / Math.max(1, x.alvo)) * 100} />
         </Card>
       ))}
-      {!c.cobrancas.length ? <P>Sem cobranças abertas.</P> : null}
+      {!c.cobrancas.length ? <Empty title="Sem cobranças abertas"/> : null}</GroupSection>
       {c.atraso.n ? <Row title={`${c.atraso.n} quotas em atraso`} sub={kz(c.atraso.valorKz)} href={`/grupo-membros?id=${id}&filtro=atraso`} right={c.podeCobrar ? <Mini label="Cobrar" filled href={`/grupo-membros?id=${id}&filtro=atraso`} /> : undefined} /> : null}
-      <Btn2 label="Extracto" onPress={() => downloadFile(`/grupos/${id}/caixa/extracto.csv`, 'caixa-grupo.csv').catch(() => {})} />
+      <GroupAction title="Extrato da caixa" subtitle="Exportar movimentos em CSV" icon="download" onPress={() => downloadFile(`/grupos/${id}/caixa/extracto.csv`, 'caixa-grupo.csv').catch(() => {})}/>
     </Screen>
   );
 }
@@ -214,6 +158,8 @@ export function CobrarScreen() {
   const [tipo, setTipo] = useState(1);
   const people = useApi<any>(`/grupos/${id}/pessoas`);
   const n = people.data?.contagem.todos ?? 0;
+  const caja = useApi<any>(`/grupos/${id}/pagina`);
+  const canCharge=caja.data?.eu?.permissoes?.includes("cobrar")===true;
   const [f, setF] = useState<any>({ valorKz: 5000, dia: 5, multaKz: 500, multaDia: 10, suspender: true, isCap: true, isEst: false, isLes: true, gratis: 2, prova: '', provaValor: 8000, prazo: 10, so: 0, aceitar: ['carteira', 'express', 'referencia'], inscrever: true, lembretes: true, artigo: '', fornecedor: '', preco: 6500, fecha: 14, tamanhos: ['S', 'M', 'L', 'XL'], minimo: 30, objectivo: '', metaKz: 250000, ate: 60, contrib: 0, sugerida: 2000, nomes: true, comprov: true, seFalhar: 0 });
   const set = (p: any) => setF({ ...f, ...p });
   const inDays = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString();
@@ -231,23 +177,27 @@ export function CobrarScreen() {
     router.replace(t === 'quota' ? `/grupo-caixa?id=${id}` : `/grupo-cobranca?id=${r.id}`);
   });
   const total = n * f.provaValor;
+  const valid=[f.valorKz>0,f.prova.trim().length>1&&f.provaValor>0&&f.aceitar.length>0,f.artigo.trim().length>1&&f.preco>0&&f.tamanhos.length>0&&f.minimo>0,f.objectivo.trim().length>1&&f.metaKz>0][tipo];
   const label = ['Activar quota mensal', `Enviar a ${n} membros`, 'Abrir encomenda', 'Lançar meta'][tipo]!;
   const methods: [string, string][] = [['express', 'Express'], ['referencia', 'Referência'], ['transferencia', 'Transferência'], ['numerario', 'Numerário']];
   return (
-    <Screen back eyebrow="Nova cobrança" title="Cobrar" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : label} onPress={send.run} /></View>}>
-      <Seg options={['Quota', 'Inscrição', 'Compra', 'Meta']} value={tipo} onChange={setTipo} />
+    <Screen back eyebrow="Nova cobrança" title="Cobrar" footer={<View style={{ gap: 6 }}>{send.error ? <Note tone="r">{send.error}</Note> : null}<Btn label={send.busy ? 'A enviar…' : label} disabled={send.busy||!valid||!canCharge} onPress={send.run} /></View>}>
+      <GroupMetric title="Organização financeira" value={['Quota','Inscrição','Compra','Meta'][tipo]!} detail={['Mensalidade recorrente','Inscrições numa prova','Encomendas coletivas','Objetivo em conjunto'][tipo]} icon="wallet"/>
+      {caja.error?<Problem error={caja.error} onRetry={caja.reload}/>:null}
+      {caja.data&&!canCharge?<Note tone="a">A tua função não permite criar cobranças neste grupo.</Note>:null}
+      <GroupSection title="Tipo de cobrança"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{['Quota','Inscrição','Compra','Meta'].map((label,i)=><View key={label} style={{flexBasis:'47%',flexGrow:1}}><GroupChoice t={label} on={tipo===i} onPress={()=>setTipo(i)}/></View>)}</View></GroupSection>
       {tipo === 0 ? (
         <>
           <P>Recorrente. Cobra no mesmo dia todos os meses, com recibo automático.</P>
           <Input label="Valor (Kz)" value={String(f.valorKz)} onChangeText={(t) => set({ valorKz: Number(t.replace(/\D/g, '')) || 0 })} keyboardType="number-pad" />
-          <Summary rows={[['Cobrar ao dia', `${f.dia} de cada mês`], ['Adiantar meses', 'Até 12 · 3 ou mais com desconto']]} />
-          <Toggle title="Multa por atraso" sub={`${kz(f.multaKz)} depois do dia ${f.multaDia}`} value={f.multaKz > 0} onChange={(v) => set({ multaKz: v ? 500 : 0 })} />
-          <Toggle title="Suspender após 30 dias" sub="Sai dos treinos até regularizar" value={f.suspender} onChange={(v) => set({ suspender: v })} />
+          <GroupDetails rows={[['Cobrar ao dia', `${f.dia} de cada mês`], ['Adiantar meses', 'Até 12 · 3 ou mais com desconto']]} />
+          <GroupToggle title="Multa por atraso" sub={`${kz(f.multaKz)} depois do dia ${f.multaDia}`} value={f.multaKz > 0} onChange={(v) => set({ multaKz: v ? 500 : 0 })} />
+          <GroupToggle title="Suspender após 30 dias" sub="Sai dos treinos até regularizar" value={f.suspender} onChange={(v) => set({ suspender: v })} />
           <Lab>Isenções</Lab>
-          <Toggle title="Capitães" value={f.isCap} onChange={(v) => set({ isCap: v })} />
-          <Toggle title="Estudantes −50%" value={f.isEst} onChange={(v) => set({ isEst: v })} />
-          <Toggle title="Lesionados" value={f.isLes} onChange={(v) => set({ isLes: v })} />
-          <Summary rows={[['Semanas grátis a quem entra', String(f.gratis)], ['Previsão', `${kz(n * f.valorKz)} por mês`]]} />
+          <GroupToggle title="Capitães" value={f.isCap} onChange={(v) => set({ isCap: v })} />
+          <GroupToggle title="Estudantes −50%" value={f.isEst} onChange={(v) => set({ isEst: v })} />
+          <GroupToggle title="Lesionados" value={f.isLes} onChange={(v) => set({ isLes: v })} />
+          <GroupDetails rows={[['Semanas grátis a quem entra', String(f.gratis)], ['Previsão', `${kz(n * f.valorKz)} por mês`]]} />
         </>
       ) : null}
       {tipo === 1 ? (
@@ -263,9 +213,9 @@ export function CobrarScreen() {
               <Mini key={k} label={t} filled={f.aceitar.includes(k)} onPress={() => set({ aceitar: f.aceitar.includes(k) ? f.aceitar.filter((x: string) => x !== k) : [...f.aceitar, k] })} />
             ))}
           </View>
-          <Toggle title="Inscrever ao pagar" sub="O MUNTU RUN envia nome, BI e tamanho à organização" value={f.inscrever} onChange={(v) => set({ inscrever: v })} />
-          <Toggle title="Lembretes por SMS" sub="2 dias antes e no dia do prazo" value={f.lembretes} onChange={(v) => set({ lembretes: v })} />
-          <Summary rows={[[`${n} × ${kz(f.provaValor)}`, kz(total)], ['Taxa 1,5%', `${kz(Math.round(total * 0.015))}, paga pelo grupo`]]} />
+          <GroupToggle title="Inscrever ao pagar" sub="O MUNTU RUN envia nome, BI e tamanho à organização" value={f.inscrever} onChange={(v) => set({ inscrever: v })} />
+          <GroupToggle title="Lembretes por SMS" sub="2 dias antes e no dia do prazo" value={f.lembretes} onChange={(v) => set({ lembretes: v })} />
+          <GroupDetails rows={[[`${n} × ${kz(f.provaValor)}`, kz(total)], ['Taxa 1,5%', `${kz(Math.round(total * 0.015))}, paga pelo grupo`]]} />
         </>
       ) : null}
       {tipo === 2 ? (
@@ -281,7 +231,7 @@ export function CobrarScreen() {
             ))}
           </View>
           <Input label="Mínimo de peças" value={String(f.minimo)} onChangeText={(t) => set({ minimo: Number(t.replace(/\D/g, '')) || 1 })} keyboardType="number-pad" />
-          <Summary rows={[['Se não chegar', 'Devolvemos a todos'], ['Pagar ao fornecedor', 'Na entrega · o dinheiro fica cativo até confirmares'], ['Entrega', 'Treino de sábado']]} />
+          <GroupDetails rows={[['Se não chegar', 'Devolvemos a todos'], ['Pagar ao fornecedor', 'Na entrega · o dinheiro fica cativo até confirmares'], ['Entrega', 'Treino de sábado']]} />
         </>
       ) : null}
       {tipo === 3 ? (
@@ -291,8 +241,8 @@ export function CobrarScreen() {
           <Input label="Meta (Kz)" value={String(f.metaKz)} onChangeText={(t) => set({ metaKz: Number(t.replace(/\D/g, '')) || 0 })} keyboardType="number-pad" />
           <Lab>Contribuição</Lab>
           <Seg options={['Livre', 'Fixa', `Sugerida ${kz(f.sugerida).replace(' Kz', '')}`]} value={f.contrib} onChange={(i) => set({ contrib: i })} />
-          <Toggle title="Mostrar quem contribuiu" sub="Nome e valor na página da meta" value={f.nomes} onChange={(v) => set({ nomes: v })} />
-          <Toggle title="Comprovativo obrigatório" sub="A factura da compra fica na caixa" value={f.comprov} onChange={(v) => set({ comprov: v })} />
+          <GroupToggle title="Mostrar quem contribuiu" sub="Nome e valor na página da meta" value={f.nomes} onChange={(v) => set({ nomes: v })} />
+          <GroupToggle title="Comprovativo obrigatório" sub="A factura da compra fica na caixa" value={f.comprov} onChange={(v) => set({ comprov: v })} />
           <Lab>Se a meta falhar</Lab>
           <Seg options={['Devolver a todos', 'Fica na caixa']} value={f.seFalhar} onChange={(i) => set({ seFalhar: i })} />
         </>
@@ -305,7 +255,9 @@ export function CobrarScreen() {
 export function CobrancaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const q = useApi<any>(`/cobrancas/${id}`);
+  const me=useSession(s=>s.userId);
   const [tab, setTab] = useState(0);
+  const [confirmation,setConfirmation]=useState<{label:string;path:string;body?:unknown}|null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const act = useAction(async (path: string, body?: unknown) => {
     const r = await api<any>(`/cobrancas/${id}/${path}`, { method: 'POST', body });
@@ -313,20 +265,23 @@ export function CobrancaScreen() {
     else q.setData(r);
   });
   const c = q.data;
+  const group=useApi<any>(c?.grupoId?`/grupos/${c.grupoId}/pagina`:null);
+  const ask=(label:string,path:string,body?:unknown)=>setConfirmation({label,path,body});
+  const confirmUi=confirmation?<GroupPanel><Text style={groupText(17,500)}>{confirmation.label}</Text><Text style={groupText(13,400,C.muted)}>Confirma antes de executar esta ação.</Text><Two><Btn2 label="Cancelar" onPress={()=>setConfirmation(null)}/><Btn label="Confirmar" disabled={act.busy} onPress={async()=>{await act.run(confirmation.path,confirmation.body);setConfirmation(null)}}/></Two></GroupPanel>:null;
+  const feedback=<>{msg?<Note tone="g">{msg}</Note>:null}{act.error?<Note tone="r">{act.error}</Note>:null}{confirmUi}</>;
   if (!c) return <Screen back eyebrow="Cobrança" title="…">{q.error ? <Problem error={q.error} onRetry={q.reload} /> : <Loading />}</Screen>;
   const d = c.dados;
   const pct = (c.recebido / Math.max(1, c.alvo ?? c.recebido)) * 100;
   if (c.tipo === 'meta')
     return (
       <Screen back eyebrow={`Meta do grupo · até ${dm(d.ate)}`} title={c.titulo} footer={<Two><Btn2 label="Partilhar" onPress={() => shareText(`${c.grupo}: ${c.titulo} · ${kz(c.recebido)} de ${kz(c.alvo)}`)} /><Btn label="Contribuir" disabled={c.estado !== 'aberta'} href={`/grupo-contribuir?id=${id}`} /></Two>}>
-        <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 36 }}>{kz(c.recebido)}</Txt>
-        <P>{`de ${kz(c.alvo)} · ${c.contribuiram} contribuíram · faltam ${kz(c.falta)}`}</P>
+        <GroupMetric title="Contribuições recebidas" value={kz(c.recebido)} detail={`de ${kz(c.alvo)} · ${c.contribuiram} contribuíram · faltam ${kz(c.falta)}`}/>
         <Bar pct={pct} />
         {d.descricao ? <P>{d.descricao}</P> : null}
         {d.orcamento?.length ? (
           <>
             <Lab>Orçamento</Lab>
-            <Summary rows={d.orcamento.map((o: any) => [`${o.t}${o.s ? ` · ${o.s}` : ''}`, kz(o.kz)] as [string, string])} />
+            <GroupDetails rows={d.orcamento.map((o: any) => [`${o.t}${o.s ? ` · ${o.s}` : ''}`, kz(o.kz)] as [string, string])} />
           </>
         ) : null}
         <Lab>Últimas contribuições</Lab>
@@ -334,14 +289,17 @@ export function CobrancaScreen() {
           <Person key={i} first={i === 0} name={u.nome} color={u.cor} sub={u.em ? dayMonth(u.em) : ''} right={<Txt style={T.bodyStrong}>{kz(u.valor)}</Txt>} />
         ))}
         {c.estado !== 'aberta' ? <Note tone="g">{d.atingida ? 'Meta atingida. O dinheiro entrou na caixa.' : 'Meta fechada.'}</Note> : null}
-        {c.podeGerir && c.estado === 'aberta' ? <Btn2 label="Fechar meta" onPress={() => act.run('fechar')} /> : null}
+        {c.podeGerir && c.estado === 'aberta' ? <Btn2 label="Fechar meta" onPress={() => ask('Fechar meta','fechar')} /> : null}{feedback}
       </Screen>
     );
   if (c.tipo === 'compra') {
     const steps = ['aberta', 'fechada', 'producao', 'entrega', 'entregue'];
+    const current=d.estadoCompra??'aberta';
+    const supplier=group.data?.eu?.permissoes?.includes('pagarFornecedores');
+    const next=current==='fechada'?'producao':current==='producao'?'entrega':current==='entrega'&&supplier?'entregue':null;
     return (
-      <Screen back eyebrow={`Compra em grupo · ${kz(d.precoKz)}`} title={c.titulo} footer={c.podeGerir && c.estado === 'aberta' ? <Two><Btn2 label="Fechar já" onPress={() => act.run('fechar')} /><Btn label="Confirmar entrega" onPress={() => act.run('estado', { estado: 'entregue' })} /></Two> : <Btn label="Encomendar" disabled={c.estado !== 'aberta'} href={`/grupo-contribuir?id=${id}`} />}>
-        <P>{`${c.pecas} peças · ${kz(c.recebido)} · ${d.fornecedor || 'fornecedor'} · fecha a ${dm(d.fecha)}`}</P>
+      <Screen back eyebrow={`Compra em grupo · ${kz(d.precoKz)}`} title={c.titulo} footer={c.estado==='aberta'&&current==='aberta'?(c.podeGerir?<Two><Btn2 label="Fechar encomenda" onPress={()=>ask('Fechar encomenda','fechar')}/><Btn label="Encomendar" href={`/grupo-contribuir?id=${id}`}/></Two>:<Btn label="Encomendar" href={`/grupo-contribuir?id=${id}`}/>):next&&c.estado==='aberta'&&c.podeGerir?<Btn label={next==='entregue'?'Confirmar entrega':next==='producao'?'Marcar em produção':'Marcar em entrega'} onPress={()=>ask(next==='entregue'?'Confirmar entrega e pagamento ao fornecedor':'Atualizar estado da encomenda','estado',{estado:next})}/>:undefined}>
+        <GroupMetric title="Encomendas" value={`${c.pecas} peças`} detail={`${kz(c.recebido)} · ${d.fornecedor || 'fornecedor'} · fecha a ${dm(d.fecha)}`} icon="gift"/>
         <Progress left={`Mínimo ${d.minimo}`} right={`${c.pecas} de ${d.minimo}`} pct={(c.pecas / Math.max(1, d.minimo)) * 100} />
         <Lab>Por tamanho</Lab>
         <View style={{ flexDirection: 'row', gap: 4 }}>
@@ -353,11 +311,11 @@ export function CobrancaScreen() {
           ))}
         </View>
         <StepsBar steps={['Aberta', 'Fechada', 'Produção', 'Entrega', 'Entregue']} at={Math.max(0, steps.indexOf(d.estadoCompra ?? 'aberta'))} />
-        <Summary rows={[['Cativo até à entrega', kz(c.cativo)], ['Fornecedor recebe', 'Ao confirmares a entrega']]} />
+        <GroupDetails rows={[['Cativo até à entrega', kz(c.cativo)], ['Fornecedor recebe', 'Ao confirmares a entrega']]} />
         {c.lista.map((x: any, i: number) => (
           <Person key={`${x.atletaId}${i}`} first={i === 0} name={x.nome} color={x.cor} sub={x.tamanho ? `${x.tamanho} · pago ${x.em ? dayMonth(x.em) : ''}` : 'por pagar'} status={x.estado === 'pago' ? 'Pago' : undefined} tone="g" right={x.estado !== 'pago' && c.podeGerir ? <Mini label="Lembrar" onPress={() => act.run('lembrar')} /> : undefined} />
         ))}
-        {msg ? <Note tone="g">{msg}</Note> : null}
+        {feedback}
       </Screen>
     );
   }
@@ -377,24 +335,23 @@ export function CobrancaScreen() {
         {lists[tab].map((m: any, i: number) => (
           <Person key={m.atletaId} first={i === 0} name={m.nome} color={m.cor} sub={tab === 0 ? `${m.meses} ${m.meses === 1 ? 'mês' : 'meses'} · ${kz(m.devidoKz)}${m.multaKz ? ` com multa ${kz(m.multaKz)}` : ''}` : tab === 3 ? m.isento : `Paga até ${dm(m.pagaAte)}`} onPress={c.podeGerir ? () => router.push(`/grupo-pessoa?id=${c.grupoId}&atleta=${m.atletaId}`) : undefined} />
         ))}
-        <Summary rows={[['Lembrete automático', 'Dias 8 e 15, por SMS'], ['Multa por atraso', d.multaKz ? `${kz(d.multaKz)} depois do dia ${d.multaDia}` : 'Sem multa']]} />
-        {msg ? <Note tone="g">{msg}</Note> : null}
+        <GroupDetails rows={[['Lembrete automático', 'Dias 8 e 15, por SMS'], ['Multa por atraso', d.multaKz ? `${kz(d.multaKz)} depois do dia ${d.multaDia}` : 'Sem multa']]} />
+        {feedback}
       </Screen>
     );
   }
   const tabs = [c.lista, c.lista.filter((x: any) => ['falta', 'parcial'].includes(x.estado)), c.lista.filter((x: any) => ['pago', 'inscrito'].includes(x.estado))];
   return (
-    <Screen back eyebrow={`Cobrança · inscrição · ${kz(d.valorKz)}`} title={c.titulo} footer={c.podeGerir && c.estado === 'aberta' ? <Two><Btn2 label={`Lembrar ${c.falta}`} onPress={() => act.run('lembrar')} /><Btn label="Fechar e inscrever" onPress={() => act.run('fechar')} /></Two> : c.lista.find((x: any) => x.atletaId && x.estado === 'falta') ? <Btn label="Pagar a minha" href={`/grupo-contribuir?id=${id}`} /> : undefined}>
-      <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 34 }}>{kz(c.recebido)}</Txt>
-      <P>{`de ${kz(c.alvo)} · ${c.pagaram} de ${c.lista.length} pagaram · fecha ${dm(d.prazo)} às ${d.prazo ? hhmm(d.prazo) : ''}`}</P>
+    <Screen back eyebrow={`Cobrança · inscrição · ${kz(d.valorKz)}`} title={c.titulo} footer={c.podeGerir && c.estado === 'aberta' ? <Two><Btn2 label={`Lembrar ${c.falta}`} onPress={() => act.run('lembrar')} /><Btn label="Fechar e inscrever" onPress={() => ask('Fechar cobrança','fechar')} /></Two> : c.estado==='aberta' && c.lista.find((x: any) => x.atletaId===me && ['falta','parcial'].includes(x.estado)) ? <Btn label="Pagar a minha" href={`/grupo-contribuir?id=${id}`} /> : undefined}>
+      <GroupMetric title="Recebido" value={kz(c.recebido)} detail={`de ${kz(c.alvo)} · ${c.pagaram} de ${c.lista.length} pagaram · fecha ${dm(d.prazo)}`}/>
       <Bar pct={pct} />
       <Seg options={[`Todos ${c.lista.length}`, `Falta ${c.falta}`, `Pagaram ${c.pagaram}`]} value={tab} onChange={setTab} />
       {tabs[tab].map((x: any, i: number) => (
-        <Person key={x.atletaId} first={i === 0} name={x.nome} color={x.cor} sub={x.estado === 'parcial' ? `Pagou ${kz(x.pago)} de ${kz(d.valorKz)}` : x.metodo ? `${x.metodo} · ${x.em ? dayMonth(x.em) : ''}${x.estado === 'inscrito' ? ' · enviada à prova' : ''}` : x.estado === 'devolvido' ? 'Desistiu · devolvido' : 'Por pagar'} status={{ pago: 'Pago', inscrito: 'Inscrita', parcial: 'Parcial', devolvido: 'Devolvido' }[x.estado as string]} tone={x.estado === 'parcial' ? 'a' : 'g'} right={c.podeGerir && ['pago', 'inscrito'].includes(x.estado) && c.estado === 'aberta' ? <Mini label="Devolver" onPress={() => act.run(`devolver/${x.atletaId}`)} /> : undefined} />
+        <Person key={x.atletaId} first={i === 0} name={x.nome} color={x.cor} sub={x.estado === 'parcial' ? `Pagou ${kz(x.pago)} de ${kz(d.valorKz)}` : x.metodo ? `${x.metodo} · ${x.em ? dayMonth(x.em) : ''}${x.estado === 'inscrito' ? ' · enviada à prova' : ''}` : x.estado === 'devolvido' ? 'Desistiu · devolvido' : 'Por pagar'} status={{ pago: 'Pago', inscrito: 'Inscrita', parcial: 'Parcial', devolvido: 'Devolvido' }[x.estado as string]} tone={x.estado === 'parcial' ? 'a' : 'g'} right={c.podeGerir && ['pago', 'inscrito'].includes(x.estado) && c.estado === 'aberta' ? <Mini label="Devolver" onPress={() => ask(`Devolver a ${x.nome}`,`devolver/${x.atletaId}`)} /> : undefined} />
       ))}
-      <Summary rows={[['Taxa 1,5%', kz(c.taxaKz)], ['Enviadas à organização', String(c.enviadas)]]} />
-      {msg ? <Note tone="g">{msg}</Note> : null}
-      {act.error ? <Note tone="r">{act.error}</Note> : null}
+      <GroupDetails rows={[['Taxa 1,5%', kz(c.taxaKz)], ['Enviadas à organização', String(c.enviadas)]]} />
+      {feedback}
+
     </Screen>
   );
 }
@@ -402,42 +359,43 @@ export function CobrancaScreen() {
 /* ═════════════ GR5N · Contribuir (meta), encomendar (compra) e pagar inscrição ═════════════ */
 export function ContribuirScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const c = useApi<any>(`/cobrancas/${id}`).data;
+  const charge=useApi<any>(`/cobrancas/${id}`);
+  const c=charge.data;
   const [v, setV] = useState(5000);
   const [size, setSize] = useState<string | null>(null);
   const [name, setName] = useState(true);
   const [m, setM] = useState<PayMethod>('carteira');
   const [open, setOpen] = useState(false);
   const extra = c?.tipo === 'meta' ? { valor: v, mostrarNome: name } : c?.tipo === 'compra' ? { tamanho: size, quantidade: 1 } : {};
-  const { q } = useQuote(c && (c.tipo !== 'compra' || size) ? { para: 'cobranca', alvo: id, extra } : null);
-  if (!c) return <Screen back eyebrow="Contribuir" title="…"><Loading /></Screen>;
+  const { q, error:quoteError } = useQuote(c && (c.tipo !== 'compra' || size) ? { para: 'cobranca', alvo: id, extra } : null);
+  if (!c) return <Screen back eyebrow="Contribuir" title="…">{charge.error?<Problem error={charge.error} onRetry={charge.reload}/>:<Loading/>}</Screen>;
   const amount = q?.montante ?? (c.tipo === 'meta' ? v : c.dados.precoKz ?? c.dados.valorKz);
   return (
-    <Screen back eyebrow={`${c.grupo} · ${c.titulo}`} title={c.tipo === 'meta' ? 'Contribuir' : c.tipo === 'compra' ? 'Encomendar' : 'Pagar'} footer={<Btn label={`${c.tipo === 'meta' ? 'Contribuir' : 'Pagar'} ${kz(amount)} · ${methodLabel(m, q)}`} disabled={c.tipo === 'compra' && !size} onPress={() => setOpen(true)} />}>
+    <Screen back eyebrow={`${c.grupo} · ${c.titulo}`} title={c.tipo === 'meta' ? 'Contribuir' : c.tipo === 'compra' ? 'Encomendar' : 'Pagar'} footer={<Btn label={`${c.tipo === 'meta' ? 'Contribuir' : 'Pagar'} ${kz(amount)} · ${methodLabel(m, q)}`} disabled={c.estado!=='aberta'||!q||!q.metodos.includes(m)||(c.tipo==='compra'&&!size)} onPress={() => setOpen(true)} />}>
       {c.tipo === 'meta' ? (
         <>
           <Lab>A tua parte</Lab>
-          <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 36 }}>{kz(v)}</Txt>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
+          <GroupMetric title="Valor da contribuição" value={kz(v)} icon="gift"/>
+          <View style={{ gap: 8 }}>
             {[2500, 5000, 10000].map((x) => (
-              <Choice key={x} t={kz(x).replace(' Kz', '')} on={v === x} onPress={() => setV(x)} />
+              <GroupChoice key={x} t={kz(x).replace(' Kz', '')} on={v === x} onPress={() => setV(x)} />
             ))}
           </View>
-          <Toggle title="Mostrar o meu nome" sub="Na lista de quem contribuiu" value={name} onChange={setName} />
+          <GroupToggle title="Mostrar o meu nome" sub="Na lista de quem contribuiu" value={name} onChange={setName} />
         </>
       ) : null}
       {c.tipo === 'compra' ? (
         <>
           <Lab>Tamanho</Lab>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
+          <View style={{ flexWrap:'wrap',flexDirection:'row',gap:8 }}>
             {(c.dados.tamanhos ?? []).map((s: string) => (
-              <Choice key={s} t={s} on={size === s} onPress={() => setSize(s)} />
+              <GroupChoice key={s} t={s} on={size === s} onPress={() => setSize(s)} />
             ))}
           </View>
         </>
       ) : null}
       <Lab>Como pagar</Lab>
-      <PayMethods q={q} value={m} onChange={setM} />
+      {quoteError?<Problem error={quoteError}/>:null}<GroupPanel><PayMethods q={q} value={m} onChange={setM} /></GroupPanel>
       <P>{c.tipo === 'meta' ? 'Se a meta não for atingida, o admin devolve ou propõe outro destino.' : c.tipo === 'compra' ? 'Fica cativo até à entrega. Se o mínimo não chegar, devolvemos.' : 'Paga até ao prazo da cobrança.'}</P>
       <PayFlow open={open} target={{ para: 'cobranca', alvo: id, extra }} titulo={c.titulo} method={m} onClose={() => setOpen(false)} onPaid={() => router.back()} />
     </Screen>
@@ -453,21 +411,20 @@ export function QuotaScreen() {
   const [m, setM] = useState<PayMethod>('express');
   const [open, setOpen] = useState(false);
   const d = q0.data;
-  const { q } = useQuote(d?.cobrancaId ? { para: 'cobranca', alvo: d.cobrancaId, extra: { meses: k } } : null);
+  const { q, error:quoteError } = useQuote(d?.cobrancaId ? { para: 'cobranca', alvo: d.cobrancaId, extra: { meses: k } } : null);
   if (!d) return <Screen back eyebrow="A minha quota" title="…">{q0.error ? <Problem error={q0.error} onRetry={q0.reload} /> : <Loading />}</Screen>;
   if (!d.cobrancaId) return <Screen back eyebrow={g.data?.nome ?? ''} title="A minha quota"><Empty title="Este grupo não cobra quota" sub="Quando um admin activar a quota mensal, pagas aqui." /></Screen>;
-  const o = d.opcoes.find((x: any) => x.meses === k);
+  const o = d.opcoes.find((x: any) => x.meses === k)??d.opcoes[0];
+  if (!o) return <Screen back title="A minha quota"><Empty title="Sem opções de pagamento"/></Screen>;
   return (
-    <Screen back eyebrow={g.data?.nome ?? ''} title="A minha quota" footer={<Btn label={`Pagar ${kz(o.total)} · ${methodLabel(m, q)}`} onPress={() => setOpen(true)} />}>
-      <View style={{ flexDirection: 'row', gap: 4 }}>
+    <Screen back eyebrow={g.data?.nome ?? ''} title="A minha quota" footer={<Btn label={`Pagar ${kz(o.total)} · ${methodLabel(m, q)}`} disabled={!!d.isento||!q||!q.metodos.includes(m)||!d.opcoes.some((x:any)=>x.meses===k)} onPress={() => setOpen(true)} />}>
+      <GroupMetric title="Quota mensal" value={kz(d.valorKz)} detail={d.isento?'Isento':d.emDia?'Em dia':'Em atraso'}/>
+      <View style={{ flexDirection: 'row', gap: 8,flexWrap:'wrap' }}>
         {[
           [d.pagaAte ? dm(d.pagaAte) : '—', 'Paga até'],
           [dm(d.proxima), 'Próxima'],
         ].map(([n, l]) => (
-          <View key={l} style={{ flex: 1, backgroundColor: C.sand, padding: 10 }}>
-            <Txt style={T.bodyStrong}>{n}</Txt>
-            <Lab>{l}</Lab>
-          </View>
+          <Stat key={l} label={l} value={n}/>
         ))}
         <View style={{ flex: 1, padding: 10, justifyContent: 'center' }}>
           <St t={d.isento ? 'Isento' : d.emDia ? 'Em dia' : 'Em atraso'} tone={d.emDia || d.isento ? 'g' : 'r'} />
@@ -475,11 +432,11 @@ export function QuotaScreen() {
       </View>
       <Lab>Adiantar meses</Lab>
       {d.opcoes.map((x: any) => (
-        <Choice key={x.meses} t={`${x.meses} ${x.meses === 1 ? 'mês' : 'meses'} · ${kz(x.total)}`} s={x.descontoPct ? `−${x.descontoPct}%` : undefined} on={k === x.meses} onPress={() => setK(x.meses)} />
+        <GroupChoice key={x.meses} t={`${x.meses} ${x.meses === 1 ? 'mês' : 'meses'} · ${kz(x.total)}`} s={x.descontoPct ? `−${x.descontoPct}%` : undefined} on={k === x.meses} onPress={() => setK(x.meses)} />
       ))}
-      <Summary rows={[[`${k} × ${kz(d.valorKz)}`, kz(o.bruto)], ...(o.desconto ? [[`Desconto ${o.descontoPct}%`, `−${kz(o.desconto)}`] as [string, string]] : []), ['Total', kz(o.total)], ['Fica paga até', dm(o.ficaPagaAte)]]} />
+      <GroupDetails rows={[[`${k} × ${kz(d.valorKz)}`, kz(o.bruto)], ...(o.desconto ? [[`Desconto ${o.descontoPct}%`, `−${kz(o.desconto)}`] as [string, string]] : []), ['Total', kz(o.total)], ['Fica paga até', dm(o.ficaPagaAte)]]} />
       <Lab>Como pagar</Lab>
-      <PayMethods q={q} value={m} onChange={setM} />
+      {quoteError?<Problem error={quoteError}/>:null}<GroupPanel><PayMethods q={q} value={m} onChange={setM} /></GroupPanel>
       {d.historico.length ? (
         <>
           <Lab>Histórico</Lab>
@@ -495,99 +452,63 @@ export function QuotaScreen() {
 
 /* ═════════════ GR6 · Gestão de membros (e pedidos, FU5) ═════════════ */
 export function MembrosScreen() {
-  const p = useLocalSearchParams<{ id: string; filtro?: string }>();
-  const id = p.id;
-  const filters = ['todos', 'atraso', 'capitaes', 'novos', 'inactivos'];
-  const [f, setF] = useState(Math.max(0, filters.indexOf(p.filtro ?? 'todos')));
-  const [tab, setTab] = useState(0);
-  const [qq, setQq] = useState('');
-  const q = useApi<any>(`/grupos/${id}/pessoas?filtro=${filters[f]}&q=${encodeURIComponent(qq)}`);
-  const pend = useApi<any[]>(tab === 1 ? `/grupos/${id}/pedidos` : null);
-  const decide = useAction(async (atleta: string, aprovar: boolean) => {
-    await api(`/grupos/${id}/pedidos/${atleta}/decisao`, { method: 'POST', body: { aprovar } });
-    pend.reload();
-    q.reload();
-  });
-  const d = q.data;
-  return (
-    <Screen back eyebrow="Membros" title="Membros" footer={d?.podeCobrar && f === 1 ? <Btn label={`Cobrar atrasados · ${d.contagem.atraso}`} href={`/grupo-caixa?id=${id}`} /> : <Btn2 label="Convidar" href={`/grupo-convidar?id=${id}`} />}>
-      <Seg options={[`Membros ${d?.contagem.todos ?? ''}`, `Pedidos ${d?.contagem.pedidos ?? ''}`, 'Funções']} value={tab} onChange={(i) => (i === 2 ? router.push(`/grupo-funcoes?id=${id}`) : setTab(i))} />
-      {tab === 0 ? (
-        <>
-          <TextInput value={qq} onChangeText={setQq} placeholder="Procurar por nome ou @" placeholderTextColor={C.faint} style={{ height: 44, backgroundColor: C.sand, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }} />
-          <Chips options={['Todos', `Em atraso ${d?.contagem.atraso ?? ''}`, `Capitães ${d?.contagem.capitaes ?? ''}`, `Novos ${d?.contagem.novos ?? ''}`, `Inactivos ${d?.contagem.inactivos ?? ''}`]} value={[f]} onChange={(v) => setF(v[0] ?? 0)} />
-          {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
-          {(d?.lista ?? []).map((m: any, i: number) => (
-            <Person key={m.atletaId} first={i === 0} name={`${m.nome}${m.eu ? ' · tu' : ''}`} color={m.cor} photo={m.foto} sub={m.sub} status={m.etiqueta ?? undefined} tone={m.etiqueta === 'Atraso' ? 'r' : m.etiqueta === 'Inactivo' ? 'm' : m.etiqueta === 'Em dia' ? 'g' : 'o'} onPress={d.podeGerir || d.podeCobrar ? () => router.push(`/grupo-pessoa?id=${id}&atleta=${m.atletaId}`) : () => router.push(`/atleta?id=${m.atletaId}`)} />
-          ))}
-          {!d && !q.error ? <Loading /> : null}
-        </>
-      ) : (
-        <>
-          {(pend.data ?? []).map((x, i) => (
-            <Person key={x.atletaId} first={i === 0} name={x.nome} sub={`Pediu ${x.pedidoEm ? dayMonth(x.pedidoEm) : ''}`} right={<View style={{ flexDirection: 'row', gap: 4 }}><Mini label="Não" onPress={() => decide.run(x.atletaId, false)} /><Mini label="Aceitar" filled onPress={() => decide.run(x.atletaId, true)} /></View>} />
-          ))}
-          {pend.data && !pend.data.length ? <P>Sem pedidos de entrada.</P> : null}
-          {decide.error ? <Note tone="r">{decide.error}</Note> : null}
-        </>
-      )}
-    </Screen>
-  );
+ const p=useLocalSearchParams<{id:string;filtro?:string;tab?:string}>(),id=p.id;
+ const filters=['todos','atraso','capitaes','novos','inactivos'];
+ const [f,setF]=useState(Math.max(0,filters.indexOf(p.filtro??'todos'))),[tab,setTab]=useState(p.tab==='pedidos'?1:0),[qq,setQq]=useState('');
+ const group=useApi<any>(`/grupos/${id}/pagina`),perms:string[]=group.data?.eu?.permissoes??[],canApprove=perms.includes('aprovar');
+ const canSeeMoney=perms.includes('caixa')||perms.includes('cobrar');
+ useEffect(()=>{if(group.data&&!canApprove&&tab===1)setTab(0);},[group.data,canApprove,tab]);
+ const safeFilter=f===1&&!canSeeMoney?'todos':filters[f];
+ const q=useApi<any>(`/grupos/${id}/pessoas?filtro=${safeFilter}&q=${encodeURIComponent(qq)}`);
+ const pend=useApi<any[]>(tab===1&&canApprove?`/grupos/${id}/pedidos`:null);
+ const decide=useAction(async(atleta:string,aprovar:boolean)=>{await api(`/grupos/${id}/pedidos/${atleta}/decisao`,{method:'POST',body:{aprovar}});pend.reload();q.reload();group.reload();});
+ const d=q.data;
+ const filterOptions=[['Todos',0],...(canSeeMoney?[[`Em atraso ${d?.contagem?.atraso??''}`,1]]:[]),[`Capitães ${d?.contagem?.capitaes??''}`,2],[`Novos ${d?.contagem?.novos??''}`,3],[`Inactivos ${d?.contagem?.inactivos??''}`,4]] as [string,number][];
+ return <Screen back eyebrow={group.data?.nome??'Grupo'} title="Membros" footer={d?.podeCobrar&&safeFilter==='atraso'?<Btn label={`Cobrar atrasados · ${d.contagem.atraso}`} href={`/grupo-caixa?id=${id}`}/>:<Btn label="Convidar pessoas" href={`/grupo-convidar?id=${id}`}/>}>
+  <View style={{flexDirection:'row',gap:8}}><Stat label="Membros" value={d?.contagem?.todos}/><Stat label="Capitães" value={d?.contagem?.capitaes}/>{canApprove?<Stat label="Pedidos" value={d?.contagem?.pedidos}/>:null}</View>
+  <View style={{flexDirection:'row',gap:5,borderRadius:24,padding:4,backgroundColor:C.sand}}>
+   {([['Membros',0],...(canApprove?[['Pedidos',1]]:[]),['Funções',2]] as [string,number][]).map(([label,i])=><Pressable key={i} accessibilityRole="button" accessibilityState={{selected:tab===i}} onPress={()=>i===2?router.push(`/grupo-funcoes?id=${id}`):setTab(i)} style={{flex:1,minHeight:44,borderRadius:20,alignItems:'center',justifyContent:'center',backgroundColor:tab===i?C.ink:'transparent'}}><Text style={groupText(13,500,tab===i?C.paper:C.ink)}>{label}</Text></Pressable>)}
+  </View>
+  {tab===1&&canApprove?<GroupSection title="Pedidos de entrada" detail="Revê cada pedido antes de aceitar">
+    {pend.error?<Problem error={pend.error} onRetry={pend.reload}/>:null}
+    {(pend.data??[]).map(x=><GroupRowCard key={x.atletaId} name={x.nome} photo={x.foto} color={x.cor} subtitle={x.pedidoEm?`Pediu ${dayMonth(x.pedidoEm)}`:'Pedido de entrada'} tail={<Two><Btn2 label="Recusar" onPress={()=>{if(!decide.busy)void decide.run(x.atletaId,false)}}/><Btn label="Aceitar" disabled={decide.busy} onPress={()=>decide.run(x.atletaId,true)}/></Two>}/>)}
+    {pend.data&&!pend.data.length?<Empty title="Sem pedidos" sub="Novos pedidos de entrada aparecem aqui."/>:!pend.data&&!pend.error?<Loading/>:null}
+    {decide.error?<Note tone="r">{decide.error}</Note>:null}
+  </GroupSection>:<>
+    <View style={{flexDirection:'row',alignItems:'center',gap:9,borderRadius:16,backgroundColor:C.sand,paddingHorizontal:12,minHeight:48}}><Icon name="search" color={C.muted} size={20}/><TextInput accessibilityLabel="Procurar membros" maxLength={60} value={qq} onChangeText={setQq} placeholder="Nome ou @utilizador" placeholderTextColor={C.faint} style={{flex:1,minWidth:0,height:48,...groupText(14)}}/></View>
+    <View style={{flexDirection:'row',gap:6,flexWrap:'wrap'}}>{filterOptions.map(([label,i])=><Pressable key={i} accessibilityRole="button" accessibilityState={{selected:safeFilter===filters[i]}} onPress={()=>setF(i)} style={{borderRadius:18,paddingHorizontal:11,minHeight:40,justifyContent:'center',backgroundColor:safeFilter===filters[i]?C.ink:C.sand}}><Text style={groupText(12,500,safeFilter===filters[i]?C.paper:C.ink)}>{label}</Text></Pressable>)}</View>
+    {q.error?<Problem error={q.error} onRetry={q.reload}/>:null}
+    <GroupSection title="Equipa" detail={d?`${d.lista?.length??0} resultados`:undefined}>{(d?.lista??[]).map((m:any)=><GroupRowCard key={m.atletaId} name={m.nome+(m.eu?' · tu':'')} color={m.cor} photo={m.foto} subtitle={m.sub||GROUP_ROLE[m.papel]||m.papel} status={m.etiqueta??GROUP_ROLE[m.papel]} href={d.podeGerir||d.podeCobrar?`/grupo-pessoa?id=${id}&atleta=${m.atletaId}`:`/atleta?id=${m.atletaId}`}/>)}
+    {d&&!d.lista?.length?<Empty title="Sem resultados" sub="Experimenta outro filtro ou nome."/>:!d&&!q.error?<Loading/>:null}</GroupSection>
+  </>}
+ </Screen>;
 }
 
 /* ═════════════ GR6B · Acções do membro ═════════════ */
 export function PessoaScreen() {
-  const { id, atleta } = useLocalSearchParams<{ id: string; atleta: string }>();
-  const q = useApi<any>(`/grupos/${id}/pessoas/${atleta}`);
-  const ch = useAction(async (body: any) => {
-    const r = await api<any>(`/grupos/${id}/pessoas/${atleta}`, { method: 'PATCH', body });
-    if (r.removido) router.back();
-    else q.setData(r);
-  });
-  const m = q.data;
-  if (!m) return <Screen back eyebrow="Membro" title="…">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
-  return (
-    <Screen back eyebrow="Membros" title={m.nome}>
-      <P>{`Desde ${m.desde ? `${MONTHS[Number(m.desde.slice(5, 7)) - 1]} ${m.desde.slice(0, 4)}` : '—'} · ${m.treinos} treinos${m.grupoRitmo ? ` · grupo ${m.grupoRitmo}` : ''}`}</P>
-      <Row first title="Perfil" href={`/atleta?id=${atleta}`} left={<Icon name="profile" />} />
-      {m.quotas ? <Row title={`Quotas de ${m.quotas.meses.join(' e ')}`} sub={kz(m.quotas.valorKz)} right={m.podeCobrar ? <Mini label="Cobrar" filled href={`/grupo-caixa?id=${id}`} /> : undefined} left={<Icon name="wallet" />} /> : null}
-      {m.podeGerir ? (
-        <>
-          <Lab>Função</Lab>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {m.funcoes.map((f: any) => (
-              <Mini key={f.papel} label={f.nome} filled={m.papel === f.papel} onPress={() => ch.run({ papel: f.papel })} />
-            ))}
-          </View>
-        </>
-      ) : null}
-      <Row title="Mensagem privada" href={`/mensagens?com=${atleta}`} left={<Icon name="message" />} />
-      {m.podeIsentar ? (
-        <>
-          <Row title="Isentar ou perdoar quota" sub={m.isento ? `Isento · ${m.isento}` : 'Fica registado na caixa'} left={<Icon name="gift" />} right={<Mini label={m.isento ? 'Retirar' : 'Isentar'} onPress={() => ch.run({ isentar: m.isento ? null : 'decisao do admin' })} />} />
-          {m.quotas ? <Mini label="Perdoar 1 mês" onPress={() => ch.run({ perdoarMeses: 1 })} /> : null}
-        </>
-      ) : null}
-      {m.gruposRitmo.length ? (
-        <>
-          <Lab>{`Grupo de ritmo · agora ${m.grupoRitmo ?? '—'}`}</Lab>
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {m.gruposRitmo.map((g: any) => (
-              <Mini key={g.nome} label={`${g.nome} · ${g.de}–${g.ate}`} filled={m.grupoRitmo === g.nome} onPress={() => ch.run({ grupoRitmo: g.nome })} />
-            ))}
-          </View>
-        </>
-      ) : null}
-      {m.podeGerir ? (
-        <>
-          <Row title="Suspender 30 dias" sub={m.suspensoAte ? `Suspenso até ${dayMonth(m.suspensoAte)}` : 'Sai dos treinos e do chat'} onPress={() => ch.run({ suspenderDias: 30 })} left={<Icon name="lock" />} />
-          <Row title="Denunciar" sub="Vai para os admins e para o MUNTU RUN" href={`/denunciar?id=${atleta}`} left={<Icon name="shield" />} />
-          <Row title="Remover do grupo" onPress={() => ch.run({ remover: true })} left={<Icon name="close" color={C.bad} />} />
-        </>
-      ) : null}
-      {ch.error ? <Note tone="r">{ch.error}</Note> : null}
-    </Screen>
-  );
+ const {id,atleta}=useLocalSearchParams<{id:string;atleta:string}>();
+ const q=useApi<any>(`/grupos/${id}/pessoas/${atleta}`),g=useApi<any>(`/grupos/${id}/pagina`),[confirm,setConfirm]=useState<'suspender'|'remover'|null>(null);
+ const ch=useAction(async(body:any)=>{const r=await api<any>(`/grupos/${id}/pessoas/${atleta}`,{method:'PATCH',body});setConfirm(null);if(r.removido)router.back();else q.setData(r);});
+ const m=q.data;
+ if(!m)return <Screen back eyebrow="Membro" title="Membro">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ const canManage=!!m.podeGerir&&m.papel!=='dono',canPace=!!m.podeGerir||(g.data?.eu?.permissoes??[]).includes('treinos');
+ return <Screen back eyebrow={g.data?.nome??'Membros'} title={m.nome} footer={<Btn label="Mensagem privada" href={`/mensagens?com=${atleta}`}/>}>
+   <View style={{borderRadius:23,backgroundColor:C.ink,padding:17,gap:15}}>
+    <View style={{flexDirection:'row',alignItems:'center',gap:13}}><Face size={66} uri={m.foto} name={m.nome} color={m.cor}/><View style={{flex:1,minWidth:0,gap:5}}><Text style={groupText(18,500,C.paper)}>{m.nome}</Text><Text style={groupText(13,400,C.dkMuted)}>{GROUP_ROLE[m.papel]??m.papel}</Text></View></View>
+    <View style={{flexDirection:'row',gap:8}}><Stat label="Corridas" value={m.treinos} dark/><Stat label="Desde" value={m.desde?dm(m.desde):'—'} dark/><Stat label="Grupo de ritmo" value={m.grupoRitmo??'—'} dark/></View>
+   </View>
+   <GroupAction title="Ver perfil" subtitle="Actividades e perfil público" icon="profile" href={`/atleta?id=${atleta}`}/>
+   {(m.quotas&&m.podeCobrar)||m.podeIsentar?<GroupSection title="Quotas" detail="Gestão de pagamentos da equipa">
+    {m.quotas&&m.podeCobrar?<GroupAction title={kz(m.quotas.valorKz)} subtitle={`Quotas de ${m.quotas.meses.join(' e ')}`} icon="wallet" href={`/grupo-caixa?id=${id}`}/>:null}
+    {m.podeIsentar?<><GroupAction title={m.isento?'Retirar isenção':'Isentar quota'} subtitle={m.isento?`Isento · ${m.isento}`:'Fica registado na caixa'} icon="gift" disabled={ch.busy} onPress={()=>ch.run({isentar:m.isento?null:'decisao do admin'})}/>{m.quotas?<Btn2 label="Perdoar 1 mês" onPress={()=>{if(!ch.busy)void ch.run({perdoarMeses:1})}}/>:null}</>:null}
+   </GroupSection>:null}
+   {canManage?<GroupSection title="Função" detail="Escolhe a responsabilidade deste membro"><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{(m.funcoes??[]).map((f:any)=><Pressable key={f.papel} accessibilityRole="button" accessibilityState={{selected:m.papel===f.papel,disabled:ch.busy}} disabled={ch.busy||m.papel===f.papel} onPress={()=>ch.run({papel:f.papel})} style={{borderRadius:19,paddingHorizontal:12,minHeight:43,justifyContent:'center',backgroundColor:m.papel===f.papel?C.ink:C.sand}}><Text style={groupText(13,500,m.papel===f.papel?C.paper:C.ink)}>{f.nome}</Text></Pressable>)}</View></GroupSection>:null}
+   {m.gruposRitmo?.length?<GroupSection title="Grupo de ritmo" detail={m.grupoRitmo?'Ritmo actual · '+m.grupoRitmo:'Ainda sem ritmo'}><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{m.gruposRitmo.map((r:any)=><Pressable key={r.nome} accessibilityRole="button" accessibilityState={{selected:m.grupoRitmo===r.nome,disabled:!canPace||ch.busy}} disabled={!canPace||ch.busy||m.grupoRitmo===r.nome} onPress={()=>ch.run({grupoRitmo:r.nome})} style={{padding:12,borderRadius:16,backgroundColor:m.grupoRitmo===r.nome?C.ink:C.sand}}><Text style={groupText(14,500,m.grupoRitmo===r.nome?C.paper:C.ink)}>{r.nome} · {r.de}–{r.ate}</Text></Pressable>)}</View></GroupSection>:null}
+   {canManage?<GroupSection title="Moderação"><GroupAction title="Suspender por 30 dias" subtitle={m.suspensoAte?`Suspenso até ${dayMonth(m.suspensoAte)}`:'Bloqueia treinos e chat durante 30 dias'} icon="lock" danger disabled={ch.busy} onPress={()=>setConfirm('suspender')}/><GroupAction title="Denunciar" subtitle="Avisar admins e MUNTU RUN" icon="shield" href={`/denunciar?id=${atleta}`}/><GroupAction title="Remover do grupo" icon="close" danger disabled={ch.busy} onPress={()=>setConfirm('remover')}/>
+     {confirm?<View style={{backgroundColor:C.badBg,padding:13,borderRadius:17,gap:9}}><Text style={groupText(14,500,C.bad)}>{confirm==='remover'?'Confirmar remoção de '+m.nome+'?':'Confirmar suspensão de '+m.nome+' por 30 dias?'}</Text><Two><Btn2 label="Cancelar" onPress={()=>setConfirm(null)}/><Btn label="Confirmar" disabled={ch.busy} onPress={()=>ch.run(confirm==='remover'?{remover:true}:{suspenderDias:30})}/></Two></View>:null}
+   </GroupSection>:null}
+   {ch.error?<Note tone="r">{ch.error}</Note>:null}
+ </Screen>;
 }
 
 /* ═════════════ GR6C · Funções e permissões ═════════════ */
@@ -610,20 +531,21 @@ export function FuncoesScreen() {
   const d = q.data;
   if (!d) return <Screen back eyebrow="Funções" title="…">{q.error ? <Problem error={q.error} /> : <Loading />}</Screen>;
   return (
-    <Screen back eyebrow="Funções" title="Funções" footer={<Btn2 label="Delegar temporariamente" href={`/grupo-membros?id=${id}`} />}>
+    <Screen back eyebrow="Funções" title="Funções e permissões" footer={d.podeEditar?<Btn label="Gerir membros" href={`/grupo-membros?id=${id}`}/>:undefined}>
+      <GroupMetric title="Estrutura da equipa" value={String(d.funcoes.length)+" funções"} detail={d.podeEditar?"Seleciona uma função para rever os seus acessos":"Consulta as funções e os acessos atribuídos"} icon="shield"/>
       {d.funcoes.map((f: any) => (
-        <Card key={f.papel} tone={open === f.papel ? 'sand' : undefined} onPress={() => setOpen(open === f.papel ? null : f.papel)}>
+        <GroupPanel key={f.papel}><Pressable accessibilityRole="button" accessibilityState={{expanded:open===f.papel}} onPress={()=>setOpen(open===f.papel?null:f.papel)} style={{gap:9}}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Txt style={T.bodyStrong}>{f.nome}</Txt>
-            <St t={String(f.pessoas)} />
+            <View style={{flexDirection:"row",alignItems:"center",gap:8}}><St t={String(f.pessoas)}/><Icon name={open===f.papel?"up":"down"} size={19}/></View>
           </View>
           <Text style={[T.small, { color: C.muted }]}>{f.papel === 'admin' ? 'Tudo, incluindo apagar o grupo' : f.nomes.join(', ') || (f.papel === 'membro' ? 'Chat, treinos, pagar e votar' : 'Ninguém ainda')}</Text>
-          {open === f.papel && f.papel !== 'admin' && f.papel !== 'membro'
+          </Pressable>{open === f.papel && f.papel !== 'admin' && f.papel !== 'membro'
             ? d.permissoes.map((p: string) => (
-                <Toggle key={p} title={PERM_LABEL[p]?.[0] ?? p} sub={PERM_LABEL[p]?.[1]} value={f.permissoes.includes(p)} disabled={!d.podeEditar} onChange={(v) => save.run(f.papel, v ? [...f.permissoes, p] : f.permissoes.filter((x: string) => x !== p))} />
+                <GroupToggle key={p} title={PERM_LABEL[p]?.[0] ?? p} sub={PERM_LABEL[p]?.[1]} value={f.permissoes.includes(p)} disabled={!d.podeEditar||save.busy} onChange={(v) => save.run(f.papel, v ? [...f.permissoes, p] : f.permissoes.filter((x: string) => x !== p))} />
               ))
             : null}
-        </Card>
+        </GroupPanel>
       ))}
       {save.error ? <Note tone="r">{save.error}</Note> : null}
     </Screen>
@@ -655,11 +577,15 @@ export function ModulosScreen() {
     ['seguro', 'Seguro de prova', 'Parceiro · por inscrição'],
   ];
   return (
-    <Screen back eyebrow="Módulos" title="Módulos" footer={d?.podeEditar ? <Btn label="Guardar" onPress={save.run} /> : undefined}>
-      <P>Liga só o que o grupo usa. O que desligas sai do perfil e do menu dos membros.</P>
-      {items.map(([k, t, s]) => (
-        <Toggle key={k} title={t} sub={s} value={!!v[k]} disabled={!d?.podeEditar} onChange={(x) => setM({ ...v, [k]: x })} />
-      ))}
+    <Screen back eyebrow="Módulos" title="Módulos" footer={d?.podeEditar ? <Btn label={save.busy?"A guardar…":"Guardar alterações"} disabled={save.busy||!m} onPress={save.run} /> : undefined}>
+      {!d?q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>:<>
+      <GroupMetric title="Personalizar o grupo" value={`${items.filter(([k])=>v[k]).length} módulos ativos`} detail="O que desligas deixa de aparecer no perfil e nas opções dos membros." icon="settings"/>
+      {[
+        ['Organização',['horarios','ritmos','regulamento','sos']],
+        ['Competição',['desafios','ranking']],
+        ['Finanças e parceiros',['quotas','caixaAberta','loja','patrocinios','seguro']]
+      ].map(([label,keys])=><GroupSection key={String(label)} title={String(label)}>{items.filter(([k])=>(keys as string[]).includes(k)).map(([k,t,s])=><GroupToggle key={k} title={t} sub={s} value={!!v[k]} disabled={!d.podeEditar||save.busy} onChange={x=>setM({...v,[k]:x})}/>)}</GroupSection>)}
+      {save.error?<Note tone="r">{save.error}</Note>:null}</>}
     </Screen>
   );
 }
@@ -679,20 +605,22 @@ export function RegulamentoScreen() {
   const behind = d.aceite < d.versao;
   if (edit)
     return (
-      <Screen back eyebrow={`Versão ${d.versao + 1}`} title="Editar" footer={<Two><Btn2 label="+ Regra" onPress={() => setEdit([...edit, { t: '', s: '' }])} /><Btn label="Publicar" onPress={save.run} /></Two>}>
+      <Screen back eyebrow={`Versão ${d.versao + 1}`} title="Editar" footer={<Two><Btn2 label="+ Regra" onPress={() => setEdit([...edit, { t: '', s: '' }])} /><Btn label="Publicar" disabled={save.busy||edit.some(r=>!r.t.trim()||!r.s.trim())} onPress={save.run} /></Two>}>
+        <GroupMetric title="Regulamento" value={`Versão ${d.versao+1}`} detail="As alterações serão publicadas para todos os membros." icon="book"/>
         {edit.map((r, i) => (
-          <Card key={i}>
+          <GroupPanel key={i}>
             <Input label={`${i + 1} · título`} value={r.t} onChangeText={(t) => setEdit(edit.map((x, j) => (j === i ? { ...x, t } : x)))} />
             <Input label="Regra" value={r.s} onChangeText={(s) => setEdit(edit.map((x, j) => (j === i ? { ...x, s } : x)))} multiline />
-          </Card>
+          </GroupPanel>
         ))}
         {save.error ? <Note tone="r">{save.error}</Note> : null}
       </Screen>
     );
   return (
-    <Screen back eyebrow={`versão ${d.versao}${d.actualizado ? ` · ${dayMonth(d.actualizado)}` : ''}`} title="Regulamento" footer={behind ? <Btn label={`Aceitar versão ${d.versao}`} onPress={accept.run} /> : d.podeEditar ? <Btn2 label="Editar" onPress={() => setEdit(d.regras.length ? d.regras : [{ t: 'Pontualidade', s: '' }])} /> : undefined}>
+    <Screen back eyebrow={`versão ${d.versao}${d.actualizado ? ` · ${dayMonth(d.actualizado)}` : ''}`} title="Regulamento" footer={behind ? <Btn label={`Aceitar versão ${d.versao}`} disabled={accept.busy} onPress={accept.run} /> : d.podeEditar ? <Btn2 label="Editar" onPress={() => setEdit(d.regras.length ? d.regras : [{ t: 'Pontualidade', s: '' }])} /> : undefined}>
+      <GroupMetric title="Regras do grupo" value={`Versão ${d.versao}`} detail={behind?"Por aceitar": "Versão aceite"} icon="book"/>
       {d.regras.map((r: any, i: number) => (
-        <View key={i} style={{ flexDirection: 'row', gap: 12, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderColor: C.line }}>
+        <View key={i} style={{ flexDirection: 'row', gap: 12, padding:14,borderRadius:19,borderWidth:1,borderColor:C.line }}>
           <Txt style={[T.bodyStrong, { color: d.mudaram.includes(i + 1) && behind ? C.accent : C.ink, width: 18 }]}>{String(i + 1)}</Txt>
           <View style={{ flex: 1 }}>
             <Txt style={T.bodyStrong}>{r.t}</Txt>
@@ -700,7 +628,8 @@ export function RegulamentoScreen() {
           </View>
         </View>
       ))}
-      {!d.regras.length ? <P>Este grupo ainda não tem regulamento.</P> : null}
+      {!d.regras.length ? <Empty title="Este grupo ainda não tem regulamento"/> : null}
+      {accept.error?<Note tone="r">{accept.error}</Note>:null}
       {behind && d.aceite ? <Note tone="a">{`Aceitaste a versão ${d.aceite}. A versão ${d.versao} muda ${d.mudaram.length === 1 ? 'a regra' : 'as regras'} ${d.mudaram.join(' e ')}.`}</Note> : null}
     </Screen>
   );
@@ -712,6 +641,7 @@ export function DenunciasScreen() {
   const q = useApi<any>(`/grupos/${id}/denuncias`);
   const [tab, setTab] = useState(0);
   const [pick, setPick] = useState<Record<string, string>>({});
+  const [confirm,setConfirm]=useState<string|null>(null);
   const decide = useAction(async (rid: string, accao: string) => q.setData(await api(`/denuncias/${rid}/decisao`, { method: 'POST', body: { accao } })));
   const d = q.data;
   const list = d ? (tab ? d.resolvidas : d.abertas) : [];
@@ -723,10 +653,11 @@ export function DenunciasScreen() {
   ];
   return (
     <Screen back eyebrow="Denúncias" title="Denúncias">
+      <GroupMetric title="Segurança da comunidade" value={d?`${d.abertas.length} em análise`:"Denúncias"} detail="Avalia cada ocorrência antes de tomar uma decisão." icon="shield"/>
       <Seg options={[`Abertas ${d?.abertas.length ?? ''}`, `Resolvidas ${d?.resolvidas.length ?? ''}`]} value={tab} onChange={setTab} />
       {q.error ? <Problem error={q.error} /> : null}
       {list.map((r: any) => (
-        <Card key={r.id}>
+        <GroupPanel key={r.id}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             <Lab>{`${r.tipo === 'mensagem' ? 'Mensagem no chat' : r.tipo} · ${r.em ? dayMonth(r.em) : ''}`}</Lab>
             <St t={r.motivo} tone="r" />
@@ -736,14 +667,15 @@ export function DenunciasScreen() {
           {!tab ? (
             <>
               {acts.map(([k, t, s]) => (
-                <Choice key={k} t={t} s={s} on={(pick[r.id] ?? 'apagar') === k} onPress={() => setPick({ ...pick, [r.id]: k })} />
+                <GroupChoice key={k} t={t} s={s} on={pick[r.id] === k} onPress={() => {setConfirm(null);setPick({ ...pick, [r.id]: k })}} />
               ))}
-              <Btn label="Aplicar" onPress={() => decide.run(r.id, pick[r.id] ?? 'apagar')} />
+              {confirm===r.id?<><Note tone="a">{`Confirmar: ${acts.find(([k])=>k===pick[r.id])?.[1]}?`}</Note><Two><Btn2 label="Cancelar" onPress={()=>setConfirm(null)}/><Btn label="Confirmar decisão" disabled={decide.busy} onPress={async()=>{await decide.run(r.id,pick[r.id]!);setConfirm(null)}}/></Two></>:<Btn label="Rever decisão" disabled={!pick[r.id]||decide.busy} onPress={()=>setConfirm(r.id)}/>}
             </>
           ) : null}
-        </Card>
+        </GroupPanel>
       ))}
-      {d && !list.length ? <P>Nada aqui.</P> : null}
+      {d && !list.length ? <Empty title="Nada aqui."/> : !d&&!q.error?<Loading/>:null}
+      {decide.error?<Note tone="r">{decide.error}</Note>:null}
       <Note>Batota e fraude vão também para a equipa MUNTU RUN, que pode suspender a conta.</Note>
     </Screen>
   );
@@ -754,17 +686,23 @@ export function CriarGrupoScreen() {
   const { conta } = useLocalSearchParams<{ conta?: string }>();
   const here = useHere();
   const [step, setStep] = useState(0);
-  const [f, setF] = useState<any>({ nome: '', modalidade: 'corrida', cidade: 'Luanda', base: '', niveis: ['iniciante', 'intermedio', 'avancado'], descricao: '', horarios: [{ dia: 'Ter', hora: '06:00', local: '', treino: 'Rodagem Z2' }], ritmos: [{ nome: 'A', de: '4:45', ate: '5:15' }, { nome: 'B', de: '5:15', ate: '6:00' }, { nome: 'C', de: '6:00', ate: '7:00' }], entrada: 'aprovacao', limite: '150', idade: 16, quota: '0', gratis: 2, termo: true });
+  const [f, setF] = useState<any>({ nome: '', modalidade: 'corrida', cidade: 'Luanda', base: '', niveis: ['iniciante', 'intermedio', 'avancado'], descricao: '', horarios: [{ dia: 'Ter', hora: '06:00', local: '', treino: 'Rodagem Z2' }], ritmos: [{ nome: 'A', de: '4:45', ate: '5:15' }, { nome: 'B', de: '5:15', ate: '6:00' }, { nome: 'C', de: '6:00', ate: '7:00' }], entrada: 'aprovacao', limite: '150', idade: 16, quota: '0', gratis: 2, termo: true, rankingInterno: true });
   const [g, setG] = useState<any>(null);
+  const createdId=useRef<string|null>(null);
   const [inv, setInv] = useState<string[]>([]);
   const set = (p: any) => setF({ ...f, ...p });
   const create = useAction(async () => {
-    const r = await api<any>('/grupos', { method: 'POST', body: { nome: f.nome.trim(), tipos: [f.modalidade], entrada: f.entrada } });
+    if(f.nome.trim().length<3||f.nome.trim().length>60)throw new Error('Indica um nome de 3 a 60 caracteres.');
+    if(f.horarios.some((h:any)=>h.local&&!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(h.hora)))throw new Error('Indica a hora no formato HH:MM nos horários com local.');
+    if(Number(f.quota)!==0&&(Number(f.quota)<100||Number(f.quota)>500000))throw new Error('A quota deve ser 0 (grátis) ou entre 100 e 500 000 Kz.');
+    if(Number(f.limite)!==0&&(Number(f.limite)<2||Number(f.limite)>5000))throw new Error('O limite de membros deve ser 2–5000 ou 0 (sem limite).');
+    const r = createdId.current ? {id:createdId.current} : await api<any>('/grupos', { method: 'POST', body: { nome: f.nome.trim(), tipos: [f.modalidade], entrada: f.entrada, rankingInterno: f.rankingInterno } });
+    createdId.current=r.id;
     const slug = f.nome.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
     const body: any = { modalidade: f.modalidade, cidade: f.cidade, base: f.base, niveis: f.niveis, descricao: f.descricao, horarios: f.horarios.filter((h: any) => h.local), gruposRitmo: f.ritmos, limite: Number(f.limite) || null, idadeMinima: f.idade, quotaKz: Number(f.quota) || 0, semanasGratis: f.gratis, termo: f.termo, link: slug.length >= 3 ? slug : undefined };
     if (here) Object.assign(body, { lat: here.latitude, lng: here.longitude });
     const page = await api<any>(`/grupos/${r.id}`, { method: 'PATCH', body }).catch(() => api<any>(`/grupos/${r.id}`, { method: 'PATCH', body: { ...body, link: undefined } }));
-    if (Number(f.quota) > 0) await api(`/grupos/${r.id}/cobrancas`, { method: 'POST', body: { tipo: 'quota', valorKz: Number(f.quota), semanasGratis: f.gratis } }).catch(() => {});
+    if (Number(f.quota) > 0) await api(`/grupos/${r.id}/cobrancas`, { method: 'POST', body: { tipo: 'quota', valorKz: Number(f.quota), semanasGratis: f.gratis } });
     setG(page);
     setStep(2);
   });
@@ -799,7 +737,7 @@ export function CriarGrupoScreen() {
       <StepsBar steps={['Identidade', 'Corridas', 'Convites']} at={step} />
       {step === 0 ? (
         <>
-          <Input label="Nome" value={f.nome} onChangeText={(t) => set({ nome: t })} placeholder="Corredores de Talatona" />
+          <GroupSection title="Identidade do grupo" detail="Como os corredores vão encontrar a tua equipa."><Input label="Nome" value={f.nome} onChangeText={(t) => set({ nome: t })} placeholder="Corredores de Talatona" maxLength={60} /></GroupSection>
           <Lab>Tipo de corrida</Lab>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {Object.entries(SPORT).map(([k, t]) => (
@@ -823,13 +761,13 @@ export function CriarGrupoScreen() {
         <>
           <Lab>Horários fixos</Lab>
           {f.horarios.map((h: any, i: number) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 6 }}>
-              {(['dia', 'hora', 'local', 'treino'] as const).map((k) => (
-                <TextInput key={k} value={h[k]} placeholder={{ dia: 'Ter', hora: '06:00', local: 'Local', treino: 'Treino' }[k]} placeholderTextColor={C.faint} onChangeText={(t) => set({ horarios: f.horarios.map((x: any, j: number) => (j === i ? { ...x, [k]: t } : x)) })} style={{ flex: k === 'local' || k === 'treino' ? 2 : 1, height: 40, backgroundColor: C.sand, paddingHorizontal: 8, fontFamily: 'Outfit_400Regular', fontSize: 13, color: C.ink }} />
-              ))}
+            <View key={i} style={{padding:13,gap:10,borderRadius:19,borderWidth:1,borderColor:C.line}}>
+              <Text style={groupText(13,600,C.earth)}>HORÁRIO {i+1}</Text>
+              <Two>{(['dia','hora'] as const).map(k=><Input key={k} label={k==='dia'?'Dia':'Hora'} value={h[k]} placeholder={k==='dia'?'Ter':'06:00'} onChangeText={t=>set({horarios:f.horarios.map((x:any,j:number)=>j===i?{...x,[k]:t}:x)})}/>)}</Two>
+              {(['local','treino'] as const).map(k=><Input key={k} label={k==='local'?'Local':'Treino'} value={h[k]} onChangeText={t=>set({horarios:f.horarios.map((x:any,j:number)=>j===i?{...x,[k]:t}:x)})}/>)}
             </View>
           ))}
-          <Mini label="+ Adicionar" onPress={() => set({ horarios: [...f.horarios, { dia: 'Qui', hora: '06:00', local: '', treino: '' }] })} />
+          <Mini label="+ Adicionar" onPress={() => {if(f.horarios.length<14)set({ horarios: [...f.horarios, { dia: 'Qui', hora: '06:00', local: '', treino: '' }] })}} />
           <Lab>Grupos de ritmo</Lab>
           <View style={{ flexDirection: 'row', gap: 4 }}>
             {f.ritmos.map((r: any) => (
@@ -847,13 +785,14 @@ export function CriarGrupoScreen() {
           </Two>
           <Summary rows={[['Idade mínima', `${f.idade} anos`], ['Semanas grátis', String(f.gratis)]]} />
           <Toggle title="Termo de responsabilidade" sub="Com contacto de emergência" value={f.termo} onChange={(v) => set({ termo: v })} />
+          <Toggle title="Ranking interno" sub="Só entre membros" value={f.rankingInterno} onChange={(v)=>set({rankingInterno:v})}/>
         </>
       ) : null}
       {step === 2 && g ? (
         <>
           <Card>
             <Lab>Link do grupo</Lab>
-            <Txt style={T.bodyStrong}>{g.link.replace(/^https?:\/\//, '')}</Txt>
+            <Txt style={T.bodyStrong}>{typeof g.link==='string'?g.link.replace(/^https?:\/\//, ''):'Link indisponível'}</Txt>
             <Two>
               <Btn2 label="Copiar link" onPress={() => Clipboard.setStringAsync(g.link)} />
               <Btn2 label="Partilhar" onPress={() => shareText(`Entra no ${g.nome} no MUNTU RUN: ${g.link} · código ${g.codigoConvite}`)} />
@@ -866,56 +805,31 @@ export function CriarGrupoScreen() {
     </Screen>
   );
 }
-function InviteFollowers({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
-  const list = useApi<any[]>('/atletas?q=');
-  const items = (list.data ?? []).filter((a) => a.segues || a.segueTe).slice(0, 20);
-  return (
-    <View>
-      {items.map((a, i) => (
-        <Person key={a.id} first={i === 0} name={a.nome} color={a.cor} photo={a.foto} onPress={() => onChange(value.includes(a.id) ? value.filter((x) => x !== a.id) : [...value, a.id])} right={<Check on={value.includes(a.id)} onPress={() => onChange(value.includes(a.id) ? value.filter((x) => x !== a.id) : [...value, a.id])} />} />
-      ))}
-      {list.data && !items.length ? <P>Segue amigos para os convidar daqui. O link funciona para todos.</P> : null}
-    </View>
-  );
+export function InviteFollowers({value,onChange}:{value:string[];onChange:(v:string[])=>void}) {
+ const list=useApi<any[]>('/atletas?q='),me=useSession(x=>x.userId),[search,setSearch]=useState('');
+ const all=(list.data??[]).filter(a=>a.id!==me&&(a.segues||a.segueTe));
+ const selected=all.filter(a=>value.includes(a.id));
+ const visible=all.filter(a=>normalizeInviteName(a.nome+' '+(a.utilizador??'')).includes(normalizeInviteName(search))).slice(0,30);
+ const toggle=(id:string)=>onChange(value.includes(id)?value.filter(x=>x!==id):value.length<200?[...value,id]:value);
+ return <InviteSection title="Convida amigos" subtitle="Os convites só serão enviados ao finalizar."><InviteSelection selected={selected} max={200} onRemove={toggle}/><InviteSearch value={search} onChange={setSearch} placeholder="Procurar amigos"/>{list.error?<InviteEmpty message="Não foi possível carregar os amigos." onRetry={list.reload}/>:visible.length?visible.map(a=><InviteRow key={a.id} person={{...a,sub:a.utilizador?'@'+a.utilizador:undefined}} selected={value.includes(a.id)} onPress={()=>toggle(a.id)}/>):<InviteEmpty message={list.loading?'A procurar…':'Segue amigos para convidá-los daqui.'}/>}</InviteSection>;
 }
 
 /* ═════════════ EX1 · Explorar grupos (EV6 · sem resultados) ═════════════ */
 export function ExplorarScreen() {
-  const here = useHere();
-  const [qq, setQq] = useState('');
-  const [mode, setMode] = useState(0);
-  const [f, setF] = useState<number[]>([]);
-  const [kmR, setKmR] = useState(10);
-  const flags = { modalidade: [undefined, 'corrida', 'trail'][mode], madrugada: f.includes(0), gratis: f.includes(1) };
-  const path = `/grupos/explorar?km=${kmR}${qq ? `&q=${encodeURIComponent(qq)}` : ''}${here ? `&lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}` : ''}${flags.modalidade ? `&modalidade=${flags.modalidade}` : ''}${flags.madrugada ? '&madrugada=1' : ''}${flags.gratis ? '&gratis=1' : ''}`;
-  const q = useApi<any>(path);
-  const list = (q.data?.lista ?? []).filter((g: any) => runningGroup(g.modalidade) && (!flags.modalidade || flags.modalidade === g.modalidade));
-  return (
-    <Screen back eyebrow="Comunidade" title="Grupos" footer={<Btn2 label="Criar grupo" href="/grupo-novo" />}>
-      <TextInput value={qq} onChangeText={setQq} placeholder="Grupo ou cidade" placeholderTextColor={C.faint} style={{ height: 44, backgroundColor: C.sand, paddingHorizontal: 12, fontFamily: 'Outfit_400Regular', fontSize: 15, color: C.ink }} />
-      <Seg options={['Todos', SPORT.corrida!, SPORT.trail!]} value={mode} onChange={setMode} />
-      <Chips multi options={['Madrugada', 'Grátis']} value={f} onChange={setF} />
-      {q.error ? <Problem error={q.error} onRetry={q.reload} /> : null}
-      {list.map((g: any, i: number) => (
-        <Up key={g.id} delay={Math.min(i * 40, 200)}>
-          <Card href={`/grupo?id=${g.id}`}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Txt style={T.bodyStrong}>{g.nome}</Txt>
-              <St t={g.eu === 'activo' ? 'Membro' : g.eu === 'pendente' ? 'Pedido' : g.entrada === 'publica' ? 'Aberto' : 'Aprovação'} tone={g.eu ? 'g' : 'm'} />
-            </View>
-            <P>{`${SPORT[g.modalidade]} · ${g.membros} membros${g.aKm != null ? ` · ${String(g.aKm).replace('.', ',')} km` : ''}${g.horarios ? ` · ${g.horarios}` : ''}`}</P>
-            <Text style={[T.small, { color: C.muted }]}>{`${g.quotaKz ? `${kz(g.quotaKz)}/mês` : 'Grátis'} · ${g.ritmos}`}</Text>
-          </Card>
-        </Up>
-      ))}
-      {q.data && !list.length ? (
-        <>
-          <Empty title={`Nenhum grupo${flags.modalidade ? ` de ${flags.modalidade}` : ''} a menos de ${kmR} km`} sub="Ajusta os filtros ou cria um grupo na tua zona." />
-          <Seg options={['10 km', '25 km', '50 km']} value={[10, 25, 50].indexOf(kmR)} onChange={(i) => setKmR([10, 25, 50][i]!)} />
-          {q.data.maisLonge ? <Note>{`A ${q.data.maisLonge.km} km há 1 grupo: ${q.data.maisLonge.grupo}, ${q.data.maisLonge.membros} membros.`}</Note> : null}
-        </>
-      ) : null}
-      {!q.data && !q.error ? <Loading /> : null}
-    </Screen>
-  );
+ const here=useHere(),[qq,setQq]=useState(''),[mode,setMode]=useState(0),[f,setF]=useState<number[]>([]),[kmR,setKmR]=useState(10);
+ const flags={modalidade:[undefined,'corrida','trail'][mode],madrugada:f.includes(0),gratis:f.includes(1)};
+ const path=`/grupos/explorar?km=${kmR}${qq?'&q='+encodeURIComponent(qq):''}${here?`&lat=${here.latitude.toFixed(4)}&lng=${here.longitude.toFixed(4)}`:''}${flags.modalidade?'&modalidade='+flags.modalidade:''}${flags.madrugada?'&madrugada=1':''}${flags.gratis?'&gratis=1':''}`;
+ const q=useApi<any>(path),list=(q.data?.lista??[]).filter((g:any)=>runningGroup(g.modalidade)&&(!flags.modalidade||flags.modalidade===g.modalidade));
+ return <Screen back eyebrow="Comunidade" title="Explorar grupos" footer={<Btn label="Criar grupo" href="/grupo-novo"/>}>
+  <View style={{padding:16,borderRadius:23,backgroundColor:C.ink,gap:9}}><Icon name="community" color={C.accent} size={28}/><Text style={groupText(22,500,C.paper)}>Encontra a tua equipa.</Text><Text style={groupText(13,400,C.dkMuted)}>Descobre corredores na tua zona, com horários e ritmos compatíveis.</Text></View>
+  <View style={{flexDirection:'row',alignItems:'center',gap:10,borderRadius:17,paddingHorizontal:12,minHeight:49,backgroundColor:C.sand}}><Icon name="search" size={20} color={C.muted}/><TextInput accessibilityLabel="Procurar grupos" value={qq} onChangeText={setQq} placeholder="Grupo ou cidade" placeholderTextColor={C.faint} style={{flex:1,minWidth:0,height:48,...groupText(14)}}/></View>
+  <Seg options={['Todos','Corrida','Trail']} value={mode} onChange={setMode}/><Chips multi options={['Madrugada','Grátis']} value={f} onChange={setF}/>
+  <GroupSection title="Distância" detail="Raio de pesquisa"><Seg options={['10 km','25 km','50 km']} value={[10,25,50].indexOf(kmR)} onChange={i=>setKmR([10,25,50][i]!)}/></GroupSection>
+  {q.error?<Problem error={q.error} onRetry={q.reload}/>:null}
+  <GroupSection title="Grupos encontrados" detail={q.data?`${list.length} resultados`:undefined}>
+   {list.map((g:any,i:number)=><Up key={g.id} delay={Math.min(i*40,160)}><Pressable accessibilityRole="button" accessibilityLabel={g.nome} onPress={()=>router.push(`/grupo?id=${g.id}`)} style={{padding:14,borderRadius:21,borderWidth:1,borderColor:C.line,gap:11}}><View style={{flexDirection:'row',gap:11,alignItems:'center'}}><View style={{width:48,height:48,backgroundColor:C.sand,borderRadius:24,alignItems:'center',justifyContent:'center'}}><Icon name="community" size={24}/></View><View style={{flex:1,minWidth:0,gap:5}}><Text style={groupText(16,500)}>{g.nome}</Text><Text style={groupText(12,400,C.muted)}>{SPORT[g.modalidade]} · {g.membros} membros</Text></View><Icon name="chevron" size={18} color={C.faint}/></View><View style={{flexDirection:'row',gap:7,flexWrap:'wrap'}}>{[g.eu==='activo'?'Membro':g.eu==='pendente'?'Pedido':GROUP_ENTRY[g.entrada],g.aKm!=null?String(g.aKm).replace('.',',')+' km':null,g.quotaKz?kz(g.quotaKz)+'/mês':'Grátis',g.ritmos||null].filter(Boolean).map((x:any,j:number)=><View key={j} style={{backgroundColor:C.sand,borderRadius:15,paddingHorizontal:10,paddingVertical:6}}><Text style={groupText(11,500)}>{String(x)}</Text></View>)}</View>{g.horarios?<Text style={groupText(12,400,C.muted)}>{g.horarios}</Text>:null}</Pressable></Up>)}
+   {q.data&&!list.length?<Empty title={`Nenhum grupo a menos de ${kmR} km`} sub="Ajusta os filtros ou cria um grupo na tua zona."/>:!q.data&&!q.error?<Loading/>:null}
+   {q.data?.maisLonge?<Note>{`A ${q.data.maisLonge.km} km há ${q.data.maisLonge.grupo}, ${q.data.maisLonge.membros} membros.`}</Note>:null}
+  </GroupSection>
+ </Screen>;
 }

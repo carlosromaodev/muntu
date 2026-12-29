@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {DEMO_WORLD,DEMO_SESSION} from './demo-config';
 import {demoWorldRequest,DemoBlocked} from './demo-world';
+import {beginStatus,updateStatus,feedbackSpec} from './interaction-status';
 
 /**
  * Ligação à API do MUNTU RUN (treino/backend, porta 3100).
@@ -103,7 +104,7 @@ export function isRun(a: unknown): a is { desporto: 'corrida' } {
 }
 
 /** Chama a API. Lança ApiError com a mensagem em português para mostrar. */
-export async function api<T = any>(path: string, opts: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; auth?: boolean; timeoutMs?: number } = {}): Promise<T> {
+async function requestApi<T = any>(path: string, opts: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; auth?: boolean; timeoutMs?: number } = {}): Promise<T> {
   if(DEMO_WORLD){try{return demoWorldRequest(path,opts.method??'GET',opts.body) as T;}catch(e){if(e instanceof DemoBlocked)throw new ApiError(e.code,e.message,400);throw e;}}
   const endpoint = path.split('?')[0];
   if (opts.method === 'POST') {
@@ -153,6 +154,14 @@ export async function api<T = any>(path: string, opts: { method?: 'GET' | 'POST'
     }
   }
   return body as T;
+}
+
+/** Only deliberate, user-initiated mutations animate the status capsule.
+ * Payment outcomes have their own verified server-state machine in PayFlow. */
+export async function api<T=any>(path:string,opts:{method?:'GET'|'POST'|'PATCH'|'PUT'|'DELETE';body?:unknown;auth?:boolean;timeoutMs?:number}={}):Promise<T>{
+ const spec=feedbackSpec(path,opts.method??'GET'),id=spec?beginStatus('action',spec.pending):null;
+ try{const result=await requestApi<T>(path,opts);if(id!==null&&spec)updateStatus(id,'success',spec.done);return result;}
+ catch(e){if(id!==null)updateStatus(id,'error','Não foi possível concluir',e instanceof Error?e.message:undefined);throw e;}
 }
 
 /** UUID v7 gerado na app. O servidor reconhece corridas repetidas pelo id. */

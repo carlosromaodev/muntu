@@ -33,7 +33,7 @@ export const DEMO_GROUPS=specs.map((g,i)=>({
  desde:since,ownerId:DEMO_PEOPLE[g.owners[0]!]!.id,donoId:DEMO_PEOPLE[g.owners[0]!]!.id,rankingInterno:true,membrosCriamDesafios:true,
  horarios:g.horarios,gruposRitmo:paceGroups,treinosSemana:g.horarios.length,online:Math.max(2,groupPeople(g).length-3),
  quotaKz:0,quota:null,regulamento:{regras:rules.length,actualizado:since,mudou:[]},rostos:groupPeople(g).slice(0,5),
- eu:{estado:g.estado==='publico'?null:g.estado,papel:'membro',grupoRitmo:'B',permissoes:[]},pedidosPendentes:0,
+ eu:{estado:g.estado==='publico'?null:g.estado,papel:i===0?'admin':'membro',grupoRitmo:'B',permissoes:i===0?['aprovar','cobrar','caixa','pagarFornecedores','isentar','treinos','planos','moderar','gerir']:[]},pedidosPendentes:0,
  codigoConvite:'DEMO'+(i+1),link:'https://example.invalid/demo-grupo/'+(i+1),
 }));
 type DemoMsg={id:string;autorId:string;nome:string;cor:string;foto:null;tipo:string;texto:string;dados:Record<string,unknown>;em:string;eu:boolean};
@@ -75,6 +75,10 @@ groupLines.forEach((lines,i)=>{
  threads.push({chave:'grupo:'+g.id,tipo:'grupo',titulo:g.nome,atletaId:null,cor:g.cor,foto:null,porLer:[5,3,2,4,1][i]!,mensagens:lines.map(([who,text],j)=>mkMessage(who,text,[2,5,14,20,35][i]!+(lines.length-1-j)*4))});
 });
 /** The room IDs are shared with the demo competition data. */
+export function appendDemoCharge(groupId:string,title:string,chargeId:string,tipo:string,valorKz:number,seed=false){
+ const t=threads.find(t=>t.chave==='grupo:'+groupId);if(!t)return false;
+ t.mensagens.push({...mkMessage(seed?0:'me',title,seed?1:0),tipo:'cobranca',dados:{cobrancaId:chargeId,tipo,valorKz},em:new Date().toISOString()});return true;
+}
 const roomSpecs=[
  {id:demoId(301),tipo:'foge' as const,titulo:'Foge na Baía',donoId:DEMO_PEOPLE[0]!.id,people:[DEMO_ME,...[0,1,3,6].map(i=>DEMO_PEOPLE[i]!)],grupoId:DEMO_GROUPS[0]!.id,distanciaM:5000,local:'Marginal de Luanda'},
  {id:demoId(302),tipo:'corrida-grupo' as const,titulo:'Longão da Marginal · domingo',donoId:DEMO_PEOPLE[2]!.id,people:[DEMO_ME,...[0,1,2,5,6].map(i=>DEMO_PEOPLE[i]!)],grupoId:DEMO_GROUPS[0]!.id,distanciaM:12000,local:'Baía de Luanda'}
@@ -143,7 +147,7 @@ export function demoSocialRequest(path:string,method:string,body?:unknown):{hand
  const person=endpoint?.match(/^\/atletas\/([^/]+)(?:\/([^/]+))?$/);
  if(person){const p=personOf(person[1]!);if(!p)return miss;
   if(!person[2]||person[2]==='perfil')return wrap(profile(p));
-  if(person[2]==='seguidores')return wrap({lista:DEMO_PEOPLE.filter(a=>a.id!==p.id).map(a=>({...a,atletaId:a.id})),seguidores:DEMO_PEOPLE.length,aSeguir:11});
+  if(person[2]==='seguidores'){const list=DEMO_PEOPLE.filter(a=>a.id!==p.id),kind=params.get('lista'),query=normalized(params.get('q')??'');const chosen=list.filter(a=>(kind==='seguidores'?a.segueTe:kind==='aseguir'||kind==='seguidos'?a.segues:true)&&(!query||normalized(a.nome+' '+a.utilizador).includes(query)));return wrap({contagem:chosen.length,lista:chosen.map(a=>({...a,atletaId:a.id})),seguidores:list.filter(a=>a.segueTe).length,aSeguir:list.filter(a=>a.segues).length,seguesDeVolta:list.filter(a=>a.segueTe&&a.segues).length,aindaNao:list.filter(a=>a.segueTe&&!a.segues).length});}
   if(person[2]==='grupos')return wrap(DEMO_GROUPS.filter(g=>membersOf(g.id).some(m=>m.id===p.id)));
  }
  if(endpoint==='/feed'){const ambito=params.get('ambito')??'amigos';return wrap({ambito,lista:DEMO_FEED});}

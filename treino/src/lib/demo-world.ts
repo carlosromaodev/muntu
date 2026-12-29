@@ -1,8 +1,12 @@
+import {demoGameCreationRequest,demoCreatedRooms} from './demo-game-creation';
+import {demoGroupSettingsRequest,demoGroupPage} from './demo-group-settings';
+import {demoFeedRequest} from './demo-feed';
 /** Fictional, isolated, read-only city preview. No request here touches the real API. */
 import {DEMO_CENTER,DEMO_ID,DEMO_SESSION} from './demo-config';
-import {DEMO_ME,DEMO_PEOPLE,DEMO_GROUPS,DEMO_SOCIAL_ROOMS,demoSocialRequest} from './demo-community';
+import {DEMO_ME,DEMO_PEOPLE,DEMO_GROUPS,DEMO_SOCIAL_ROOMS,DEMO_FEED,demoSocialRequest} from './demo-community';
 import type {TerritoryFC,RealMapProps} from '../realmap.types';
 import {dist,type LL} from './geo';
+import {demoPaymentRequest,demoQuota,DEMO_QUOTA_GROUP,DEMO_CHARGE,demoCharges} from './demo-payment';
 const now=Date.now(),ago=(m:number)=>new Date(now-m*60000).toISOString(),future=(m:number)=>ago(-m);
 const id=(n:number)=>'019a0000-0000-7000-8000-'+String(n).padStart(12,'0');
 const colors=['#2f6f8f','#7953ad','#a36c22','#328777','#ba537d','#597cba','#5c8b35','#a94d42'];
@@ -60,6 +64,10 @@ export class DemoBlocked extends Error{constructor(public code:string,message:st
 const get=(v:unknown)=>v; // all returned data is process-local, never a server response
 export function demoWorldRequest(path:string,method:string,body?:unknown):unknown{
  const [p,query='']=path.split('?'),params=new URLSearchParams(query);
+ const feed=demoFeedRequest(path,method,body,ownPosts,activities);if(feed.handled)return feed.data;
+ const settings=demoGroupSettingsRequest(path,method,body);if(settings.handled)return settings.data;
+ const created=demoGameCreationRequest(path,method,body);if(created.handled)return created.data;
+ const payment=demoPaymentRequest(p??'',method,body);if(payment.handled)return payment.data;
  // Users never authenticate, contact a real person, or pay through this preview.
  if(p==='/auth/social')return {google:false,apple:false};
  if(p==='/auth/codigo'&&method==='POST'){if((body as any)?.telefone!=='923100001')throw new DemoBlocked('DEMO','Usa o número de demonstração 923 100 001. Nenhum SMS será enviado.');return{codigoDev:'123456',reenviarEm:60};}
@@ -79,12 +87,15 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
   if(p==='/publicacoes'&&params.get('atleta')===DEMO_ID)return params.get('tipo')==='video'?[]:ownPosts;
   const ownPost=ownPosts.find(post=>p==='/publicacoes/'+post.id);if(ownPost)return ownPost;
   const activity=activities.find(a=>p==='/actividades/'+a.id);if(activity)return activity;
+  const shared=DEMO_FEED.find(a=>p==='/actividades/'+a.id);if(shared)return {...shared,tempoMovimentoS:shared.tempoS,percurso:routeAround(at(Math.max(0,people.findIndex(x=>x.id===shared.atletaId))),shared.distanciaM/(2*Math.PI),32).map(p=>[p.latitude,p.longitude]),parciais:[]};
   if(p==='/avisos')return params.has('categoria')?notices.filter(n=>n.categoria===params.get('categoria')):notices;
-  if(p==='/territorio')return DEMO_TERRITORY;
+  if(p==='/territorio')return {...DEMO_TERRITORY,temporada:new Date(now).toISOString().slice(0,7)};
+  if(p==='/territorio/classificacao')return{lista:DEMO_TERRITORY.features.map((f,i)=>({...f.properties,pos:i+1}))};
+  if(p==='/territorio/meu')return{nome:'O teu território',cor:'#c8640c',km2:.07,celulas:10,temporada:new Date(now).toISOString().slice(0,7)};
   if(p==='/lugar')return{cidade:'Luanda',zona:'Talatona · demonstração'};
   if(p==='/competir')return{proximo:next,aoVivo:0,aoVivoId:null,aoVivoTipo:null,organizar:3,marcas:1};
   if(p==='/desafios/abertos')return open;
-  if(p==='/salas')return groupRooms.filter(r=>!params.has('tipo')||r.tipo===params.get('tipo'));
+  if(p==='/salas')return [...demoCreatedRooms(),...groupRooms].filter(r=>(!params.has('tipo')||r.tipo===params.get('tipo'))&&(!params.has('grupoId')||r.grupoId===params.get('grupoId')));
   const room=groupRooms.find(r=>p==='/salas/'+r.id);if(room)return room;
   if(p==='/corridas')return races;
   const race=races.find(r=>p==='/corridas/'+r.id);if(race)return race;
@@ -94,6 +105,21 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
   if(p==='/corridas-mapa')return[];
   if(p==='/percursos/sugestoes'){const km=Math.max(3,Math.min(10,Number(params.get('km')??5)));return{sugestoes:[.94,1,1.06].map((f,i)=>({id:'demo-route-'+i,distanciaM:Math.round(km*1000*f),duracaoS:Math.round(km*f*330),pontos:routeAround(loc(80*i,90*i),km*1000*f/(2*Math.PI),32).map(p=>[p.latitude,p.longitude])}))};}
   if(p==='/atletas/'+DEMO_ID||p==='/atletas/'+DEMO_ID+'/perfil')return profile;
+  const gmatch=p?.match(/^[/]grupos[/]([^/]+)(?:[/](.*))?$/);
+  const g=gmatch&&DEMO_GROUPS.find(g=>g.id===gmatch[1]);if(g){
+   const part=gmatch![2]??'',q=demoQuota(g.id);
+   if(part==='quota')return q;
+   if(part===''||part==='pagina'){const result=demoSocialRequest(path,'GET').data as any;return demoGroupPage(g.id,{...result,modulos:{quotas:g.id===DEMO_QUOTA_GROUP,horarios:true,ritmos:true,sos:true,desafios:true},quota:g.id===DEMO_QUOTA_GROUP?q:null});}
+   if(part==='caixa')return{grupo:g.nome,saldo:28000,entrouMes:15000,saiuMes:3500,porReceber:5000,podeCobrar:g.id===DEMO_QUOTA_GROUP,podeGerirCaixa:g.id===DEMO_QUOTA_GROUP,cobrancas:g.id===DEMO_QUOTA_GROUP?[{id:DEMO_CHARGE,tipo:'quota',titulo:'Quota mensal de demonstração',valorKz:q.valorKz,pessoas:g.membros,pago:20000,alvo:25000},...demoCharges()]:[],atraso:{n:2,valorKz:5000}};
+   if(part==='pessoas'||part.startsWith('pessoas/')){
+    const ms=demoSocialRequest('/grupos/'+g.id+'/membros','GET').data as any[]??[];
+    const mapped=ms.map((m,i)=>({...m,sub:m.papel==='capitao'?'Capitão · grupo de ritmo A':'Corredor · grupo de ritmo '+(m.grupoRitmo??'B'),etiqueta:i%4===0?'Capitão':null,treinos:4+i,gruposRitmo:g.gruposRitmo,podeGerir:g.id===DEMO_QUOTA_GROUP,podeCobrar:g.id===DEMO_QUOTA_GROUP,podeIsentar:g.id===DEMO_QUOTA_GROUP}));
+    if(part.startsWith('pessoas/')){const x=mapped.find(m=>m.atletaId===part.slice(8));if(x)return x;}
+    const search=(params.get('q')??'').toLowerCase(),filter=params.get('filtro')??'todos';
+    return{contagem:{todos:mapped.length,atraso:0,capitaes:mapped.filter(m=>m.papel==='capitao').length,novos:2,inactivos:0,pedidos:0},lista:mapped.filter(m=>(!search||m.nome.toLowerCase().includes(search))&&(filter==='todos'||filter==='capitaes'&&m.papel==='capitao'||filter==='novos'&&mapped.indexOf(m)<2)),podeGerir:g.id===DEMO_QUOTA_GROUP,podeCobrar:g.id===DEMO_QUOTA_GROUP};
+   }
+  }
+
  }
  const social=demoSocialRequest(path,method,body);
  if(social.handled)return get(social.data);

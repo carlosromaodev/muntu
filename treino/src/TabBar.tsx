@@ -3,6 +3,7 @@ import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, useReducedMotion, withSpring, withTiming } from 'react-native-reanimated';
 import { useHomeRunUI } from './lib/home-run-ui';
 import {useCommunityUI} from './lib/community-ui';
+import {socialRoute} from './lib/social-routes';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { Icon, IconName } from './brand';
@@ -29,7 +30,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const ins = useSafeAreaInsets();
   useDockSystemBar();
   const homeBusy=useHomeRunUI(x=>x.active||x.preparing);
-  const community=path==='/comunidade'||active==='comunidade';
+  const community=path==='/comunidade'||active==='comunidade'||(!!socialRoute(path)&&path!=='/perfil');
   const hidden=community||(!active&&path==='/inicio'&&homeBusy);
   useEffect(()=>{if(!active&&(path==='/inicio'||path==='/competir'||path==='/perfil'))useCommunityUI.getState().rememberTab(path.slice(1) as "inicio"|"competir"|"perfil");},[path,active]);
   const reduce = useReducedMotion();

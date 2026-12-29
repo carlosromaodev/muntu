@@ -7,6 +7,7 @@ import { haptic } from '../motion';
 import { sound } from '../sound';
 import { LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
+import { GameCreationMap } from './game-creation-map';
 import { Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Problem, Row, Screen, St, Toggle, Two, Txt, Up } from '../ui';
 import { Check, Choices, Composer, IconBox, KAV, kz, LiveLine, MessageList, Person, Pot, SegSimple, ShareScreen, StepsBar, Summary } from '../kit';
 import { useFit } from '../responsive';
@@ -167,7 +168,7 @@ function Criar() {
   if (see !== null) {
     const m = MODES[see]!;
     return (
-      <Screen back={() => setSee(null)} eyebrow="Modalidade" title={m.t} footer={<Btn label="Usar esta modalidade" onPress={() => (setMode(see), setSee(null))} />}>
+      <GameCreationMap map={{center:here??LUANDA,me:here,start:here}} back={() => setSee(null)} eyebrow="Modalidade" title={m.t} footer={<Btn label="Usar esta modalidade" onPress={() => (setMode(see), setSee(null))} />}>
         <Lab>Como funciona</Lab>
         {m.how.map((t, i) => <Row key={t} first={i === 0} left={<IconBox name="check" tone={i === 0 ? 'orange' : 'sand'} />} title={t} />)}
         <Card tone="ink"><Lab color={C.accent}>Ganha</Lab><Txt style={{ color: C.paper, fontFamily: 'Outfit_500Medium', fontSize: 18 }}>{m.w}</Txt></Card>
@@ -192,12 +193,12 @@ function Criar() {
         ) : (
           <Chips options={['30 s', '1 min', '1 min 30 s', '2 min']} value={[[30, 60, 90, 120].indexOf(vantS)]} onChange={(x) => setVantS([30, 60, 90, 120][x[0] ?? 2]!)} />
         )}
-      </Screen>
+      </GameCreationMap>
     );
   }
   const next = step < 4 ? <Btn label={['Escolher formato', 'Modalidade', 'Percurso', 'Rever e publicar'][step]!} disabled={(step === 0 && (nome.trim().length < 3 || !myG)) || (step === 1 && rivais.length > nGroups-1)} onPress={() => setStep(step + 1)} /> : <Btn label="Publicar e convidar grupos" onPress={create} />;
   return (
-    <Screen back={step ? () => setStep(step - 1) : true} eyebrow={['Novo desafio entre grupos', 'Quantos grupos e como se cruzam', 'Como se compete', 'Partida, pontos e meta', 'Revê antes de enviar'][step]} title={STEPS[step]} footer={next}>
+    <GameCreationMap map={{center:here??LUANDA,me:here,start:here}} back={step ? () => setStep(step - 1) : true} eyebrow={['Novo desafio entre grupos', 'Quantos grupos e como se cruzam', 'Como se compete', 'Partida, pontos e meta', 'Revê antes de enviar'][step]} title={STEPS[step]} footer={next}>
       <StepsBar steps={STEPS} at={step} />
       {step === 0 ? (
         <>
@@ -234,7 +235,6 @@ function Criar() {
         MODES.map((m, i) => <Row key={m.k} first={i === 0} left={<Check on={mode === i} onPress={() => setMode(i)} />} title={m.t} sub={`${m.s} Ganha: ${m.w}.`} onPress={() => setMode(i)} right={<Mini label="Ver" onPress={() => setSee(i)} />} />)
       ) : step === 3 ? (
         <>
-          <RealMap height={240} center={here ?? LUANDA} zoom={14} me={here} start={here} />
           <Lab>Distância</Lab>
           <Chips options={['5 km', '8 km', '10 km', '15 km', '21 km']} value={[[5, 8, 10, 15, 21].indexOf(distKm)]} onChange={(x) => setDistKm([5, 8, 10, 15, 21][x[0] ?? 2]!)} />
           <Lab>Pontos de controlo</Lab>
@@ -254,7 +254,7 @@ function Criar() {
           {err ? <Problem error={err} /> : null}
         </>
       )}
-    </Screen>
+    </GameCreationMap>
   );
 }
 

@@ -5,11 +5,12 @@ import { C, T } from '../theme';
 import { haptic } from '../motion';
 import { Icon } from '../brand';
 import { Btn, Btn2, Card, Chips, Empty, Input, KV, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, St, Stats, Toggle, Two, Txt, Up } from '../ui';
-import { ActionTiles, Choices, Composer, HoldButton, InkHero, KAV, kz, MessageList, PeoplePicker, Person, Progress, SegSimple, ShareTiles, type Msg } from '../kit';
-import { GrupoScreen as GruposLista } from './social';
-import { GrupoMembro as GrupoMembro2, PedidoEntrada as PedidoEntrada2 } from './grupo2';
+import { ActionTiles, Choices, Composer, HoldButton, InkHero, KAV, kz, MessageList, PeoplePicker, Person, Progress, SegSimple, ShareTiles, QR, shareText, type Msg } from '../kit';
+import { GrupoMembro as GrupoMembro2, PedidoEntrada as PedidoEntrada2, InviteFollowers } from './grupo2';
 import { api, useSession } from '../lib/api';
-import { useApi } from '../lib/query';
+import { useAction, useApi } from '../lib/query';
+import { GroupAction, GroupRowCard, GroupSection, GROUP_ENTRY, GROUP_ROLE, groupText } from './group-design';
+import * as Clipboard from 'expo-clipboard';
 import { createRoom, patchMember, sendMessage, useMessages, useRooms, type Room } from '../lib/rooms';
 import { currentPosition } from '../lib/permissions';
 import { dayMonth, first, initials, when } from '../lib/fmt';
@@ -18,9 +19,21 @@ const ENTRADA: Record<string, string> = { publica: 'entrada livre', aprovacao: '
 
 /* ═════════════ GR1 · Grupo (membro) e FU4 · Pedido de entrada (convidado) ═════════════ */
 export function GrupoScreen() {
-  const p = useLocalSearchParams<{ id?: string; criar?: string }>();
-  if (!p.id || p.criar) return <GruposLista />;
+  const p = useLocalSearchParams<{ id?: string; criar?: string; conta?: string }>();
+  if (p.criar) return <Redirect href={{pathname:'/grupo-novo',params:p.conta?{conta:p.conta}:{}}}/>;
+  if (!p.id) return <GrupoDirectory />;
   return <Grupo id={p.id} />;
+}
+
+function GrupoDirectory(){
+ const mine=useApi<any[]>('/grupos'),discover=useApi<any[]>('/grupos/descobrir'),[code,setCode]=useState('');
+ const join=useAction(async()=>{const r=await api<any>(`/grupos/codigo/${code}/entrar`,{method:'POST'});router.push(`/grupo?id=${r.grupoId}`);});
+ return <Screen back eyebrow="Comunidade" title="Grupos" footer={<Btn label="Criar grupo" href="/grupo-novo"/>}>
+  <View style={{padding:16,borderRadius:23,backgroundColor:C.ink,gap:10}}><Icon name="community" size={29} color={C.accent}/><Text style={groupText(22,500,C.paper)}>A tua comunidade de corrida</Text><Text style={groupText(13,400,C.dkMuted)}>Encontra a equipa, acompanha conversas e organiza as próximas corridas.</Text></View>
+  <GroupSection title="Os teus grupos" detail={mine.data?`${mine.data.length} grupos`:undefined}>{mine.error?<Problem error={mine.error} onRetry={mine.reload}/>:null}{(mine.data??[]).map(g=><GroupRowCard key={g.id} name={g.nome} subtitle={`${g.membros} membros · ${GROUP_ROLE[g.papel]??'Grupo'}`} status={g.estado==='activo'?'Membro':'Pendente'} href={`/grupo?id=${g.id}`}/>)}{mine.data&&!mine.data.length?<Empty title="Ainda sem grupos" sub="Explora equipas e encontra quem corre contigo."/>:!mine.data&&!mine.error?<Loading/>:null}</GroupSection>
+  <GroupSection title="Tens um convite?" detail="Usa o código recebido para abrir o grupo."><View style={{borderRadius:18,borderWidth:1,borderColor:C.line,padding:13,gap:10}}><Input label="Código do grupo" value={code} onChangeText={v=>setCode(v.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12))} placeholder="Código do convite" autoCapitalize="characters"/><Btn label={join.busy?'A verificar…':'Entrar com código'} disabled={join.busy||code.length<4} onPress={join.run}/>{join.error?<Note tone="r">{join.error}</Note>:null}</View></GroupSection>
+  <GroupSection title="Descobrir" action={{label:'Explorar',onPress:()=>router.push('/grupos-explorar')}}>{discover.error?<Problem error={discover.error} onRetry={discover.reload}/>:null}{(discover.data??[]).map(g=><GroupRowCard key={g.id} name={g.nome} subtitle={`${g.membros} membros · ${GROUP_ENTRY[g.entrada]??'Grupo'}`} href={`/grupo?id=${g.id}`}/>)}{discover.data&&!discover.data.length?<Empty title="Não há outros grupos abertos"/>:!discover.data&&!discover.error?<Loading/>:null}</GroupSection>
+ </Screen>;
 }
 
 function Grupo({ id }: { id: string }) {
@@ -433,35 +446,18 @@ export function GrupoMembrosScreen() {
 
 /* ═════════════ A11 · Convidar membros para o grupo ═════════════ */
 export function GrupoConvidarScreen() {
-  const { id, novo } = useLocalSearchParams<{ id: string; novo?: string }>();
-  const g = useApi<any>(`/grupos/${id}`);
-  const code = g.data?.codigoConvite as string | undefined;
-  const link = code ? `muntu.ao/g/${code}` : '';
-  const text = g.data ? `Entra no grupo ${g.data.nome} no MUNTU RUN: ${link} (código ${code})` : '';
-  return (
-    <Screen back eyebrow={g.data?.nome ?? 'Grupo'} title="Convidar" footer={<Btn label={novo ? 'Continuar' : 'Ver o grupo'} onPress={() => (novo === 'conta' ? router.push('/conta/jogos') : router.replace(`/grupo?id=${id}`))} />}>
-      {!g.data ? (
-        g.error ? <Problem error={g.error} /> : <Loading />
-      ) : code ? (
-        <>
-          <Up>
-            <Card>
-              <Lab>Link do grupo</Lab>
-              <Txt style={T.bodyStrong}>{link}</Txt>
-              <Lab>Código</Lab>
-              <Txt style={{ fontFamily: 'Outfit_300Light', fontSize: 30, letterSpacing: 5 }}>{code}</Txt>
-            </Card>
-          </Up>
-          <Up delay={80}>
-            <ShareTiles text={text} link={link} />
-          </Up>
-          <Up delay={140}>
-            <Note>Quem receber o link entra pelo código. Se o grupo for com aprovação, vês o pedido em Membros · Pedidos.</Note>
-          </Up>
-        </>
-      ) : (
-        <Note tone="a">Só quem gere o grupo tem o código de convite.</Note>
-      )}
-    </Screen>
-  );
+ const {id,novo}=useLocalSearchParams<{id:string;novo?:string}>();
+ const g=useApi<any>(`/grupos/${id}`),page=useApi<any>(`/grupos/${id}/pagina`),[selected,setSelected]=useState<string[]>([]),[sent,setSent]=useState<number|null>(null),[copied,setCopied]=useState(false),[qr,setQr]=useState(false);
+ const code=typeof g.data?.codigoConvite==='string'?g.data.codigoConvite:null;
+ const link=code?(typeof page.data?.link==='string'&&/^https?:\/\//i.test(page.data.link)?page.data.link:`https://muntu.ao/g/${code}`):'';
+ const active=g.data?.eu?.estado==='activo';
+ const send=useAction(async()=>{const r=await api<{convidados:number}>(`/grupos/${id}/convidar`,{method:'POST',body:{atletas:selected}});setSent(r.convidados);setSelected([]);});
+ const share=()=>shareText(`Entra no grupo ${g.data.nome} no MUNTU RUN: ${link} (código ${code})`);
+ return <Screen back eyebrow={g.data?.nome??'Grupo'} title="Convidar pessoas" footer={selected.length&&active?<Btn label={send.busy?'A enviar…':`Enviar ${selected.length} convite${selected.length===1?'':'s'}`} disabled={send.busy} onPress={send.run}/>:<Btn label={novo?'Continuar':'Ver o grupo'} onPress={()=>novo==='conta'?router.push('/conta/jogos'):router.replace(`/grupo?id=${id}`)}/>}>
+  {!g.data?g.error?<Problem error={g.error} onRetry={g.reload}/>:<Loading/>:null}
+  {g.data?<View style={{borderRadius:23,backgroundColor:C.ink,padding:16,gap:9}}><Icon name="addPerson" color={C.accent} size={28}/><Text style={groupText(21,500,C.paper)}>{g.data.nome}</Text><Text style={groupText(13,400,C.dkMuted)}>Convida pessoas que conheces ou partilha o código do grupo.</Text></View>:null}
+  {code&&link?<GroupSection title="Link e código" detail="Disponível para quem gere o grupo"><View style={{borderRadius:20,padding:15,borderWidth:1,borderColor:C.line,gap:10}}><Text style={groupText(11,600,C.muted)}>CÓDIGO DE CONVITE</Text><Text selectable style={{...groupText(29,500),letterSpacing:4}}>{code}</Text><Text selectable style={groupText(13,400,C.muted)}>{link}</Text><Two><Btn2 label={copied?'Copiado':'Copiar link'} onPress={async()=>{await Clipboard.setStringAsync(link);setCopied(true)}}/><Btn label="Partilhar" onPress={share}/></Two><Btn2 label={qr?'Ocultar QR':'Mostrar código QR'} onPress={()=>setQr(!qr)}/>{qr?<View style={{alignSelf:'center',padding:8,backgroundColor:C.paper}}><QR text={link} size={170}/></View>:null}</View><Note>Quem receber o convite pode entrar com o código. Os pedidos pendentes ficam em Membros.</Note></GroupSection>:null}
+  {active?<InviteFollowers value={selected} onChange={setSelected}/>:g.data?<Note tone="a">Só membros activos podem convidar pessoas.</Note>:null}
+  {sent!==null?<Note tone="g">{sent===1?'Foi enviado 1 convite.':`Foram enviados ${sent} convites.`}</Note>:null}{send.error?<Note tone="r">{send.error}</Note>:null}
+ </Screen>;
 }

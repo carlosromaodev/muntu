@@ -192,20 +192,26 @@ export class SocialService {
   }
 
   /** FU6 · Feed: corridas de quem segues ou dos grupos que te deixam ver. */
-  async feed(viewerId: string, scope: 'amigos' | 'grupos', before?: string) {
+  async feed(viewerId: string, scope: 'publico' | 'amigos' | 'grupos', before?: string) {
     const ex = this.database.db;
     const cursor = before ?? this.clock.now().toISOString();
     const authors =
-      scope === 'amigos'
+      scope === 'publico'
+        ? sql`SELECT id FROM users WHERE deleted_at IS NULL`
+        : scope === 'amigos'
         ? sql`SELECT followee_id FROM follows WHERE follower_id = ${viewerId}`
         : sql`SELECT b.user_id FROM ${run.members} a JOIN ${run.members} b ON a.group_id = b.group_id WHERE a.user_id = ${viewerId} AND a.status = 'activo' AND b.status = 'activo' AND b.user_id <> ${viewerId}`;
-    const list = await rows<{ id: string; user_id: string; name: string; privacy: object; color: string; sport: string; started_at: string; distance_m: number; moving_s: number; visibility: string; claps: number; clapped: boolean; pr: boolean }>(ex, sql`
-      SELECT a.id, a.user_id, u.name, u.privacy, u.color, a.sport, a.started_at, a.distance_m, a.moving_s, a.visibility,
+    const list = await rows<{ id: string; user_id: string; name: string; privacy: object; color: string; photo: string | null; sport: string; started_at: string; distance_m: number; moving_s: number; visibility: string; claps: number; clapped: boolean; pr: boolean; comments: number }>(ex, sql`
+      SELECT a.id, a.user_id, u.name, u.privacy, u.color, u.photo, a.sport, a.started_at, a.distance_m, a.moving_s, a.visibility,
         (SELECT count(*) FROM claps c WHERE c.activity_id = a.id)::int AS claps,
+        (SELECT count(*) FROM messages m WHERE m.conv = 'act:' || a.id AND NOT m.hidden)::int AS comments,
         EXISTS (SELECT 1 FROM claps c WHERE c.activity_id = a.id AND c.user_id = ${viewerId}) AS clapped,
         EXISTS (SELECT 1 FROM ${run.records} r WHERE r.activity_id = a.id AND r.official) AS pr
       FROM ${run.activities} a JOIN users u ON u.id = a.user_id
       WHERE a.user_id IN (${authors}) AND a.started_at < ${cursor} AND a.visibility <> 'eu'
+        AND (${scope} <> 'publico' OR a.visibility = 'todos')
+        AND u.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ${viewerId} AND b.other_id = a.user_id) OR (b.other_id = ${viewerId} AND b.user_id = a.user_id AND b.kind = 'bloqueio'))
       ORDER BY a.started_at DESC LIMIT 60`);
     const out = [];
     for (const a of list) {
@@ -215,6 +221,9 @@ export class SocialService {
         atletaId: a.user_id,
         nome: rankingName({ id: a.user_id, name: a.name, privacy: a.privacy }, viewerId),
         cor: a.color,
+        foto: rankingName({ id: a.user_id, name: a.name, privacy: a.privacy }, viewerId) === a.name || a.user_id === viewerId ? a.photo : null,
+        visibilidade: a.visibility,
+        comentarios: a.comments,
         desporto: a.sport,
         inicio: new Date(a.started_at).toISOString(),
         distanciaM: a.distance_m,
@@ -225,7 +234,27 @@ export class SocialService {
       });
       if (out.length >= 20) break;
     }
-    return { ambito: scope, lista: out };
+    const posts = await rows<any>(ex, sql`
+      SELECT p.id, p.user_id, u.name, u.color, u.photo, p.kind, p.caption, p.media, p.visibility, p.created_at, p.overlay, p.hide_ends,
+        a.id AS activity_id, a.distance_m, a.moving_s,
+        (SELECT count(*)::int FROM post_claps c WHERE c.post_id = p.id) AS claps,
+        EXISTS (SELECT 1 FROM post_claps c WHERE c.post_id = p.id AND c.user_id = ${viewerId}) AS clapped,
+        (SELECT count(*)::int FROM messages m WHERE m.conv = 'pub:' || p.id AND NOT m.hidden) AS comments
+      FROM ${run.posts} p JOIN users u ON u.id = p.user_id LEFT JOIN ${run.activities} a ON a.id = p.activity_id
+      WHERE p.user_id IN (${authors}) AND p.created_at < ${cursor} AND u.deleted_at IS NULL
+        AND (${scope} <> 'publico' OR p.visibility = 'todos')
+        AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ${viewerId} AND b.other_id = p.user_id) OR (b.other_id = ${viewerId} AND b.user_id = p.user_id AND b.kind = 'bloqueio'))
+      ORDER BY p.created_at DESC LIMIT 60`);
+    const publicacoes = [];
+    for (const p of posts) {
+      if (!canSee(await relation(ex, viewerId, p.user_id), p.visibility)) continue;
+      publicacoes.push({ id: p.id, atletaId: p.user_id, nome: p.name, cor: p.color, foto: p.photo, tipo: p.kind,
+        legenda: p.caption, media: p.media, visibilidade: p.visibility, em: new Date(p.created_at).toISOString(),
+        actividade: p.activity_id ? { id: p.activity_id, distanciaM: p.distance_m, tempoS: p.moving_s, ritmoSKm: p.distance_m ? Math.round(p.moving_s / (p.distance_m / 1000)) : null } : null,
+        sobreposicao: p.overlay, esconderPontas: p.hide_ends, aplausos: { total: p.claps, meu: p.clapped }, comentarios: p.comments, eu: p.user_id === viewerId });
+      if (publicacoes.length >= 20) break;
+    }
+    return { ambito: scope, lista: out, publicacoes };
   }
 
   /** Procurar atletas pelo nome (para seguir, Chase e estafetas). */

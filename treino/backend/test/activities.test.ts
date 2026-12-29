@@ -95,3 +95,28 @@ test('lote sem rede: cada actividade é aceite uma vez', async () => {
   assert.equal(r2.body.resultados[0].ok, true);
   assert.equal((await t.call('GET', '/actividades', undefined, a.token)).body.length, 1);
 });
+
+test('feed publico: apenas corridas e publicações explicitamente públicas, respeita silêncio', async () => {
+  const author = await athlete(t, 'Feed Público Autor');
+  const viewer = await athlete(t, 'Feed Público Leitor');
+  const hidden = await run(t, author, line(TALATONA, 2, 320));
+  assert.equal(hidden.body.visibilidade, 'amigos');
+  await t.call('PATCH', '/eu/privacidade', { actividades: 'todos' }, author.token);
+  const open = await run(t, author, line(TALATONA, 3, 310));
+  assert.equal(open.body.visibilidade, 'todos');
+  const pub = await t.call('POST','/publicacoes',{tipo:'corrida',actividadeId:open.body.id,legenda:'Volta pública',visibilidade:'todos'},author.token);
+  const restricted = await t.call('POST','/publicacoes',{tipo:'corrida',actividadeId:hidden.body.id,legenda:'Privada',visibilidade:'amigos'},author.token);
+  assert.equal(pub.status,201); assert.equal(restricted.status,201);
+  const future = encodeURIComponent(new Date(t.clock.now().getTime()+1000).toISOString());
+  const path='/feed?ambito=publico&antes='+future;
+  const feed = await t.call('GET',path,undefined,viewer.token);
+  assert.equal(feed.status,200,JSON.stringify(feed.body));
+  assert.ok(feed.body.lista.some((x:any)=>x.actividadeId===open.body.id));
+  assert.ok(!feed.body.lista.some((x:any)=>x.actividadeId===hidden.body.id));
+  assert.ok(feed.body.publicacoes.some((x:any)=>x.id===pub.body.id));
+  assert.ok(!feed.body.publicacoes.some((x:any)=>x.id===restricted.body.id));
+  await t.call('POST','/bloqueios/'+author.id,{tipo:'silencio'},viewer.token);
+  const muted = await t.call('GET',path,undefined,viewer.token);
+  assert.ok(!muted.body.lista.some((x:any)=>x.atletaId===author.id));
+  assert.ok(!muted.body.publicacoes.some((x:any)=>x.atletaId===author.id));
+});

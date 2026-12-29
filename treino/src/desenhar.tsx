@@ -103,7 +103,7 @@ export function RouteDrawer({ value, onChange, center, height = 300, etapas, onB
  * "Onde se corre" com os três separadores do desenho: Sugeridos, Desenhar e Os meus
  * (CR1, CG0, CP4, CP4D, GV4, CO1).
  */
-export function RouteSource({ value, onChange, here, alvoKm = 5, sugeridosTitulo = 'Sugeridos', nota }: { value: Rota | null; onChange: (r: Rota | null) => void; here: LL | null; alvoKm?: number; sugeridosTitulo?: string; nota?: string }) {
+export function RouteSource({ value, onChange, here, alvoKm = 5, sugeridosTitulo = 'Sugeridos', nota,hideMap=false,onDraw }: { value: Rota | null; onChange: (r: Rota | null) => void; here: LL | null; alvoKm?: number; sugeridosTitulo?: string; nota?: string;hideMap?:boolean;onDraw?:()=>void }) {
   const [tab, setTab] = useState(0);
   const sug = useSugestoes(tab === 0 ? here : null, alvoKm);
   const mine = useApi<any[]>(tab === 2 ? '/actividades' : null);
@@ -123,7 +123,7 @@ export function RouteSource({ value, onChange, here, alvoKm = 5, sugeridosTitulo
   return (
     <View style={{ gap: 12 }}>
       {/* Mapa com a partida, o sítio escolhido num cartão de areia (alfinete laranja) e de onde vem o percurso. */}
-      <RealMap height={140} center={value?.local ? { latitude: value.local.lat, longitude: value.local.lng } : here ?? LUANDA} zoom={14} me={here} route={route ?? undefined} start={route?.[0] ?? null} fit={route ?? (vol.length ? vol.flatMap(toCoords) : undefined)} routes={!route ? vol.map((x, i) => ({ coords: toCoords(x), color: SUG_CORES[i % SUG_CORES.length]! + '88' })) : undefined} interactive={false} />
+      {!hideMap?<RealMap height={140} center={value?.local ? { latitude: value.local.lat, longitude: value.local.lng } : here ?? LUANDA} zoom={14} me={here} route={route ?? undefined} start={route?.[0] ?? null} fit={route ?? (vol.length ? vol.flatMap(toCoords) : undefined)} routes={!route ? vol.map((x, i) => ({ coords: toCoords(x), color: SUG_CORES[i % SUG_CORES.length]! + '88' })) : undefined} interactive={false} />:null}
       <Lab>Onde se corre</Lab>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 13, paddingHorizontal: 15, backgroundColor: C.sand }}>
         <View style={{ width: 34, height: 34, backgroundColor: C.accent, alignItems: 'center', justifyContent: 'center' }}>
@@ -137,7 +137,7 @@ export function RouteSource({ value, onChange, here, alvoKm = 5, sugeridosTitulo
       </View>
       <View style={{ flexDirection: 'row', gap: 4, padding: 4, backgroundColor: C.sand }}>
         {tabs.map(([t, ic], i) => (
-          <Press key={t} feedback="select" scaleTo={1} onPress={() => setTab(i)} style={{ flex: 1, height: 32, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === i ? C.paper : 'transparent' }}>
+          <Press key={t} feedback="select" scaleTo={1} onPress={() => i===1&&onDraw?onDraw():setTab(i)} style={{ flex: 1, height: 32, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: tab === i ? C.paper : 'transparent' }}>
             <Icon name={ic} size={13} />
             <Text style={T.chip}>{t}</Text>
           </Press>
@@ -168,7 +168,7 @@ export function RouteSource({ value, onChange, here, alvoKm = 5, sugeridosTitulo
           ) : here ? (
             <P>{sug.loading ? 'A procurar voltas pelas ruas à tua volta…' : 'Sem voltas sugeridas aqui. Desenha uma.'}</P>
           ) : null}
-          <Row left={<View style={{ width: 34, height: 34, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}><Icon name="edit" size={18} /></View>} title="Desenhar com lápis" sub="Traças no mapa · partida, pontos e meta" onPress={() => setTab(1)} right={<Icon name="chevron" size={18} />} />
+          <Row left={<View style={{ width: 34, height: 34, backgroundColor: C.sand, alignItems: 'center', justifyContent: 'center' }}><Icon name="edit" size={18} /></View>} title="Desenhar com lápis" sub="Traças no mapa · partida, pontos e meta" onPress={() => onDraw?onDraw():setTab(1)} right={<Icon name="chevron" size={18} />} />
         </View>
       ) : null}
       {tab === 1 ? <RouteDrawer value={value} onChange={onChange} center={here} /> : null}

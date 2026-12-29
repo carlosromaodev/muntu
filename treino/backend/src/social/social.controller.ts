@@ -41,7 +41,7 @@ export class SocialController {
   }
   @Get('feed')
   feed(@Ctx() ctx: AuthCtx, @Query() q: unknown) {
-    const b = parse(z.object({ ambito: z.enum(['amigos', 'grupos']).default('amigos'), antes: z.string().datetime({ offset: true }).optional() }), q);
+    const b = parse(z.object({ ambito: z.enum(['publico', 'amigos', 'grupos']).default('amigos'), antes: z.string().datetime({ offset: true }).optional() }), q);
     return this.social.feed(ctx.userId, b.ambito, b.antes);
   }
   @Get('grupos')

@@ -8,6 +8,7 @@ import { sound } from '../sound';
 import { Icon } from '../brand';
 import { ActivityControls, LiveDot, Metric } from '../activity';
 import { RealMap } from '../realmap';
+import { GameCreationMap } from './game-creation-map';
 import { QrScanner } from '../qr';
 import { Btn, Btn2, Card, Chips, Empty, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, St, Stats, Toggle, Two, Txt, Up } from '../ui';
 import { Choices, IconBox, kz, Person, Pot, Progress, QR, SegSimple, ShareScreen, ShareTiles, StepsBar, Summary } from '../kit';
@@ -118,7 +119,7 @@ function Criar() {
   };
   const next = [<Btn key={0} label="Desenhar percurso" disabled={nome.trim().length < 3} onPress={() => setStep(1)} />, <Btn key={1} label="Regras" onPress={() => setStep(2)} />, <Btn key={2} label="Equipas e convites" onPress={() => setStep(3)} />, <Btn key={3} label="Publicar jogo" onPress={create} />][step];
   return (
-    <Screen back={step ? () => setStep(step - 1) : true} eyebrow="Despique ao vivo · revezamento" title={['Novo jogo', 'Percurso', 'Regras', 'Equipas'][step]} footer={next}>
+    <GameCreationMap map={{center:here??LUANDA,me:here,start:here}} back={step ? () => setStep(step - 1) : true} eyebrow="Despique ao vivo · revezamento" title={['Novo jogo', 'Percurso', 'Regras', 'Equipas'][step]} footer={next}>
       <StepsBar steps={STEPS} at={step} />
       {step === 0 ? (
         <>
@@ -146,7 +147,6 @@ function Criar() {
         </>
       ) : step === 1 ? (
         <>
-          <RealMap height={230} center={here ?? LUANDA} zoom={15} me={here} start={here} />
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Lab style={{ flex: 1 }}>Cada etapa</Lab>
             <Mini label="−" onPress={() => setKmEtapa(Math.max(0.5, kmEtapa - 0.5))} />
@@ -187,7 +187,7 @@ function Criar() {
         </>
       )}
       {err ? <Problem error={err} /> : null}
-    </Screen>
+    </GameCreationMap>
   );
 }
 

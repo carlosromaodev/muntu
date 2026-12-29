@@ -1,9 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Platform, Share, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import qrcode from 'qrcode-generator';
 import { C, T } from '../theme';
+import { AthleteListRow, RunnerSearch, RunnerSegment, RunnerSection, RunnerTile } from './athlete-ui';
 import { haptic } from '../motion';
 import { sound } from '../sound';
 import { say } from '../voice';
@@ -210,197 +211,28 @@ export function TerritorioClassificacaoScreen() {
 
 /* ═════════════ FU6 · Feed ═════════════ */
 export function FeedScreen() {
-  const [scope, setScope] = useState(0);
-  const feed = scope === 0 ? 'amigos' : 'grupos';
-  const q = useApi<any>(`/feed?ambito=${feed}`);
-  const [claps, setClaps] = useState<Record<string, { total: number; meu: boolean }>>({});
-  return (
-    <Screen back eyebrow="Comunidade" title="Feed">
-      <Up>
-        <Seg options={['Quem sigo', 'Grupos']} value={scope} onChange={setScope} />
-      </Up>
-      {q.data?.ambito === feed ? (
-        q.data.lista.length ? (
-          q.data.lista.map((f: any, i: number) => {
-            const c = claps[f.actividadeId] ?? f.aplausos;
-            return (
-              <Up key={f.actividadeId} delay={Math.min(i * 40, 200)}>
-                <Card href={`/actividade?id=${f.actividadeId}`}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                    <Av t={initials(f.nome)} color={f.cor} />
-                    <View style={{ flex: 1 }}>
-                      <Txt style={T.bodyStrong}>{f.nome}</Txt>
-                      <Text style={[T.small, { color: C.muted }]}>{`Corrida · ${when(f.inicio)}`}</Text>
-                    </View>
-                    {f.recorde ? <St t="Recorde" tone="o" /> : null}
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 18, marginTop: 4 }}>
-                    <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 26, color: C.ink }}>{`${km(f.distanciaM)} km`}</Text>
-                    <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 26, color: C.ink }}>{dur(f.tempoS)}</Text>
-                    <Text style={{ fontFamily: 'Outfit_300Light', fontSize: 26, color: C.muted }}>{pace(f.ritmoSKm)}</Text>
-                  </View>
-                  <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 4 }}>
-                    <Mini
-                      label={`${c.meu ? 'Aplaudido' : 'Aplaudir'} · ${c.total}`}
-                      filled={c.meu}
-                      onPress={async () => {
-                        const on = !c.meu;
-                        setClaps({ ...claps, [f.actividadeId]: { total: c.total + (on ? 1 : -1), meu: on } });
-                        haptic(on ? 'success' : 'select');
-                        await api(`/actividades/${f.actividadeId}/aplausos`, { method: on ? 'POST' : 'DELETE' }).catch(() => setClaps({ ...claps, [f.actividadeId]: c }));
-                      }}
-                    />
-                  </View>
-                </Card>
-              </Up>
-            );
-          })
-        ) : (
-          scope === 0 ? <FeedVazio /> : <Empty title="Ainda não há corridas nos teus grupos" action={<Mini label="Explorar grupos" href="/grupos-explorar" />} />
-        )
-      ) : q.error ? (
-        <Problem error={q.error} onRetry={q.reload} />
-      ) : (
-        <Loading />
-      )}
-    </Screen>
-  );
-}
-
-/* ═════════════ EV1 · Feed vazio: quem seguir ═════════════ */
-function FeedVazio() {
-  const list = useApi<any[]>('/atletas?q=');
-  const [on, setOn] = useState<Record<string, boolean>>({});
-  const follow = async (id: string) => {
-    await api(`/atletas/${id}/seguir`, { method: on[id] ? 'DELETE' : 'POST' }).catch(() => {});
-    setOn({ ...on, [id]: !on[id] });
-  };
-  const people = (list.data ?? []).filter((a) => !a.segues).slice(0, 6);
-  return (
-    <View style={{ gap: 8 }}>
-      <Empty title="Ainda não há corridas para mostrar" sub="Segue amigos para veres aqui as corridas, os recordes e os desafios deles." />
-      <Lab>Corredores perto de ti</Lab>
-      {people.map((a, i) => (
-        <Person key={a.id} first={i === 0} name={a.nome} color={a.cor} photo={a.foto} sub={a.utilizador ? `@${a.utilizador}` : a.segueTe ? 'Segue-te' : undefined} onPress={() => router.push(`/atleta?id=${a.id}`)} right={<Mini label={on[a.id] ? 'A seguir' : 'Seguir'} filled={!on[a.id]} onPress={() => follow(a.id)} />} />
-      ))}
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        <Mini label="Convidar amigos" href="/convidar" />
-        <Mini label="Explorar grupos" href="/grupos-explorar" />
-      </View>
-    </View>
-  );
+ return <Redirect href="/comunidade?section=feed"/>;
 }
 
 /* ═════════════ FU1 · Atletas: procurar e perfil ═════════════ */
-export function AtletaScreen() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
-  return id ? <AtletaPerfil id={id} /> : <AtletaProcura />;
+export function AtletaScreen(){
+ const {id}=useLocalSearchParams<{id?:string}>();
+ return id?<Redirect href={{pathname:'/atleta',params:{id}}}/>:<AtletaProcura/>;
 }
-function AtletaProcura() {
-  const [q, setQ] = useState('');
-  const [term, setTerm] = useState('');
-  useEffect(() => {
-    const t = setTimeout(() => setTerm(q), 300);
-    return () => clearTimeout(t);
-  }, [q]);
-  const list = useApi<any[]>(`/atletas?q=${encodeURIComponent(term)}`);
-  const [over, setOver] = useState<Record<string, boolean>>({});
-  return (
-    <Screen back eyebrow="Comunidade" title="Atletas">
-      <Up>
-        <Input label="Procurar pelo nome" value={q} onChangeText={setQ} placeholder="Ana, Nelson…" autoCapitalize="words" />
-      </Up>
-      {list.data ? (
-        list.data.length ? (
-          list.data.map((a, i) => {
-            const on = over[a.id] ?? a.segues;
-            return (
-              <Row
-                key={a.id}
-                first={i === 0}
-                left={<Av t={initials(a.nome)} color={a.cor} />}
-                title={a.nome}
-                sub={on && a.segueTe ? 'Amigos · seguem-se os dois' : a.segueTe ? 'Segue-te' : on ? 'A seguir' : ' '}
-                href={`/atleta?id=${a.id}`}
-                right={
-                  <Mini
-                    label={on ? 'A seguir' : 'Seguir'}
-                    filled={!on}
-                    onPress={async () => {
-                      setOver({ ...over, [a.id]: !on });
-                      haptic(on ? 'select' : 'success');
-                      await api(`/atletas/${a.id}/seguir`, { method: on ? 'DELETE' : 'POST' }).catch(() => setOver({ ...over, [a.id]: on }));
-                    }}
-                  />
-                }
-              />
-            );
-          })
-        ) : (
-          <Empty title="Ninguém com esse nome" />
-        )
-      ) : list.error ? (
-        <Problem error={list.error} onRetry={list.reload} />
-      ) : (
-        <Loading />
-      )}
-    </Screen>
-  );
-}
-function AtletaPerfil({ id }: { id: string }) {
-  const q = useApi<any>(`/atletas/${id}`);
-  const [follow, setFollow] = useState<boolean | null>(null);
-  const a = q.data;
-  const on = follow ?? a?.aSeguir;
-  return (
-    <Screen
-      back
-      eyebrow="Atleta"
-      title={a?.nome ?? '…'}
-      footer={
-        a ? (
-          <Two>
-            <Btn2 label="Chase" href={`/chase?adversario=${id}`} />
-            <Btn
-              label={on ? 'A seguir' : 'Seguir'}
-              onPress={async () => {
-                setFollow(!on);
-                haptic(on ? 'select' : 'success');
-                await api(`/atletas/${id}/seguir`, { method: on ? 'DELETE' : 'POST' }).catch(() => setFollow(on));
-              }}
-            />
-          </Two>
-        ) : undefined
-      }
-    >
-      {!a ? (
-        q.error ? <Problem error={q.error} /> : <Loading />
-      ) : (
-        <>
-          <Up>
-            <Stats items={[[String(a.corridas), 'Corridas'], [String(a.seguidores), 'Seguidores'], [a.amigos ? 'Sim' : 'Não', 'Amigos']]} />
-          </Up>
-          <Up delay={80}>
-            <Lab>Marcas</Lab>
-            {Object.keys(a.marcas ?? {}).length ? <KV rows={Object.entries(a.marcas).map(([m, s]) => [METRIC[m] ?? m, dur(s as number)])} /> : <P>Marcas visíveis só para amigos (quando se seguem os dois).</P>}
-          </Up>
-          {a.emComum?.grupos?.length ? (
-            <Up delay={160}>
-              <Lab>Em comum</Lab>
-              <P>{a.emComum.grupos.join(' · ')}</P>
-            </Up>
-          ) : null}
-          <Up delay={200}>
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              <Mini label="Mensagem" href={`/mensagens?com=${id}`} />
-              <Mini label="Desafiar na sombra" href={`/sombra/desafiar?atleta=${id}`} />
-              <Mini label="Proposta de patrocínio" href={`/propor?atleta=${id}`} />
-            </View>
-          </Up>
-        </>
-      )}
-    </Screen>
-  );
+export function AtletaProcura(){
+ const [q,setQ]=useState(''),[term,setTerm]=useState(''),[tab,setTab]=useState(0),[busy,setBusy]=useState<string|null>(null),[notice,setNotice]=useState<string|null>(null);
+ const me=useSession(x=>x.userId);
+ useEffect(()=>{const timer=setTimeout(()=>setTerm(q.trim()),250);return()=>clearTimeout(timer);},[q]);
+ const list=useApi<any[]>(`/atletas?q=${encodeURIComponent(term)}`);
+ const rows=(Array.isArray(list.data)?list.data:[]).filter(a=>a.id!==me).filter(a=>tab===1?a.segues&&a.segueTe:tab===2?a.segues:true);
+ const follow=async(a:any)=>{if(busy)return;setBusy(a.id);setNotice(null);try{await api(`/atletas/${a.id}/seguir`,{method:a.segues?'DELETE':'POST'});list.reload();haptic('success');}catch(e){setNotice((e as Error).message);}finally{setBusy(null);}};
+ return <Screen back eyebrow="Comunidade" title="Encontrar atletas" footer={<Btn2 label="Convidar um amigo" href="/convidar"/>}>
+   <View style={{backgroundColor:C.ink,borderRadius:26,padding:18,gap:10}}><View style={{flexDirection:'row',alignItems:'center',gap:8}}><Icon name="community" color={C.accent} size={25}/><Text style={[T.lab,{color:C.dkMuted}]}>MUNTU RUN · CONEXÕES</Text></View><Text style={{fontFamily:'Outfit_500Medium',fontSize:23,lineHeight:28,color:C.paper}}>Corre melhor em comunidade.</Text><Text style={{...T.small,color:C.dkMuted}}>Descobre outros corredores, segue-os e começa uma conversa ou desafio.</Text></View>
+   <RunnerSearch value={q} onChange={setQ}/>
+   <RunnerSegment items={['Todos','Amigos','A seguir']} selected={tab} onChange={setTab}/>
+   {notice?<Problem error={notice}/>:null}{list.error?<Problem error={list.error} onRetry={list.reload}/>:!list.data?<Loading/>:rows.length?<RunnerSection title={term?'Resultados':tab===1?'Os teus amigos':tab===2?'Atletas a seguir':'Atletas'} eyebrow={`${rows.length} encontrados`}>{rows.map(a=><AthleteListRow key={a.id} person={a} sub={a.segues&&a.segueTe?'Amigos MUNTU':a.segueTe?'Segue-te':a.segues?'A seguir':a.cidade} following={!!a.segues} busy={busy===a.id} onFollow={()=>follow(a)} onOpen={()=>router.push(`/atleta?id=${a.id}`)}/>)}</RunnerSection>:<Empty title={term?'Ninguém com esse nome':'Ainda não há atletas nesta lista'} sub="Experimenta outra pesquisa ou convida um amigo."/>}
+   <RunnerTile label="Explorar grupos" icon="community" desc="Encontra quem corre contigo" href="/grupos-explorar"/>
+ </Screen>;
 }
 
 /* ═════════════ FU2 · Convidar (QR com o código pessoal) ═════════════ */
