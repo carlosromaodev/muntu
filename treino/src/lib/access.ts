@@ -112,10 +112,12 @@ export async function contactList(): Promise<{ nome: string; tel: string }[]> {
  * Foto ou vídeo para uma publicação (PF9): a foto é reduzida a 1080 px; o vídeo vai como está
  * (até 12 MB, limite da API). Devolve o data URL e a duração do vídeo, ou null se cancelou.
  */
-export async function pickMedia(kind: 'foto' | 'video'): Promise<{ dados: string; duracaoS?: number } | null> {
-  const perm = await askAccess('fotos');
+export async function pickMedia(kind: 'foto' | 'video',source:'gallery'|'camera'='gallery'): Promise<{ dados: string; duracaoS?: number } | null> {
+  const perm = source==='camera'?'granted':await askAccess('fotos');
   if (perm === 'denied') throw new Error('Sem acesso às fotos. Muda em Definições do telemóvel.');
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: [kind === 'foto' ? 'images' : 'videos'], quality: 0.8, videoMaxDuration: 90 });
+  if(source==='camera'&&!(await ImagePicker.requestCameraPermissionsAsync()).granted)throw new Error('Sem acesso à câmara.');
+  const options:ImagePicker.ImagePickerOptions={mediaTypes:[kind==='foto'?'images':'videos'],quality:.8,videoMaxDuration:90};
+  const r=source==='camera'?await ImagePicker.launchCameraAsync({...options,cameraType:ImagePicker.CameraType.front}):await ImagePicker.launchImageLibraryAsync(options);
   const a = r.canceled ? null : r.assets?.[0];
   if (!a) return null;
   if (kind === 'foto') {

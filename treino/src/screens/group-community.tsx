@@ -1,6 +1,8 @@
-import React,{useState} from 'react';
+import {useFrame} from '../responsive';
+import {islandWidth} from '../lib/island-layout';
+import React,{useState,useEffect} from 'react';
 import {Pressable,Text,View,StyleSheet} from 'react-native';
-import Animated,{FadeInDown,useReducedMotion} from 'react-native-reanimated';
+import Animated,{FadeInDown,useReducedMotion,useSharedValue,useAnimatedStyle,withSpring} from 'react-native-reanimated';
 import {router} from 'expo-router';
 import {Icon,Mark,type IconName} from '../brand';
 import {C,type} from '../theme';
@@ -37,17 +39,19 @@ export function GroupWall({id,name}:{id:string;name:string}){
  </Animated.View>
 }
 export function GroupDock({tab,onTab,id,unread}:{tab:number;onTab:(v:number)=>void;id:string;unread?:number}){
+ const {width}=useFrame(),reduce=useReducedMotion();const target=islandWidth(width,tab===1?340:292);const w=useSharedValue(target);
+ useEffect(()=>{w.value=reduce?target:withSpring(target,{stiffness:260,damping:28,mass:.85,overshootClamping:true});},[target,reduce]);const size=useAnimatedStyle(()=>({width:w.value}));
  const items:{label:string;icon:IconName|'mark';active?:boolean;onPress:()=>void}[]=[
   {label:'Mural',icon:'mark',active:tab===0,onPress:()=>onTab(0)},
   {label:'Chat',icon:'message',onPress:()=>router.push(('/grupo-chat?id='+id)as never)},
   {label:'Gestão',icon:'settings',active:tab===1,onPress:()=>onTab(1)},
   {label:'Publicar',icon:'plus',onPress:()=>router.push(('/publicar?grupo='+id+'&tipo=texto')as never)}
  ];
- return <View testID="group-community-island" style={s.dock}>{items.map(item=><Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label==='Chat'?'Chat do grupo':item.label} accessibilityState={{selected:!!item.active}} onPress={item.onPress} style={[s.dockItem,item.active&&{backgroundColor:C.earth}]}><View>{item.icon==='mark'?<Mark size={20} color={item.active?C.paper:C.accent}/>:<Icon name={item.icon} color={item.active?C.paper:item.icon==='plus'?C.accent:C.dkMuted} size={21}/>}
- {item.label==='Chat'&&unread? <View style={{position:'absolute',right:-6,top:-4,minWidth:14,height:14,borderRadius:7,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:2}}><Text style={text(8,600,C.paper)}>{unread>99?'99+':unread}</Text></View>:null}</View><Text numberOfLines={1} style={text(11,item.active?600:400,item.active?C.paper:C.dkMuted)}>{item.label}</Text></Pressable>)}</View>
+ return <Animated.View testID="group-community-island" style={[s.dock,size]}>{items.map(item=><Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label==='Chat'?'Chat do grupo':item.label} accessibilityState={{selected:!!item.active}} onPress={item.onPress} style={[s.dockItem,item.active&&{backgroundColor:C.earth}]}><View>{item.icon==='mark'?<Mark size={20} color={item.active?C.paper:C.accent}/>:<Icon name={item.icon} color={item.active?C.paper:item.icon==='plus'?C.accent:C.dkMuted} size={21}/>}
+ {item.label==='Chat'&&unread? <View style={{position:'absolute',right:-6,top:-4,minWidth:14,height:14,borderRadius:7,backgroundColor:C.accent,alignItems:'center',justifyContent:'center',paddingHorizontal:2}}><Text style={text(8,600,C.paper)}>{unread>99?'99+':unread}</Text></View>:null}</View><Text numberOfLines={1} style={text(11,item.active?600:400,item.active?C.paper:C.dkMuted)}>{item.label}</Text></Pressable>)}</Animated.View>
 }
 const s=StyleSheet.create({
- dock:{marginHorizontal:13,backgroundColor:C.ink,borderRadius:34,padding:6,flexDirection:'row',gap:3,elevation:8,shadowColor:C.ink,shadowRadius:11,shadowOpacity:.2,shadowOffset:{width:0,height:4}},dockItem:{flex:1,minWidth:0,height:53,borderRadius:26,alignItems:'center',justifyContent:'center',gap:4},
+ dock:{alignSelf:'center',backgroundColor:C.ink,borderRadius:34,padding:6,flexDirection:'row',gap:3,elevation:8,shadowColor:C.ink,shadowRadius:11,shadowOpacity:.2,shadowOffset:{width:0,height:4}},dockItem:{flex:1,minWidth:0,height:53,borderRadius:26,alignItems:'center',justifyContent:'center',gap:4},
  identity:{gap:9,paddingBottom:9,borderBottomWidth:1,borderBottomColor:C.line},row:{flexDirection:'row',alignItems:'center',gap:8},signature:{width:39,height:39,borderRadius:14,backgroundColor:C.ink,alignItems:'center',justifyContent:'center'},state:{flexDirection:'row',alignItems:'center',gap:4,paddingHorizontal:8,paddingVertical:7,borderRadius:17,backgroundColor:C.sand},info:{flexDirection:'row',alignItems:'center',gap:8},round:{width:40,height:40,borderRadius:20,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center'},
  composer:{padding:9,borderRadius:18,backgroundColor:C.paper,borderWidth:1,borderColor:C.line,gap:2},publish:{width:37,height:37,borderRadius:19,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'},shortcut:{flex:1,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,minHeight:34,borderRadius:17,backgroundColor:C.sand},sort:{flexDirection:'row',alignItems:'center',gap:6,backgroundColor:C.sand,borderRadius:17,minHeight:36,paddingHorizontal:11}
 });

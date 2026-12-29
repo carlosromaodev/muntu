@@ -21,7 +21,7 @@ import { useTracker } from '../lib/tracker';
 import { toLL, LUANDA, type LL } from '../lib/geo';
 import { queue, lastResult } from '../lib/pending';
 import { createRoom, isRunParticipant, joinRoom, leaveRoom, paidCount, patchMember, patchRoom, sendMessage, useMessages, useRoom, useRooms, type Room } from '../lib/rooms';
-import { dayMonth, dur, first, km, pace, weekday, when } from '../lib/fmt';
+import { dayMonth, dur, first, hhmm, km, pace, weekday, when } from '../lib/fmt';
 import { loopKm2, SUG_CORES, SugestaoLista, sugestaoLinhas, toCoords, usePlano, useSugestoes } from '../sugestoes';
 import { methodLabel, PayFlow, PayMethods, useQuote, type PayMethod, type PayTarget } from '../pay';
 import { useTreino } from '../store';
@@ -222,7 +222,7 @@ export function PartilharCorridaScreen() {
   const route = (d?.percurso ?? []).map(toLL) as LL[];
   if (!d) return <Screen back eyebrow="Partilhar" title="Partilhar">{a.error ? <Problem error={a.error} /> : <Loading />}</Screen>;
   return (
-    <ShareScreen kicker={`Corrida · ${me.data?.cidade ?? 'Luanda'}`} title={`${first(me.data?.nome ?? 'Eu')} correu ${km(d.distanciaM, 1)} km em ${dur(d.tempoMovimentoS)}`} sub={`${pace(d.ritmoSKm)} /km · ${when(d.inicio)}`} foot={inv.data?.link?.replace('https://', '')} link={inv.data?.link} activityId={d.atletaId===me.data?.id?id:undefined} route={route} stats={[{label:'Quilómetros',value:km(d.distanciaM,1)},{label:'Tempo',value:dur(d.tempoMovimentoS)},{label:'Ritmo / km',value:pace(d.ritmoSKm)}]}>
+    <ShareScreen kicker={`Corrida · ${me.data?.cidade ?? 'Luanda'}`} title={`${first(me.data?.nome ?? 'Eu')} correu ${km(d.distanciaM, 1)} km em ${dur(d.tempoMovimentoS)}`} sub={`${pace(d.ritmoSKm)} /km · ${when(d.inicio)}`} foot={inv.data?.link?.replace('https://', '')} link={inv.data?.link} activityId={d.atletaId===me.data?.id?id:undefined} route={route} start={d.inicio?hhmm(d.inicio):undefined} end={d.fim?hhmm(d.fim):undefined} stats={[{label:'Quilómetros',value:km(d.distanciaM,1)},{label:'Tempo',value:dur(d.tempoMovimentoS)},{label:'Ritmo / km',value:pace(d.ritmoSKm)}]}>
       {route.length ? <RealMap height={150} dark route={route} fit={route} interactive={false} /> : undefined}
     </ShareScreen>
   );

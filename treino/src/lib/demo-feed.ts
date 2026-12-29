@@ -1,7 +1,7 @@
 import { DEMO_FEED, DEMO_ME, DEMO_PEOPLE, DEMO_GROUPS, demoId } from './demo-community';
 const captions=['Mais uma manhã na Marginal. Cada quilómetro conta.','Ritmo constante e boa companhia.','Nova marca pessoal!','A constância começa no primeiro passo.'];
 const activities=DEMO_FEED.map((a,i)=>({...a,visibilidade:i%5===0?'amigos':'todos',aplausos:{...a.aplausos}}));
-const posts:any[]=activities.slice(0,12).map((a,i)=>({id:demoId(2600+i),atletaId:a.atletaId,nome:a.nome,cor:a.cor,foto:a.foto,tipo:'corrida',legenda:captions[i%4],media:[],actividade:a,visibilidade:a.visibilidade,em:new Date(Date.parse(a.inicio)+1000*60).toISOString(),aplausos:{...a.aplausos},comentarios:0,eu:false,sobreposicao:true}));
+const posts:any[]=activities.slice(0,12).map((a,i)=>({id:demoId(2600+i),atletaId:a.atletaId,nome:a.nome,cor:a.cor,foto:a.foto,tipo:'corrida',legenda:captions[i%4],media:[{tipo:'foto',url:'demo:runprint:'+a.id}],actividade:a,visibilidade:a.visibilidade,em:new Date(Date.parse(a.inicio)+1000*60).toISOString(),aplausos:{...a.aplausos},comentarios:0,eu:false,sobreposicao:false}));
 // A real social timeline: fictional coaches, post-run photos, updates and a
 // locally bundled silent motion clip. Asset keys never identify real people.
 const editorial=[
@@ -18,7 +18,8 @@ for(const [i,e] of editorial.entries()){
  const p=DEMO_PEOPLE[e.person]!;
  const media=e.key?[{tipo:e.tipo,url:e.tipo==='video'?'demo:video:grupo':'demo:photo:'+e.key,...(e.tipo==='video'?{duracaoS:4}:{})}]:[];
  const related=e.tipo==='foto'?activities.find(a=>a.atletaId===p.id):undefined;
- posts.unshift({id:demoId(2650+i),atletaId:p.id,nome:p.nome,cor:p.cor,foto:null,tipo:e.tipo,legenda:e.legenda,media,actividade:related??null,visibilidade:'todos',em:new Date(Date.now()-e.mins*60000).toISOString(),aplausos:{total:e.likes,meu:false},comentarios:e.comments,eu:false,sobreposicao:!!related});
+ if(e.key==='selfie'&&related)media.splice(0,media.length,{tipo:'foto',url:'demo:runprint:'+related.id});
+ posts.unshift({id:demoId(2650+i),atletaId:p.id,nome:p.nome,cor:p.cor,foto:null,tipo:e.tipo,legenda:e.legenda,media,actividade:related??null,visibilidade:'todos',em:new Date(Date.now()-e.mins*60000).toISOString(),aplausos:{total:e.likes,meu:false},comentarios:e.comments,eu:false,sobreposicao:false});
 }
 // A separate mural per fictional group; never duplicate these into personal/public feeds.
 const groupPosts:any[]=DEMO_GROUPS.filter(g=>g.estado==='activo').flatMap((g,i)=>{

@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import { api, ApiError } from './api';
 
+const focusedReads=new Set<()=>Promise<void>>();
+export const refreshFocusedQueries=async()=>{await Promise.allSettled([...focusedReads].map(read=>read()));};
+
 /** Lê um endpoint e volta a ler quando o ecrã volta a ficar visível. */
 export function useApi<T = any>(path: string | null, opts: { refocus?: boolean } = {}) {
   const [data, setData] = useState<T | null>(null);
@@ -39,6 +42,8 @@ export function useApi<T = any>(path: string | null, opts: { refocus?: boolean }
       if (first.current !== path) { setData(null); setError(null); }
       if (first.current !== path || opts.refocus !== false) load();
       first.current = path;
+      if(path)focusedReads.add(load);
+      return()=>{focusedReads.delete(load);};
     }, [load, path, opts.refocus]),
   );
   return { data, error, loading, reload: load, setData };

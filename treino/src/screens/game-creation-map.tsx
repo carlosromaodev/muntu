@@ -1,3 +1,5 @@
+import {useFrame} from '../responsive';
+import {islandWidth,islandHeight} from '../lib/island-layout';
 import React,{useEffect,useState} from 'react';
 import {Keyboard,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {router} from 'expo-router';
@@ -23,15 +25,17 @@ export function zoneRing(center: LL, metres: number): LL[] {
 export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,map,drawing=false,contextLabel='COMPETIR'}: {
  title?:string;eyebrow?:string;back?:boolean|(()=>void);footer?:React.ReactNode;children:React.ReactNode;map?:RealMapProps;drawing?:boolean;contextLabel?:string;
 }) {
- const {width,height}=useWindowDimensions(),ins=useSafeAreaInsets(),loc=useMapLocation(!map?.center);
+ const {width,height}=useFrame(),ins=useSafeAreaInsets(),loc=useMapLocation(!map?.center);
  const [frame,setFrame]=useState(0),[expanded,setExpanded]=useState(true),[keyboard,setKeyboard]=useState(false);
  const reduce=useReducedMotion(),available=frame||height-ins.top;
- const openHeight=Math.max(200,Math.min(available*(drawing?.49:.64),available-86));
+ const [measured,setMeasured]=useState(0);
+ const openHeight=islandHeight(available,Math.max(160,(measured||240)+96),92,drawing?.49:.66);
  const panelHeight=expanded?(keyboard?Math.max(175,available-60):openHeight):64;
- const h=useSharedValue(panelHeight);
- useEffect(()=>{h.value=reduce?panelHeight:withSpring(panelHeight,{damping:26,stiffness:250,mass:.86,overshootClamping:true});},[panelHeight,reduce]);
+ const targetWidth=islandWidth(width,174+title.length*5,expanded);
+ const h=useSharedValue(panelHeight),w=useSharedValue(targetWidth);
+ useEffect(()=>{h.value=reduce?panelHeight:withSpring(panelHeight,{damping:26,stiffness:250,mass:.86,overshootClamping:true});w.value=reduce?targetWidth:withSpring(targetWidth,{damping:26,stiffness:250,mass:.86,overshootClamping:true});},[panelHeight,targetWidth,reduce]);
  useEffect(()=>{const a=Keyboard.addListener('keyboardDidShow',()=>{setKeyboard(true);setExpanded(true)}),b=Keyboard.addListener('keyboardDidHide',()=>setKeyboard(false));return()=>{a.remove();b.remove();};},[]);
- const motion=useAnimatedStyle(()=>({height:h.value}));
+ const motion=useAnimatedStyle(()=>({height:h.value,width:w.value}));
  const goBack=()=>{haptic('tap');if(typeof back==='function'){back();return;}if(router.canGoBack())router.back();else router.replace(contextLabel==='CORRER'?'/inicio':'/competir');};
  const toggle=()=>{haptic('select');if(expanded)Keyboard.dismiss();setExpanded(v=>!v);};
  const pad=Math.min(available*.65,panelHeight+ins.bottom+10);
@@ -42,13 +46,13 @@ export function GameCreationMap({title='Novo jogo',eyebrow,back,footer,children,
  <View pointerEvents="box-none" style={{position:'absolute',top:10,left:16,right:16,alignItems:'center',gap:7}}>
  <StatusIsland label="MUNTU RUN" detail={DEMO_WORLD?'SIMULAÇÃO':contextLabel} />
  <Pressable accessibilityRole="button" accessibilityLabel="Voltar" onPress={goBack} style={s.back}><View style={{transform:[{rotate:'180deg'}]}}><Icon name="chevron" color={C.ink} size={22}/></View></Pressable></View>
- <Animated.View testID="game-creation-island" style={[s.surface,{left:16,right:16,maxWidth:600,width:Math.min(width-32,600),alignSelf:'center',bottom:ins.bottom+10},motion]}>
+ <Animated.View testID="game-creation-island" style={[s.surface,{maxWidth:520,alignSelf:'center',bottom:ins.bottom+10},motion]}>
  <Pressable accessibilityRole="button" accessibilityLabel={expanded?'Recolher opções':'Expandir opções'} accessibilityState={{expanded}} onPress={toggle} style={s.head}>
  <View style={s.glyph}><Mark size={23} color={C.ink}/></View>
  <Animated.View key={title} entering={reduce?undefined:FadeIn.duration(180)} style={{flex:1,minWidth:0,gap:2}}><Text numberOfLines={1} style={{...type(9,600,.07,true),color:C.dkMuted}}>{eyebrow??'NOVO DESAFIO'}</Text><Text numberOfLines={1} style={{...type(18,500),color:C.paper}}>{title}</Text></Animated.View>
  <View style={s.round}><Icon name={expanded?'down':'up'} color={C.paper} size={18}/></View></Pressable>
  <View style={{flex:1}} pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'}>
- <View style={s.body}><ScrollView style={{flex:1}} contentContainerStyle={{padding:14,gap:12}} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>{children}</ScrollView>
+ <View style={s.body}><ScrollView style={{flex:1}} onContentSizeChange={(_,h)=>setMeasured(h)} contentContainerStyle={{padding:16,gap:15}} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>{children}</ScrollView>
  {footer?<View style={s.footer}>{footer}</View>:null}</View></View></Animated.View></View></Screen>;
 }
 const s=StyleSheet.create({surface:{position:'absolute',borderRadius:28,backgroundColor:C.ink,overflow:'hidden',padding:8,elevation:10,shadowColor:C.ink,shadowOpacity:.28,shadowRadius:16,shadowOffset:{width:0,height:7}},head:{height:48,flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:4},glyph:{width:35,height:35,borderRadius:18,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'},round:{width:36,height:36,borderRadius:18,backgroundColor:C.dk2,alignItems:'center',justifyContent:'center'},body:{flex:1,backgroundColor:C.paper,borderRadius:20,overflow:'hidden',marginTop:7},footer:{borderTopWidth:1,borderColor:C.line,padding:10,gap:6,backgroundColor:C.paper},back:{position:'absolute',left:0,top:0,width:44,height:44,borderRadius:22,backgroundColor:C.paper,alignItems:'center',justifyContent:'center',elevation:3}});

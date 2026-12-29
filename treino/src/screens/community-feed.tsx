@@ -12,6 +12,9 @@ import { api, apiUrl } from '../lib/api';
 import { dur, km, pace, when, dayMonth, hhmm,weekday } from '../lib/fmt';
 import { RunnerAvatar, RunnerSegment } from './athlete-ui';
 import { Empty, Loading, Problem } from '../ui';
+import {ShareArtwork} from '../share-artwork';
+import {DEMO_RUN_PRINTS} from '../lib/demo-run-prints';
+import {toLL} from '../lib/geo';
 
 type Scope='publico'|'amigos'|'grupos';
 type Clap={total:number;meu:boolean};
@@ -30,7 +33,7 @@ const demoPhotos:Record<string,ImageSourcePropType>={
  'demo:photo:despique':require('../../assets/run-despique.jpg'),
 };
 const demoVideo=require('../../assets/demo-feed-motion.mp4');
-export const feedImageSource=(url:string):ImageSourcePropType=>demoPhotos[url]??{uri:mediaUrl(url)};
+export const feedImageSource=(url:string):ImageSourcePropType=>demoPhotos[url]??DEMO_RUN_PRINTS[url.replace(/^demo:runprint:/,'')]??{uri:mediaUrl(url)};
 const resolveVideo=(url:string)=>{
  if(url==='demo:video:grupo')return typeof demoVideo==='string'?demoVideo:typeof demoVideo?.uri==='string'?demoVideo.uri:Image.resolveAssetSource?.(demoVideo)?.uri??'';
  const u=mediaUrl(url);return /^(https?:\/\/|data:video\/(mp4|quicktime|webm);base64,)/.test(u)?u:'';
@@ -69,6 +72,15 @@ function FeedPhoto({url}:{url:string}){
  },[url]);
  return <Image accessibilityLabel="Fotografia da publicação" source={source} style={{width:'100%',aspectRatio:Math.max(.45,Math.min(3,ratio)),borderRadius:18,backgroundColor:C.sand}} resizeMode="contain" onLoad={e=>{const d=e.nativeEvent?.source;if(d?.width&&d?.height)setRatio(d.width/d.height)}}/>;
 }
+/** The same raster renderer is used for historical activities that do not
+ * contain an uploaded share image. Never invent a new stat panel in the feed. */
+export function RunPrint({run}:{run:any}){
+ const image=DEMO_WORLD?DEMO_RUN_PRINTS[run.id??run.actividadeId]:undefined;
+ const seconds=run.tempoMovimentoS??run.tempoS??0;
+ const route=Array.isArray(run.percurso)?run.percurso.map((p:any)=>Array.isArray(p)?toLL(p):p).filter((p:any)=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)):[];
+ if(image)return <Image accessibilityLabel="Imagem de partilha da corrida · demonstração" style={{width:'100%',aspectRatio:.8,borderRadius:18,backgroundColor:C.ink}} source={image} resizeMode="contain"/>;
+ return <ShareArtwork input={{title:'Corrida concluída',kicker:run.local?.nome??run.cidade??'Corrida',sub:run.inicio?when(run.inicio):'',start:run.inicio?hhmm(run.inicio):undefined,end:run.fim?hhmm(run.fim):undefined,stats:[{label:'Quilómetros',value:km(run.distanciaM??0,2)},{label:'Tempo',value:dur(seconds)},{label:'Ritmo / km',value:pace(run.ritmoSKm??null)}],route,demo:DEMO_WORLD}} onReady={()=>{}}/>;
+}
 export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entry:FeedEntry;post?:boolean;detail?:boolean;onClap?:(c:Clap)=>void;flat?:boolean}){
  const id=post?entry.id:entry.actividadeId??entry.id;
  const running=post?entry.actividade:entry;
@@ -92,10 +104,7 @@ export function FeedCard({entry,post=false,detail=false,onClap,flat=false}:{entr
   </View>
   {entry.legenda||entry.texto?<Text style={s.caption}>{entry.legenda||entry.texto}</Text>:null}
   {media.slice(0,3).map((m,i)=>m.tipo==='foto'?<FeedPhoto key={i} url={m.url}/>:m.tipo==='video'?<InlineVideo key={i} media={m}/>:null)}
-  {running&&(!post||entry.sobreposicao!==false||entry.tipo==='corrida')?<Pressable accessibilityRole="button" accessibilityLabel="Ver corrida" onPress={()=>router.push((running.id?'/actividade?id='+running.id:path) as never)} style={({pressed})=>[s.run,pressed&&{opacity:.8}]}>
-    <View style={s.runTop}><View style={s.brandRow}><Mark size={19} color={C.accent}/><Text style={s.brand}>MUNTU RUN</Text></View><Icon name="chevron" color={C.dkMuted} size={16}/></View>
-    <View style={s.stats}><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{km(running.distanciaM??0,1)}</Text><Text style={s.metricLabel}>QUILÓMETROS</Text></View><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{dur(running.tempoS??running.tempoMovimentoS??0)}</Text><Text style={s.metricLabel}>TEMPO</Text></View><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{pace(running.ritmoSKm??null)}</Text><Text style={s.metricLabel}>RITMO / KM</Text></View></View>
-  </Pressable>:null}
+  {running&&(!post||entry.sobreposicao!==false||entry.tipo==='corrida')&&!media.some(m=>m.tipo==='foto')?<Pressable accessibilityRole="button" accessibilityLabel="Ver corrida" onPress={()=>router.push((running.id?'/actividade?id='+running.id:path) as never)}><RunPrint run={running}/></Pressable>:null}
   <View style={s.actions}>
    <Action icon="clap" label={(current.meu?'Retirar aplauso':'Aplaudir')+' · '+current.total} count={current.total} active={current.meu} disabled={clapAction.busy} onPress={clapAction.run}/>
    {!detail?<Action icon="message" label={entry.comentarios==null?'Comentar':String(entry.comentarios)+' comentários'} count={entry.comentarios??'Comentar'} onPress={()=>router.push(comments as never)}/>:null}
@@ -118,25 +127,26 @@ function EventCard({event,race=false}:{event:EventItem;race?:boolean}){
 }
 export function CommunityFeed({compact=false,hideCompose=false}:{compact?:boolean;hideCompose?:boolean}){
  const opts:Scope[]=['publico','amigos','grupos'];
- const [tab,setTab]=useState(0),[filter,setFilter]=useState<Filter>('tudo');const scope=opts[tab];
+ const [tab,setTab]=useState(0),[filter,setFilter]=useState<Filter>('tudo'),[pageSize,setPageSize]=useState(8);const scope=opts[tab];
  const q=useApi<{ambito:Scope;lista:FeedEntry[];publicacoes?:FeedEntry[]}>( '/feed?ambito='+scope);
  // The calendar reads public competition/proof records; never invents an event
  // in normal mode and never mixes private friend/group invitations.
  const events=useApi<EventItem[]>(scope==='publico'?'/desafios/abertos?km=100':null);
  const races=useApi<EventItem[]>(scope==='publico'?'/corridas':null);
- const list=q.data?.ambito===scope?[...(q.data.lista??[]).map(entry=>({entry,post:false})),...(q.data.publicacoes??[]).map(entry=>({entry,post:true}))].sort((a,b)=>Date.parse(b.entry.em??b.entry.inicio??'')-Date.parse(a.entry.em??a.entry.inicio??'')):[];
+ const publishedIds=new Set((q.data?.publicacoes??[]).filter(p=>p.actividade).map(p=>p.actividade.id??p.actividade.actividadeId).filter(Boolean));
+ const list=q.data?.ambito===scope?[...(q.data.lista??[]).filter(a=>!publishedIds.has(a.actividadeId??a.id)).map(entry=>({entry,post:false})),...(q.data.publicacoes??[]).map(entry=>({entry,post:true}))].sort((a,b)=>Date.parse(b.entry.em??b.entry.inicio??'')-Date.parse(a.entry.em??a.entry.inicio??'')):[];
  const visible=list.filter(({entry,post})=>filter==='tudo'||filter==='corridas'&&(!post||entry.tipo==='corrida'||!!entry.actividade)||post&&entry.tipo===filter);
  const calendar=scope==='publico'?[...(events.data??[]).filter(e=>e.comeca).map(e=>({event:e,race:false})),...(races.data??[]).filter(e=>e.estado==='aberta').map(e=>({event:e,race:true}))].sort((a,b)=>Date.parse(a.event.comeca??a.event.fecha??'')-Date.parse(b.event.comeca??b.event.fecha??'')):[];
  const displayCalendar=scope==='publico'&&filter==='agenda';
- const setScope=(i:number)=>{setTab(i);if(i!==0&&filter==='agenda')setFilter('tudo');};
+ const setScope=(i:number)=>{setPageSize(8);setTab(i);if(i!==0&&filter==='agenda')setFilter('tudo');};
  return <View style={{gap:14,paddingBottom:compact?8:20}}>
    <View style={s.feedHeading}><View style={{flex:1,minWidth:0}}><Text style={s.title}>O mundo corre contigo.</Text><Text style={s.sub} numberOfLines={1}>Histórias de quem corre.</Text></View>{!hideCompose?<Pressable accessibilityRole="button" accessibilityLabel="Nova publicação" onPress={()=>router.push('/publicar')} style={s.compose}><Icon name="plus" size={22} color={C.paper}/></Pressable>:null}</View>
    <RunnerSegment items={['Público','Quem sigo','Grupos']} selected={tab} onChange={setScope}/>
-   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}} keyboardShouldPersistTaps="handled">{filters.filter(f=>f.id!=='agenda'||scope==='publico').map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>setFilter(f.id)} style={[s.filter,filter===f.id&&s.filterActive]}><Icon name={f.icon} size={16} color={filter===f.id?C.paper:C.muted}/><Text style={{...type(12,500),color:filter===f.id?C.paper:C.ink}}>{f.label}</Text></Pressable>)}</ScrollView>
+   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}} keyboardShouldPersistTaps="handled">{filters.filter(f=>f.id!=='agenda'||scope==='publico').map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>{setPageSize(8);setFilter(f.id);}} style={[s.filter,filter===f.id&&s.filterActive]}><Icon name={f.icon} size={16} color={filter===f.id?C.paper:C.muted}/><Text style={{...type(12,500),color:filter===f.id?C.paper:C.ink}}>{f.label}</Text></Pressable>)}</ScrollView>
    {scope==='publico'&&filter==='tudo'?<Pressable accessibilityRole="button" accessibilityLabel="Ver agenda de corridas" onPress={()=>setFilter('agenda')} style={{flexDirection:'row',alignItems:'center',gap:9,paddingVertical:9,paddingHorizontal:11,borderRadius:16,backgroundColor:C.sand}}><Icon name="calendar" size={18} color={C.earth}/><View style={{flex:1,minWidth:0}}><Text style={{...type(12,600),color:C.ink}}>Próximas corridas</Text><Text numberOfLines={1} style={{...type(10),color:C.muted}}>{calendar.length?calendar.length+' eventos abertos':'Ver calendário da comunidade'}</Text></View><Text style={{...type(11,500),color:C.earth}}>Agenda</Text><Icon name="chevron" size={15} color={C.earth}/></Pressable>:null}
    {displayCalendar?<View style={s.calendar}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><View style={{flex:1}}><Text style={s.eyebrow}>CALENDÁRIO</Text><Text style={s.sectionTitle}>Próximas corridas</Text></View>{filter!=='agenda'?<Pressable accessibilityRole="button" onPress={()=>setFilter('agenda')} style={s.all}><Text style={{...type(12,500),color:C.ink}}>Ver agenda</Text><Icon name="chevron" color={C.ink} size={15}/></Pressable>:null}</View>{events.loading&&races.loading?<Loading/>:calendar.length?calendar.slice(0,filter==='agenda'?30:2).map(({event,race})=><EventCard key={(race?'r':'e')+event.id} event={event} race={race}/>):events.error||races.error?<Text style={s.sub}>Não foi possível carregar a agenda agora.</Text>:<Text style={s.sub}>Ainda não há eventos abertos.</Text>}</View>:null}
    {filter!=='agenda'?<>{filter==='tudo'?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingTop:3}}><Text style={s.sectionTitle}>Últimas partilhas</Text><Text style={s.eyebrow}>MAIS RECENTES</Text></View>:null}
-   {q.error?<Problem error={q.error} onRetry={q.reload}/>:q.data?.ambito!==scope||q.loading&&!q.data?<Loading/>:!visible.length?<Empty title="Ainda sem partilhas" sub="As novidades aparecem aqui quando forem partilhadas."/>:visible.map(({entry,post})=><FeedCard key={(post?'post':'act')+(post?entry.id:entry.actividadeId??entry.id)} entry={entry} post={post}/>)}</>:null}
+   {q.error?<Problem error={q.error} onRetry={q.reload}/>:q.data?.ambito!==scope||q.loading&&!q.data?<Loading/>:!visible.length?<Empty title="Ainda sem partilhas" sub="As novidades aparecem aqui quando forem partilhadas."/>:visible.slice(0,pageSize).map(({entry,post})=><FeedCard key={(post?'post':'act')+(post?entry.id:entry.actividadeId??entry.id)} entry={entry} post={post}/>)}{visible.length>pageSize?<Pressable accessibilityRole="button" onPress={()=>setPageSize(n=>n+8)} style={{minHeight:48,borderRadius:24,alignItems:'center',justifyContent:'center',backgroundColor:C.sand}}><Text style={s.name}>Ver mais publicações</Text></Pressable>:null}</>:null}
  </View>;
 }
 const s=StyleSheet.create({

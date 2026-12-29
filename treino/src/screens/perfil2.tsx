@@ -1,3 +1,6 @@
+import {useBrandRefresh} from '../brand-refresh';
+import {useFrame} from '../responsive';
+import {islandWidth,islandHeight} from '../lib/island-layout';
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -74,21 +77,25 @@ const PROFILE_TABS=['Publicações','Republicações','Média','Corridas'] as co
 const profileSpring={stiffness:270,damping:29,mass:.82,overshootClamping:true};
 type ProfileOption={label:string;icon:IconName;href:string};
 const accountOptions=(id:string):{title:string;items:ProfileOption[]}[]=>([
- {title:'Conta',items:[{label:'Editar perfil',icon:'edit',href:'/editar-perfil'},{label:'Definições',icon:'settings',href:'/definicoes'},{label:'Notificações',icon:'bell',href:'/notificacoes'},{label:'Carteira',icon:'wallet',href:'/carteira'}]},
+ {title:'Conta e segurança',items:[{label:'Editar perfil',icon:'edit',href:'/editar-perfil'},{label:'Verificação de identidade',icon:'shield',href:'/definicoes/bi'},{label:'Privacidade',icon:'eye',href:'/privacidade'},{label:'Contacto de emergência',icon:'warn',href:'/definicoes/emergencia'}]},
+ {title:'Pagamentos',items:[{label:'Carteira',icon:'wallet',href:'/carteira'},{label:'Métodos de pagamento',icon:'bank',href:'/metodos'}]},
+ {title:'Preferências da aplicação',items:[{label:'Notificações',icon:'bell',href:'/notificacoes'},{label:'Tipos de aviso',icon:'bell',href:'/avisos'},{label:'Dispositivos',icon:'device',href:'/dispositivos'},{label:'Idioma e unidades',icon:'globe',href:'/definicoes/idioma'},{label:'Acessos do telemóvel',icon:'settings',href:'/permissoes'},{label:'Sincronizar corridas',icon:'run',href:'/sincronizar'},{label:'Corridas em revisão',icon:'warn',href:'/revisao'},{label:'Servidor',icon:'link',href:'/servidor'}]},
  {title:'Treino e actividade',items:[{label:'Calendário',icon:'calendar',href:'/calendario'},{label:'Evolução e saúde',icon:'chart',href:'/evolucao'},{label:'Histórico',icon:'run',href:'/publicacoes'},{label:'Conquistas',icon:'trophy',href:'/conquistas'},{label:'Território',icon:'territory',href:'/territorio/meu'}]},
  {title:'Comunidade e negócios',items:[{label:'Grupos',icon:'community',href:'/grupos-de?id='+id},{label:'Mensagens',icon:'message',href:'/comunidade?section=messages'},{label:'Prémios',icon:'gift',href:'/recompensas'},{label:'Marcas',icon:'star',href:'/patrocina-me'},{label:'Contratos',icon:'doc',href:'/propostas'}]},
+ {title:'Dados e sessão',items:[{label:'Termos e privacidade',icon:'book',href:'/termos'},{label:'Terminar sessão',icon:'close',href:'/definicoes/sair'},{label:'Apagar conta',icon:'warn',href:'/definicoes/apagar'}]},
 ]);
 function ProfileIsland({top=false,expanded,onToggle,tab,onTab,id,onNavigate}:{top?:boolean;expanded:boolean;onToggle:()=>void;tab:number;onTab:(i:number)=>void;id:string;onNavigate:(href:string)=>void}){
- const {width,height}=useWindowDimensions(),reduce=useReducedMotion(),active=useInteractionStatus(s=>s.current);
- const maxWidth=Math.min(width-24,600),panelHeight=top?Math.min(275,height*.42):168;
- const widthTarget=top&&!expanded?Math.min(210,maxWidth):maxWidth;
+ const {width,height}=useFrame(),reduce=useReducedMotion(),active=useInteractionStatus(s=>s.current);
+ const [contentH,setContentH]=useState(0);
+ const maxWidth=islandWidth(width,520,true),panelHeight=islandHeight(height,top?(contentH||360):186,230,top?.50:.40);
+ const widthTarget=expanded?maxWidth:islandWidth(width,top?196:252);
  const progress=useSharedValue(expanded?1:0),w=useSharedValue(widthTarget);
  useEffect(()=>{progress.value=reduce?Number(expanded):withSpring(Number(expanded),profileSpring);w.value=reduce?widthTarget:withSpring(widthTarget,profileSpring);},[expanded,reduce,widthTarget]);
  const shell=useAnimatedStyle(()=>({width:w.value,borderRadius:26}));
  const panel=useAnimatedStyle(()=>({height:panelHeight*progress.value,opacity:progress.value}));
  if(top&&active)return <StatusIsland onlyActive/>;
  const toggle=()=>{haptic('select');onToggle();};
- const item=(x:ProfileOption)=><Pressable accessibilityRole="button" accessibilityLabel={x.label} key={x.href} onPress={()=>onNavigate(x.href)} style={profileStyle.tile}><Icon name={x.icon} size={18} color={C.accent}/><Text style={profileStyle.tileText} numberOfLines={2}>{x.label}</Text></Pressable>;
+ const item=(x:ProfileOption)=><Pressable accessibilityRole="button" accessibilityLabel={x.label} key={x.href} onPress={()=>onNavigate(x.href)} style={profileStyle.accountRow}><View style={profileStyle.optionGlyph}><Icon name={x.icon} size={20} color={C.accent}/></View><Text style={[profileStyle.tileText,{fontSize:14,flex:1}]}>{x.label}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>;
  return <Animated.View style={[profileStyle.island,shell]} testID={top?'profile-account-island':'profile-navigation-island'}>
   {!top?<Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[{overflow:'hidden'},panel]}>
    <View style={{gap:10,paddingBottom:6}}><View style={profileStyle.optionGrid}>{PROFILE_TABS.map((label,i)=><Pressable accessibilityRole="button" accessibilityLabel={'Ver '+label} key={label} onPress={()=>onTab(i)} style={[profileStyle.tile,tab===i&&{backgroundColor:'#52361f'}]}>{i===1?<RepostGlyph color={C.accent}/>:<Icon name={i===0?'list':i===2?'grid':'run'} size={18} color={C.accent}/>}<Text style={profileStyle.tileText}>{label}</Text></Pressable>)}</View>
@@ -101,8 +108,8 @@ function ProfileIsland({top=false,expanded,onToggle,tab,onTab,id,onNavigate}:{to
    <Pressable accessibilityRole="button" accessibilityLabel={top?'Mostrar opções da conta':'Mostrar opções do perfil'} accessibilityState={{expanded}} onPress={toggle} style={profileStyle.smallCircle}><Icon name={expanded?(top?'up':'down'):(top?'down':'up')} color={C.paper} size={18}/></Pressable>
   </View>
   {top?<Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[{overflow:'hidden'},panel]}>
-   <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{gap:10,paddingBottom:8}}>
-    {accountOptions(id).map(group=><View key={group.title} style={{gap:6}}><Text style={profileStyle.optionHeading}>{group.title.toUpperCase()}</Text><View style={profileStyle.optionGrid}>{group.items.map(item)}</View></View>)}
+   <ScrollView nestedScrollEnabled showsVerticalScrollIndicator onContentSizeChange={(_,h)=>setContentH(h)} contentContainerStyle={{gap:16,paddingBottom:12,paddingTop:12}}>
+    {accountOptions(id).map(group=><View key={group.title} style={{gap:6}}><Text style={profileStyle.optionHeading}>{group.title.toUpperCase()}</Text><View style={profileStyle.accountGroup}>{group.items.map(item)}</View></View>)}
    </ScrollView>
   </Animated.View>:null}
  </Animated.View>;
@@ -115,6 +122,7 @@ function useProfileCoverMotion(){
 }
 export function PerfilScreen(){
  const overlay=usePaymentOverlay(x=>x.active);
+ const refresh=useBrandRefresh();
  const me=useSession(s=>s.userId),q=useApi<any>(me?`/atletas/${me}/perfil`:null),p=q.data;
  const [tab,setTab]=useState(0),[top,setTop]=useState(false),[bottom,setBottom]=useState(false),[toast,setToast]=useState<string|null>(null);
  const ins=useSafeAreaInsets(),cover=useProfileCoverMotion();
@@ -123,7 +131,7 @@ export function PerfilScreen(){
  const share=useAction(async()=>{const text=await shareMuntu('/atleta?id='+p.id,p.nome+' no MUNTU RUN');if(text)setToast(text);});
  return <Screen bare scroll={false} flush>
   <View style={{flex:1}}>
-   <Animated.ScrollView onScroll={cover.scroll} scrollEventThrottle={16} scrollEnabled={!top} style={{flex:1}} contentContainerStyle={{paddingBottom:14}} showsVerticalScrollIndicator={false}>
+   <Animated.ScrollView refreshControl={refresh.control} onScroll={cover.scroll} scrollEventThrottle={16} scrollEnabled={!top} style={{flex:1}} contentContainerStyle={{paddingBottom:14}} showsVerticalScrollIndicator={false}>
     <RunnerCover person={p} height={cover.height}/>
     {!p?<View style={{padding:14}}>{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading label="A carregar o perfil…"/>}</View>:<>
       <OwnRunnerIdentity person={p} onEdit={()=>navigate('/editar-perfil')} onShare={share.run}/>
@@ -134,7 +142,7 @@ export function PerfilScreen(){
        <PostGrid atleta={p.id} selected={tab} onSelect={select}/>
       </View>
     </>}
-   </Animated.ScrollView>
+   </Animated.ScrollView>{refresh.indicator}
    <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><ProfileIsland top expanded={top} onToggle={()=>{setTop(v=>!v);setBottom(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></Animated.View>
    <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:3,paddingBottom:7,opacity:overlay?0:1}}><ProfileIsland expanded={bottom} onToggle={()=>{setBottom(v=>!v);setTop(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></View>
   </View>
@@ -143,7 +151,7 @@ export function PerfilScreen(){
 const profileStyle=StyleSheet.create({
  island:{alignSelf:'center',padding:7,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.14,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:4,overflow:'hidden'},
  islandRow:{flexDirection:'row',alignItems:'center',gap:8,minHeight:38},logo:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.accent},smallCircle:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2},
- islandMeta:{...type(9,600,.06),color:C.dkMuted},islandTitle:{...type(13,600),color:C.paper},optionGrid:{flexDirection:'row',flexWrap:'wrap',gap:6},tile:{flexBasis:'47%',flexGrow:1,minWidth:0,minHeight:42,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:10,paddingVertical:8,borderRadius:14,backgroundColor:C.dk2},tileText:{...type(11,500),color:C.paper,flexShrink:1},optionHeading:{...type(10,600,.08),color:C.dkMuted,paddingHorizontal:5,paddingTop:5},
+ islandMeta:{...type(9,600,.06),color:C.dkMuted},islandTitle:{...type(13,600),color:C.paper},optionGrid:{flexDirection:'row',flexWrap:'wrap',gap:6},tile:{flexBasis:'47%',flexGrow:1,minWidth:0,minHeight:42,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:10,paddingVertical:8,borderRadius:14,backgroundColor:C.dk2},tileText:{...type(11,500),color:C.paper,flexShrink:1},optionHeading:{...type(10,600,.12),color:C.dkMuted,paddingHorizontal:9,paddingTop:5},accountGroup:{backgroundColor:C.dk2,borderRadius:19,padding:5,gap:3},accountRow:{flexDirection:'row',alignItems:'center',minHeight:54,gap:11,paddingHorizontal:8,borderRadius:14},optionGlyph:{width:35,height:35,borderRadius:18,backgroundColor:C.dk3,alignItems:'center',justifyContent:'center'},
 });
 
 /* ═════════════ AP1 · Perfil de outro atleta ═════════════ */
@@ -154,7 +162,7 @@ export function AtletaScreen(){
  return <Atleta key={id} id={id}/>;
 }
 function Atleta({id}:{id:string}){
- const cover=useProfileCoverMotion(),overlay=usePaymentOverlay(s=>s.active);
+ const cover=useProfileCoverMotion(),overlay=usePaymentOverlay(s=>s.active),refresh=useBrandRefresh();
  const q=useApi<any>(`/atletas/${id}/perfil`),[dare,setDare]=useState(false),[more,setMore]=useState(false),[toast,setToast]=useState<string|null>(null);
  const follow=useAction(async()=>{
   const on=!q.data?.relacao?.aSeguir;
@@ -168,7 +176,7 @@ function Atleta({id}:{id:string}){
  return <Screen bare flush scroll={false} back title="Perfil de atleta"
   footer={<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Mensagem" icon="message" onPress={()=>router.navigate(('/comunidade?com='+id)as never)}/><RunnerAction label="Desafiar" icon="flag" primary onPress={()=>setDare(true)}/></View>}>
   <View style={{flex:1}}>
-   <Animated.ScrollView onScroll={cover.scroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{flex:1}} contentContainerStyle={{paddingBottom:14}}>
+   <Animated.ScrollView refreshControl={refresh.control} onScroll={cover.scroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{flex:1}} contentContainerStyle={{paddingBottom:14}}>
     <RunnerCover person={p} height={cover.height}/>
     <OwnRunnerIdentity person={p} relation={relation} actionLabel={follow.busy?'A atualizar…':r.aSeguir?'A seguir':'Seguir'} actionIcon={r.aSeguir?'check':'addPerson'} busy={follow.busy} onEdit={follow.run} onShare={share.run}/>
     <View style={{paddingHorizontal:14,gap:8}}>
@@ -182,7 +190,7 @@ function Atleta({id}:{id:string}){
    {(p.aceitaPatrocinios||DEMO_WORLD)?<RunnerTile label="Patrocinar" icon="star" desc="Consultar media kit" href={`/media-kit?id=${id}`}/>:null}
   </RunnerSection>
     </View>
-   </Animated.ScrollView>
+   </Animated.ScrollView>{refresh.indicator}
    <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><StatusIsland label="Opções do atleta" icon="profile" detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':'MUNTU RUN'} onPress={()=>setMore(true)}/></Animated.View>
   </View>
   <Sheet open={dare} onClose={()=>setDare(false)}>

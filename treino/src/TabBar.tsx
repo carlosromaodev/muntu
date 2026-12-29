@@ -37,7 +37,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   useEffect(()=>{if(!active&&(path==='/inicio'||path==='/competir'||path==='/perfil'))useCommunityUI.getState().rememberTab(path.slice(1) as "inicio"|"competir"|"perfil");},[path,active]);
   const reduce = useReducedMotion();
   const visible = useSharedValue(hidden ? 0 : 1);
-  useEffect(() => { visible.value = reduce ? Number(!hidden) : community?withTiming(Number(!hidden),{duration:175}):withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible,community]);
+  useEffect(() => { visible.value = reduce ? Number(!hidden) : community?withTiming(Number(!hidden),{duration:320}):withSpring(Number(!hidden), { stiffness: 280, damping: 29, mass: .85, overshootClamping: true }); }, [hidden, reduce, visible,community]);
   const barStyle = useAnimatedStyle(() => ({ height: ins.bottom + 60 * visible.value }));
   const itemsStyle = useAnimatedStyle(() => ({ opacity: visible.value, transform: [{ translateY: (1 - visible.value) * 32 }] }));
   const idx = Math.max(0, TABS.findIndex((t) => (active ? t.route === (active==='treinar'?'inicio':active) : path === `/${t.route}`)));

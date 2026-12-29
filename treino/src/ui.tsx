@@ -1,3 +1,5 @@
+import {useBrandRefresh} from './brand-refresh';
+import {islandWidth} from './lib/island-layout';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Platform, Pressable, PressableProps, ScrollView, StyleProp, StyleSheet, Text, TextInput, TextInputProps, TextProps, TextStyle, useWindowDimensions, View, ViewStyle } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming, withSpring, FadeIn, FadeInDown } from 'react-native-reanimated';
@@ -14,7 +16,7 @@ import {DEMO_WORLD} from './lib/demo-config';
 import { StatusBar } from 'expo-status-bar';
 import { C, GUTTER, T } from './theme';
 import { DUR, haptic, HapticKind, RM, timing } from './motion';
-import { useFit } from './responsive';
+import { useFit, useFrame } from './responsive';
 
 /* ───────────── modo escuro (em actividade) ───────────── */
 
@@ -134,6 +136,9 @@ const routeHome=(route:{label:string;social?:boolean})=>route.label==='Perfil'||
 function CompetitionActionIsland({title,route,footer,live,back,bottom}:{title?:string;route:NonNullable<ReturnType<typeof competitionRoute>> & {social?:boolean};footer?:React.ReactNode;live:boolean;back?:boolean|(()=>void);bottom:number}){
   const overlay=usePaymentOverlay(x=>x.active);
   const [expanded,setExpanded]=useState(false),reduce=useReducedMotion(),p=useSharedValue(0);
+  const {width:frameWidth}=useFrame();const widthTarget=islandWidth(frameWidth,footer||expanded?frameWidth:Math.min(350,190+(title?.length??12)*5),!!footer||expanded);const iw=useSharedValue(widthTarget);
+  useEffect(()=>{iw.value=reduce?widthTarget:withSpring(widthTarget,{stiffness:260,damping:27,mass:.85,overshootClamping:true});},[widthTarget,reduce]);
+  const size=useAnimatedStyle(()=>({width:iw.value}));
   const [measured,setMeasured]=useState(0);const {height:windowHeight}=useWindowDimensions();const menuMax=Math.max(96,Math.min(226,windowHeight*.32));
   const feedback=useInteractionStatus(s=>s.current),tone=feedback&&feedback.kind==='payment'?feedbackTone[feedback.phase]:null;
   const surfaceColor=useSharedValue<string>(C.ink);useEffect(()=>{surfaceColor.value=reduce?(tone?.bg??C.ink):withTiming(tone?.bg??C.ink,{duration:220});},[tone?.bg,reduce]);
@@ -144,7 +149,7 @@ function CompetitionActionIsland({title,route,footer,live,back,bottom}:{title?:s
   const goBack=()=>typeof back==='function'?back():router.canGoBack()?router.back():router.replace(routeHome(route) as never);
   const go=(path:string)=>{setExpanded(false);router.navigate(path as never);};
   return <DarkCtx.Provider value={true}><IslandCtx.Provider value={true}>
-    <Animated.View testID={route.social?"social-detail-island":"competition-detail-island"} pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} entering={reduce?undefined:FadeInDown.duration(200)} style={[{marginHorizontal:13,marginTop:5,marginBottom:bottom+9,padding:10,gap:7,borderRadius:27,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.20,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:7},colored,overlay&&{opacity:0}]}>
+    <Animated.View testID={route.social?"social-detail-island":"competition-detail-island"} pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} entering={reduce?undefined:FadeInDown.duration(200)} style={[{alignSelf:'center',marginTop:5,marginBottom:bottom+9,padding:10,gap:7,borderRadius:27,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.20,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:7},colored,size,overlay&&{opacity:0}]}>
       {!live?<View style={{flexDirection:'row',alignItems:'center',gap:10}}>
         <View style={{width:36,height:36,borderRadius:18,alignItems:'center',justifyContent:'center',backgroundColor:C.accent}}><Mark size={24} color={C.ink}/></View>
         <View style={{flex:1,minWidth:0}}><Text style={[T.tab,{color:route.accent,letterSpacing:.6}]} numberOfLines={1}>{route.label.toUpperCase()} · MUNTU</Text><Text style={[T.bodyStrong,{color:C.paper}]} numberOfLines={1}>{title&&title!=='…'?title:'Centro de comando'}</Text></View>
@@ -164,6 +169,7 @@ function CompetitionActionIsland({title,route,footer,live,back,bottom}:{title?:s
   </IslandCtx.Provider></DarkCtx.Provider>;
 }
 export function Screen({ dark = false, eyebrow, title, back, right, footer, children, scroll = true, flush = false, bare = false, step }: ScreenProps) {
+  const refresh=useBrandRefresh();
   const ins = useSafeAreaInsets();
   const overlay=usePaymentOverlay(x=>x.active);
   const path=usePathname(),social=socialRoute(path),route=competitionRoute(path)??social;
@@ -202,9 +208,9 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
           </View>
         ) : null}
         {scroll ? (
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <View style={{flex:1}}><ScrollView style={{ flex: 1 }} refreshControl={refresh.control} contentContainerStyle={{ flexGrow: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {body}
-          </ScrollView>
+          </ScrollView>{refresh.indicator}</View>
         ) : (
           <View style={[{ flex: 1 }, !flush && { paddingHorizontal: GUTTER, paddingVertical: 14, gap: 12 }]}>{children}</View>
         )}

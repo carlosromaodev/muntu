@@ -1,3 +1,5 @@
+import {PayFlow} from '../pay';
+import {useInteractionStatus,feedbackTone} from '../lib/interaction-status';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, KeyboardAvoidingView, useWindowDimensions } from 'react-native';
 import Animated, { FadeInDown,useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -18,8 +20,10 @@ import {usePaymentOverlay} from "../lib/payment-overlay";
 import {DEMO_WORLD} from '../lib/demo-config';
 import { when,km,dur,pace } from '../lib/fmt';
 import {NoticeIsland,type Notice,type IslandContext} from './home-notice-island';
-import {CommunityFeed} from './community-feed';
-import {GroupChargeComposer,ChatChargeCard} from './chat-charge';
+import {CommunityFeed,RunPrint} from './community-feed';
+import {useBrandRefresh} from '../brand-refresh';
+import {islandWidth,islandHeight} from '../lib/island-layout';
+import {GroupChargeComposer,ChatChargeCard,ChargeIslandContext,type InlineChargeRequest} from './chat-charge';
 
 type Section = 'all' | 'messages' | 'groups'|'feed';
 type Person = { id: string; nome: string; cor?: string; foto?: string | null; utilizador?: string };
@@ -90,11 +94,12 @@ type FeedItem={id:string;actividadeId?:string;atletaId:string;nome:string;foto?:
 function FeedCard({item,compact=false}:{item:FeedItem;compact?:boolean}){
  return <View style={[s.feedCard,compact&&{width:237,minHeight:126}]}>
   <Pressable accessibilityRole="button" accessibilityLabel={'Ver corredor '+item.nome} onPress={press(()=>nav('/atleta?id='+item.atletaId))} style={s.row}><Face uri={item.foto} name={item.nome} color={item.cor} size={38}/><View style={s.flex}><Text style={txt(14,600)} numberOfLines={1}>{item.nome}</Text><Text style={txt(11,400,C.muted)}>{when(item.inicio)}</Text></View>{item.recorde?<Icon name="trophy" size={18} color={C.accent}/>:null}</Pressable>
-  <Pressable accessibilityRole="button" accessibilityLabel={'Ver corrida de '+item.nome} onPress={press(()=>nav('/actividade?id='+(item.actividadeId??item.id)))} style={s.feedMetrics}><View style={s.flex}><Text style={txt(compact?22:30,500)}>{km(item.distanciaM,1)} km</Text><Text style={txt(11,400,C.muted)}>{item.recorde?'Recorde pessoal':'Corrida concluída'}</Text></View><View style={{gap:4,alignItems:'flex-end'}}><Text style={txt(13,500)}>{item.tempoS?dur(item.tempoS):'—'}</Text><Text style={txt(11,400,C.muted)}>{item.ritmoSKm?pace(item.ritmoSKm)+'/km':'—'}</Text></View></Pressable>
+  <Pressable accessibilityRole="button" accessibilityLabel={'Ver corrida de '+item.nome} onPress={press(()=>nav('/actividade?id='+(item.actividadeId??item.id)))}><RunPrint run={item}/></Pressable>
   {!compact?<View style={s.row}><Icon name="clap" size={17} color={C.accent}/><Text style={txt(12,400,C.muted)}>{item.aplausos?.total??0} aplausos</Text><Icon name="message" size={16} color={C.muted}/><Text style={txt(12,400,C.muted)}>{item.comentarios??0} comentários</Text></View>:null}
  </View>;
 }
 function MessageTimeline({ items, onAction, loading, error, retry, group }: { items: Msg[]; onAction: (m: Msg, a: string) => void; loading: boolean; error?: string; retry: () => void; group:boolean }) {
+  const refresh=useBrandRefresh();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const last = useRef<string>('');
   const atBottom = useRef(true);
@@ -107,7 +112,7 @@ function MessageTimeline({ items, onAction, loading, error, retry, group }: { it
     const t = setTimeout(() => scroll.current?.scrollToEnd({ animated: !first }), 100);
     return () => clearTimeout(t);
   }, [newest, items.length]);
-  return <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={[s.timeline, !items.length && { justifyContent: 'center' }]} onScroll={e => { const x = e.nativeEvent; atBottom.current = x.contentOffset.y + x.layoutMeasurement.height >= x.contentSize.height - 100; }} scrollEventThrottle={80}>
+  return <View style={{flex:1}}><ScrollView ref={scroll} refreshControl={refresh.control} keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={[s.timeline, !items.length && { justifyContent: 'center' }]} onScroll={e => { const x = e.nativeEvent; atBottom.current = x.contentOffset.y + x.layoutMeasurement.height >= x.contentSize.height - 100; }} scrollEventThrottle={80}>
     {error ? <LoadError label={error} retry={retry} /> : null}
     {!items.length && !error && <Blank icon="chat" title={loading ? 'A abrir conversa…' : 'Uma corrida começa com um passo.'} description={loading ? 'A sincronizar as mensagens.' : 'Dá início à conversa. Escreve a primeira mensagem.'} />}
     {items.map((m, i) => {
@@ -120,7 +125,7 @@ function MessageTimeline({ items, onAction, loading, error, retry, group }: { it
        {m.tipo==='sistema'?<SystemMessage m={m}/>:m.tipo==='texto'?<TextMessage m={m} first={!same(before)} last={!same(after)} group={group}/>:m.tipo==='cobranca'?<ChatChargeCard m={m}/>:<RichMessage m={m} onAction={onAction}/>}
       </View>;
     })}
-  </ScrollView>;
+  </ScrollView>{refresh.indicator}</View>;
 }
 
 type SectionChoice = {id:Section;icon:IconName;label:string;desc:string};
@@ -143,6 +148,12 @@ function SectionButton({item,selected,onPress}:{item:SectionChoice;selected:bool
 export function CommunityWorkspace() {
   const ins = useSafeAreaInsets(), frame = useFrame(), win = useWindowDimensions(), reduce = useReducedMotion();
   const overlay=usePaymentOverlay(x=>x.active);
+  const [chargePay,setChargePay]=useState<InlineChargeRequest|null>(null);
+  const feedback=useInteractionStatus(s=>s.current);
+  const payTone=chargePay&&feedback?.kind==='payment'?feedbackTone[feedback.phase].bg:C.ink;
+  const toneValue=useSharedValue<string>(C.ink);
+  useEffect(()=>{toneValue.value=reduce?payTone:withTiming(payTone,{duration:240});},[payTone,reduce]);
+  const payDock=useAnimatedStyle(()=>({backgroundColor:toneValue.value}));
   const userId = useSession(x => x.userId);
   const params = useLocalSearchParams<{ com?: string; grupo?: string; sala?: string; section?: string }>();
   const [focused, setFocused] = useState(true), [section, setSection] = useState<Section>('feed'), [chat, setChat] = useState<Chat | null>(null);
@@ -214,6 +225,7 @@ export function CommunityWorkspace() {
   }, [conv.reload]);
   useFocusEffect(useCallback(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if(chargePay)return true;
       if (keyboard) { inputRef.current?.blur(); Keyboard.dismiss(); return true; }
       if (topExpanded) { setTopExpanded(false);setCollapseSignal(v=>v+1);return true; }
       if (expanded) { setExpanded(false); setChargeMode(false); return true; }
@@ -221,7 +233,7 @@ export function CommunityWorkspace() {
       exitCommunity();return true;
     });
     return () => sub.remove();
-  }, [chat, closeChat, expanded, keyboard,topExpanded]));
+  }, [chat, closeChat, expanded, keyboard,topExpanded,chargePay]));
   const changeDraft = (next: string) => { setDraft(next); if (chat) drafts.current[chat.key] = next; };
   const send = async () => {
     const target = chatRef.current, text = draft.trim();
@@ -290,10 +302,12 @@ export function CommunityWorkspace() {
 
   // Same anchored surface and almost the same compact dimensions throughout.
   // Only an explicit press on the menu / group actions opens a taller panel.
-  const maxW=Math.max(244,Math.min(440,frame.width-32));
-  const compactW=maxW;
-  const baseH=chargeMode?54:68, targetW=expanded||chat?maxW:compactW;
-  const actionSpace=Math.max(108,Math.min(chargeMode?420:chat?290:328,win.height*(chargeMode?.64:.46)));
+  const maxW=islandWidth(frame.width,440,true);
+  const compactW=islandWidth(frame.width,chat?302:292);
+  const baseH=chargeMode?54:chat?62:64, targetW=expanded?maxW:compactW;
+  const [menuContentH,setMenuContentH]=useState(0);
+  const actionSpace=islandHeight(win.height,chargeMode?460:Math.max(108,menuContentH||actions.length*61+96),baseH+220,chargeMode?.58:.46);
+  const refresh=useBrandRefresh();
   const showMenu=expanded&&(!chat||actions.length>0);
   const targetH=baseH+(showMenu?actionSpace:0);
   const dw=useSharedValue(targetW),dh=useSharedValue(targetH),dr=useSharedValue(36);
@@ -324,11 +338,12 @@ export function CommunityWorkspace() {
     {label:'Grupos',icon:'community',onPress:()=>chooseSection('groups')},{label:'Nova publicação',icon:'plus',onPress:()=>nav('/publicar')},{label:'Início',icon:'home',onPress:exitCommunity}]
    }:chat.type==='dm'?{eyebrow:'CONVERSA',label:chatTitle??'Conversa',detail:athlete.data?.utilizador?'@'+athlete.data.utilizador:'Perfil do corredor',avatar:{nome:chatTitle??'Conversa',cor:athlete.data?.cor??chat.color,foto:athlete.data?.foto??chat.photo},persistent:true,icon:'profile',actions:[{label:'Ver perfil',icon:'profile',onPress:()=>nav(details)},{label:'Voltar às conversas',icon:'message',onPress:closeChat}]}:undefined;
 
-  return <KeyboardAvoidingView testID="community-workspace" style={s.workspace} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <ChargeIslandContext.Provider value={req=>{Keyboard.dismiss();setExpanded(false);setTopExpanded(false);setChargeMode(false);setChargePay(req);}}>
+  <KeyboardAvoidingView testID="community-workspace" style={s.workspace} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={{ flex: 1, paddingTop: ins.top + 5 }}>
-      <View testID="community-top-island-slot" style={[{paddingHorizontal:identityInIsland?8:16,paddingBottom:8,minHeight:70,flexShrink:0,justifyContent:'center'},identityInIsland&&{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}]}>{identityInIsland&&!topExpanded?<Round icon="chevron" label={chat?'Voltar às conversas':'Voltar à navegação geral'} onPress={chat?closeChat:exitCommunity} reverse small/>:null}<View style={identityInIsland?{flex:1,minWidth:0,alignSelf:'stretch'}:{width:'100%',flexShrink:0}}><NoticeIsland inFlow notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={identityInIsland&&!topExpanded?frame.width-72:frame.width} frameHeight={win.height} running={false} onReload={notices.reload} onRead={id=>{notices.setData(old=>old?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);home.reload();}} collapseSignal={collapseSignal} context={communityContext} onExpandedChange={v=>{setTopExpanded(v);if(v){setExpanded(false);setChargeMode(false);}}} onOpenInvite={id=>router.navigate(('/competir?convite='+id) as never)}/></View>{identityInIsland&&!topExpanded?<Round icon={chat?'more':'plus'} label={chat?'Ver perfil':'Criar publicação'} onPress={()=>nav(chat?details:'/publicar')} small/>:null}</View>
+      {chargePay?<PayFlow inline open target={chargePay.target} titulo={chargePay.title} onClose={()=>setChargePay(null)} onPaid={p=>{chargePay.onPaid(p);messages.reload();conv.reload();}}/>:<View testID="community-top-island-slot" style={[{paddingHorizontal:identityInIsland?8:16,paddingBottom:8,minHeight:70,flexShrink:0,justifyContent:'center'},identityInIsland&&{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}]}>{identityInIsland&&!topExpanded?<Round icon="chevron" label={chat?'Voltar às conversas':'Voltar à navegação geral'} onPress={chat?closeChat:exitCommunity} reverse small/>:null}<View style={identityInIsland?{flex:1,minWidth:0,alignSelf:'stretch'}:{width:'100%',flexShrink:0}}><NoticeIsland inFlow notices={notices.data} unreadCount={notices.data?notices.data.filter(n=>!n.lido).length:home.data?.avisosPorLer??0} loading={notices.loading} error={!!notices.error} width={identityInIsland&&!topExpanded?frame.width-72:frame.width} frameHeight={win.height} running={false} onReload={notices.reload} onRead={id=>{notices.setData(old=>old?.map(n=>!id||n.id===id?{...n,lido:true}:n)??null);home.reload();}} collapseSignal={collapseSignal} context={communityContext} onExpandedChange={v=>{setTopExpanded(v);if(v){setExpanded(false);setChargeMode(false);}}} onOpenInvite={id=>router.navigate(('/competir?convite='+id) as never)}/></View>{identityInIsland&&!topExpanded?<Round icon={chat?'more':'plus'} label={chat?'Ver perfil':'Criar publicação'} onPress={()=>nav(chat?details:'/publicar')} small/>:null}</View>}
 
-      {chat?.type==='dm'?null:chat ? (
+      {chargePay||chat?.type==='dm'?null:chat ? (
         <View key={'head-' + chat.key} style={s.chatHeader}>
           <Round icon="chevron" label="Voltar às conversas" onPress={closeChat} background={C.sand} reverse />
           <SmallIcon icon={chat.type === 'grupo' ? 'community' : 'flag'} />
@@ -340,7 +355,7 @@ export function CommunityWorkspace() {
       )}
       <View style={{ flex: 1, minHeight: 0 }}>
         {chat ? <View testID="community-chat-body" style={s.chatCanvas}><ConversationTexture/><MessageTimeline key={chat.key} items={messageItems} loading={messages.loading} error={messages.error?.message} retry={messages.reload} onAction={accept} group={chat.type!=='dm'}/></View> : (
-          <ScrollView testID="community-list-body" ref={listScroll} onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+          <ScrollView testID="community-list-body" ref={listScroll} refreshControl={refresh.control} onScroll={e => { listY.current = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={80} keyboardShouldPersistTaps="handled" contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
             {section==='all'&&!q&&feedItems.length>0?<Animated.View entering={reduce?undefined:FadeInDown.duration(240)} style={s.section}>
               <View style={s.sectionHeading}><Text style={s.sectionTitle}>A comunidade em movimento</Text><Pressable accessibilityRole="button" accessibilityLabel="Ver feed completo" onPress={press(()=>chooseSection('feed'))}><Text style={txt(12,600,C.earth)}>Ver feed</Text></Pressable></View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10,paddingVertical:2}}>{feedItems.slice(0,4).map(item=><FeedCard key={item.id} item={item} compact/>)}</ScrollView>
@@ -364,13 +379,13 @@ export function CommunityWorkspace() {
               {!people.length && !matched.error && <Text style={txt(13, 400, C.muted)}>{matched.loading ? 'A procurar atletas…' : 'Nenhum atleta encontrado.'}</Text>}
             </View>}
           </ScrollView>
-        )}
+        )}{!chat?refresh.indicator:null}
       </View>
       {freshDM&&!draft&&!expanded?<View style={{flexDirection:'row',justifyContent:'center',gap:7,paddingHorizontal:12,paddingTop:7}}>{['👋','Olá!','Tudo bem?'].map(v=><Pressable key={v} accessibilityRole="button" accessibilityLabel={'Sugestão: '+v} onPress={()=>{changeDraft(v);inputRef.current?.focus();}} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:19,backgroundColor:C.sand}}><Text style={txt(13,500)}>{v}</Text></Pressable>)}</View>:null}
       {!!sendError && chat && <View accessibilityRole="alert" style={[s.error, { marginHorizontal: 14, marginBottom: 6 }]}><Icon name="warn" color={C.bad} size={17}/><Text style={[txt(13, 500, C.bad), s.flex]}>{sendError}</Text><Pressable accessibilityLabel="Fechar aviso" accessibilityRole="button" onPress={() => setSendError(null)}><Icon name="close" size={18}/></Pressable></View>}
-      <Animated.View testID="community-island" pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[s.dock,dockStyle,{marginBottom:keyboard?8:12,opacity:overlay?0:1}]}>
+      <Animated.View testID="community-island" pointerEvents={overlay||chargePay?'none':'auto'} accessibilityElementsHidden={overlay||!!chargePay} importantForAccessibility={overlay||chargePay?'no-hide-descendants':'auto'} style={[s.dock,dockStyle,payDock,{marginBottom:keyboard?8:12,opacity:overlay?0:1}]}>
         <Animated.View testID="community-menu" pointerEvents={showMenu?'auto':'none'} accessibilityElementsHidden={!showMenu} importantForAccessibility={showMenu?'auto':'no-hide-descendants'} style={[s.menu,menuFace]}>
-          {chargeMode&&chat?.type==='grupo'?<GroupChargeComposer id={chat.id} onCancel={()=>{Keyboard.dismiss();setChargeMode(false);}} onCreated={()=>{setChargeMode(false);setExpanded(false);Keyboard.dismiss();messages.reload();conv.reload();groupDetail.reload();}}/>:<ScrollView style={{flex:1}} contentContainerStyle={{gap:8,paddingBottom:5}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {chargeMode&&chat?.type==='grupo'?<GroupChargeComposer id={chat.id} onCancel={()=>{Keyboard.dismiss();setChargeMode(false);}} onCreated={()=>{setChargeMode(false);setExpanded(false);Keyboard.dismiss();messages.reload();conv.reload();groupDetail.reload();}}/>:<ScrollView style={{flex:1}} onContentSizeChange={(_,h)=>setMenuContentH(h)} contentContainerStyle={{gap:12,paddingBottom:8}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {
              !chat?<><Text style={s.menuLabel}>NAVEGAÇÃO GERAL</Text><View style={{flexDirection:"row",gap:5}}>{[{label:"Início",icon:"home"},{label:"Competir",icon:"compete"},{label:"Perfil",icon:"profile"}].map(a=><Pressable key={a.label} accessibilityRole="button" accessibilityLabel={"Ir para "+a.label} onPress={press(()=>{setExpanded(false);router.navigate((a.label==="Início"?"/inicio":a.label==="Competir"?"/competir":"/perfil")as never);})} style={{flex:1,alignItems:"center",gap:4,backgroundColor:C.dk2,borderRadius:14,paddingVertical:10}}><Icon name={a.icon as IconName} size={19} color={C.accent}/><Text style={txt(11,500,C.paper)}>{a.label}</Text></Pressable>)}</View><Text style={[s.menuLabel,{marginTop:6}]}>EXPLORAR E CRIAR</Text></>:<Text style={s.menuLabel}>GESTÃO DO GRUPO</Text>
             }
@@ -394,7 +409,7 @@ export function CommunityWorkspace() {
         </View>
       </Animated.View>
     </View>
-  </KeyboardAvoidingView>;
+  </KeyboardAvoidingView></ChargeIslandContext.Provider>;
 }
 
 const s = StyleSheet.create({
@@ -455,7 +470,7 @@ const s = StyleSheet.create({
   menuLabel:{...type(10,600,.2,true),color:C.dkMuted,paddingHorizontal:2,paddingBottom:2},
   sectionButton:{minHeight:60,flexDirection:'row',alignItems:'center',gap:10,borderRadius:17,borderWidth:1,borderColor:C.dkLine,backgroundColor:C.dk2,padding:9},
 
-  actionTile:{flexBasis:'47%',flexGrow:1,backgroundColor:C.dk2,borderWidth:1,borderColor:C.dkLine,borderRadius:17,padding:10,gap:5,minHeight:91},
+  actionTile:{flexBasis:'46%',flexGrow:1,backgroundColor:C.dk2,borderWidth:1,borderColor:C.dkLine,borderRadius:20,padding:13,gap:7,minHeight:104},
   actionRow: { minHeight: 53, borderRadius: 16, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, gap: 10, backgroundColor: C.dk2 },
   actionIcon: { width: 37, height: 37, borderRadius: 19, backgroundColor: C.dk3, alignItems: 'center', justifyContent: 'center' },
   composer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10 },

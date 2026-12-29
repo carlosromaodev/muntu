@@ -1,3 +1,4 @@
+import {useFrame} from '../responsive';
 import React,{useEffect,useRef,useState} from 'react';
 import {View,StyleSheet,useWindowDimensions,Text,AppState} from 'react-native';
 import Animated,{FadeIn,useAnimatedStyle,useReducedMotion,useSharedValue,withSpring} from 'react-native-reanimated';
@@ -16,7 +17,7 @@ const demoEpoch=Date.now();
 const spring={stiffness:250,damping:27,mass:.9,overshootClamping:true};
 /** One map and two persistent surfaces. Tabs change context, never the WebView. */
 export function MapWorkspace({mode,visible}:{mode:'home'|'compete';visible:boolean}){
- const {width,height}=useWindowDimensions(),[frameHeight,setFrameHeight]=useState(0);
+ const {width,height}=useFrame(),[frameHeight,setFrameHeight]=useState(0);
  const activeRun=useHomeRunUI(s=>s.active);
  const loc=useMapLocation(visible&&!activeRun);
  const home=useHomeScene(visible&&mode==='home',loc,frameHeight,Math.min(width,640),height,visible);

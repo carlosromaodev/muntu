@@ -1,3 +1,4 @@
+import {islandWidth,islandHeight} from '../lib/island-layout';
 import React, { useEffect, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -120,7 +121,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const groupTone=green?tones.success:tones.action;
   const showContext=!!context&&!showGroup&&(!latest||!!feedback||!!context.persistent);
   const contextTone:Tone={...tones.idle,bg:context?.bg??C.ink,line:context?.line??C.dkLine,accent:ft?.accent??tones.idle.accent,muted:ft?.accent??tones.idle.muted};
-  const max = Math.min(408,width-32);
+  const max = islandWidth(width,408,true);
   const tone = showGroup&&(!expanded||!detail)?groupTone:showContext&&(!expanded||!detail)?contextTone:toneFor(expanded ? detail : latest, error && !latest);
   const previewTone = toneFor(latest, error && !latest);
   const restingText = error ? 'Sem ligação' : loading && !notices ? 'A atualizar' : 'Avisos';
@@ -132,13 +133,13 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const measureKey = latest ? [latest.id,latest.titulo,latest.texto,previewTone.label,max,unreadCount].join('|') : '';
   const estimated = latest ? Math.max(previewTone.label.length*5.4, latest.titulo.length*6.5, (latest.texto?.length??0)*5.5) : 0;
   const copyWidth = measured?.key===measureKey ? measured.width : estimated;
-  const compact = showContext ? Math.min(max,Math.max(168,103+(showCompactCount?countWidth+9:0)+Math.max((context?.label.length??0)*6.4,(context?.eyebrow.length??0)*5.2))) : showGroup ? Math.min(max,Math.max(186,134+Math.min(2,visual?.people.length??0)*26+(visual?.label.length??0)*5.1+(unreadCount>0?countWidth:0))) : latest
+  const compact = showContext ? Math.min(max,Math.max(142,94+(showCompactCount?countWidth+9:0)+Math.max((context?.label.length??0)*6.4,(context?.eyebrow.length??0)*5.2))) : showGroup ? Math.min(max,Math.max(186,134+Math.min(2,visual?.people.length??0)*26+(visual?.label.length??0)*5.1+(unreadCount>0?countWidth:0))) : latest
     ? Math.min(max,Math.max(154,Math.ceil(chrome+copyWidth)))
     : Math.min(max,(restingText==='Avisos'?124:158)+(unreadCount>0?countWidth+5:0));
   const baseHeight = showGroup||showContext?54:latest ? (latest.texto ? 62 : 54) : 44;
   // Leave the complete lower recorder accessible, even on compact screens.
   const runHeight = Math.min(352,Math.max(296,width*.78+42));
-  const maxHeight = Math.max(baseHeight, Math.min(322, frameHeight - (reservedHeight ? reservedHeight+58 : running ? runHeight + 48 : 190)));
+  const maxHeight = Math.max(baseHeight,islandHeight(frameHeight,400,reservedHeight?reservedHeight+58:running?runHeight+48:200,.53));
   const targetHeight = expanded ? Math.min(maxHeight, Math.max(146, contentHeight === null ? (detail ? 264 : 304) : contentHeight + 79)) : baseHeight;
   const w = useSharedValue(compact), h = useSharedValue(baseHeight), p = useSharedValue(0), pulse = useSharedValue(1);
   const bg = useSharedValue(tone.bg), outline = useSharedValue(tone.line);
@@ -233,7 +234,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
             {!n.lido?<View style={[s.dot,{backgroundColor:toneFor(n).accent}]}/>:null}<Icon name="chevron" size={14} color={C.dkMuted}/>
           </Pressable>)}
           {list.some(n=>!n.lido)?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark()} style={s.secondary}><Text style={s.secondaryText}>Marcar todos como lidos</Text></Pressable>:null}
-          {context?<View style={[s.detail,{marginBottom:8,backgroundColor:'#ffffff11'}]}><View style={s.row}>{context.avatar?<NoticeAvatar person={context.avatar} size={38}/>:<Icon name={context.icon??'compete'} color={C.accent} size={23}/>}<View style={s.flex}><Text style={s.title}>{context.label}</Text>{context.detail?<Text style={s.sub}>{context.detail}</Text>:null}</View></View><View style={{gap:6}}>{context.actions.map(a=><Pressable key={a.label} accessibilityRole="button" disabled={a.disabled} onPress={()=>{close();a.onPress();}} style={[s.history,{backgroundColor:C.dk2,borderRadius:16},a.disabled&&s.dim]}><Icon name={a.icon} color={C.accent} size={18}/><Text style={[s.secondaryText,{flex:1,marginLeft:8}]}>{a.label}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>)}</View></View>:null}
+          {context?<View style={[s.detail,{marginBottom:8,backgroundColor:'#ffffff11'}]}><View style={s.row}>{context.avatar?<NoticeAvatar person={context.avatar} size={38}/>:<Icon name={context.icon??'compete'} color={C.accent} size={23}/>}<View style={s.flex}><Text style={s.title}>{context.label}</Text>{context.detail?<Text style={s.sub}>{context.detail}</Text>:null}</View></View><View style={{gap:6}}>{context.actions.map(a=><Pressable key={a.label} accessibilityRole="button" disabled={a.disabled} onPress={()=>{close();a.onPress();}} style={[s.history,{backgroundColor:C.dk2,borderRadius:18,minHeight:52,padding:9},a.disabled&&s.dim]}><View style={{width:34,height:34,borderRadius:17,backgroundColor:C.dk3,alignItems:'center',justifyContent:'center'}}><Icon name={a.icon} color={C.accent} size={19}/></View><Text style={[s.secondaryText,{flex:1,marginLeft:8}]}>{a.label}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>)}</View></View>:null}
           {!running?<Pressable accessibilityRole="button" onPress={()=>{close();router.push('/notificacoes');}} style={s.history}><Text style={s.secondaryText}>Histórico completo</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>:null}
         </>}
         {!!failure && <Text accessibilityRole="alert" style={{...T.small,color:C.badDk,paddingTop:8}}>{failure}</Text>}

@@ -267,13 +267,13 @@ export function Poster({ kicker, title, sub, foot, tone = 'ink', children }: { k
 }
 
 /** Ecrã de partilha (CR5, TT7, RC8, SH7, DV19, FG21, TE11, GV28, CG9). */
-export function ShareScreen({eyebrow='Partilhar',kicker,title,sub,foot,link,children,publishHref,activityId,route,stats,allowPublish=false}:{
- eyebrow?:string;kicker:string;title:string;sub?:string;foot?:string;link?:string;children?:React.ReactNode;publishHref?:string;activityId?:string;route?:LL[];stats?:ArtworkStat[];allowPublish?:boolean;
+export function ShareScreen({eyebrow='Partilhar',kicker,title,sub,foot,link,children,publishHref,activityId,route,stats,start,end,allowPublish=false}:{
+ eyebrow?:string;kicker:string;title:string;sub?:string;foot?:string;link?:string;children?:React.ReactNode;publishHref?:string;activityId?:string;route?:LL[];stats?:ArtworkStat[];start?:string;end?:string;allowPublish?:boolean;
 }){
  const [fmt,setFmt]=useState(1),[photo,setPhoto]=useState<string|null>(null),[art,setArt]=useState<ArtworkReady|null>(null),[notice,setNotice]=useState<string|null>(null);
  const canPublish=(allowPublish||!!publishHref||!!activityId)&&title!=='…'&&title.trim().length>0;
  const caption=title+(sub?' · '+sub:'');
- const pick=useActionK(async()=>{const p=await pickMedia('foto');if(p){setArt(null);setPhoto(p.dados)}});
+ const pick=useActionK(async(source:'gallery'|'camera'='gallery')=>{const p=await pickMedia('foto',source);if(p){setArt(null);setPhoto(p.dados)}});
  const publish=()=>{if(!art||fmt===2)return;try{const key=putShareDraft({...art,caption,activityId});router.push(('/publicar?tipo=foto&shareDraft='+key+(activityId?'&actividadeId='+encodeURIComponent(activityId)+'&publico=1':''))as never)}catch(e){setNotice((e as Error).message)}};
  const text=caption+' no MUNTU RUN'+(link?' '+link:'');
  return <Screen back eyebrow={eyebrow} title="Partilhar" footer={<View style={{gap:8}}>
@@ -282,8 +282,8 @@ export function ShareScreen({eyebrow='Partilhar',kicker,title,sub,foot,link,chil
   <Two ratio={[1,1.5]}><Btn2 label="Voltar" onPress={()=>router.canGoBack()?router.back():router.replace('/inicio')}/><Btn label="Partilhar link" onPress={()=>shareText(text)}/></Two>
  </View>}>
   <SegSimple options={['Story','Post','Link']} value={fmt} onChange={i=>{setArt(null);setFmt(i)}}/>
-  {fmt===2?<Card><Lab>Link</Lab><Txt style={T.bodyStrong}>{link??'MUNTU RUN'}</Txt></Card>:canPublish?<ShareArtwork input={{title,kicker,sub,route,stats,photo,story:fmt===0,demo:DEMO_WORLD,hideEnds:true}} onReady={setArt}/>:<Poster kicker={kicker} title={title} sub={sub} foot={foot}>{children}</Poster>}
-  {canPublish&&fmt!==2?<View style={{gap:8}}><P>Esta é a imagem que aparecerá na comunidade, sem cortes nem uma segunda sobreposição. As pontas do percurso são ocultadas.</P>{photo?<Two><Btn2 label="Mudar foto" onPress={pick.run}/><Btn2 label="Retirar foto" onPress={()=>{setArt(null);setPhoto(null)}}/></Two>:<Btn2 label="Adicionar foto" onPress={pick.run}/>}{pick.error?<P>{pick.error}</P>:null}</View>:null}
+  {fmt===2?<Card><Lab>Link</Lab><Txt style={T.bodyStrong}>{link??'MUNTU RUN'}</Txt></Card>:canPublish?<ShareArtwork input={{title,kicker,sub,route,stats,start,end,photo,story:fmt===0,demo:DEMO_WORLD,hideEnds:true}} onReady={setArt}/>:<Poster kicker={kicker} title={title} sub={sub} foot={foot}>{children}</Poster>}
+  {canPublish&&fmt!==2?<View style={{gap:8}}><P>Esta é a imagem que aparecerá na comunidade, sem cortes nem uma segunda sobreposição. As pontas do percurso são ocultadas.</P>{photo?<Two><Btn2 label="Mudar foto" onPress={()=>pick.run('gallery')}/><Btn2 label="Retirar foto" onPress={()=>{setArt(null);setPhoto(null)}}/></Two>:<Two><Btn2 label="Tirar fotografia" onPress={()=>pick.run('camera')}/><Btn2 label="Da galeria" onPress={()=>pick.run('gallery')}/></Two>}{pick.error?<P>{pick.error}</P>:null}</View>:null}
   {link?<ShareTiles text={text} link={link}/>:null}
  </Screen>;
 }

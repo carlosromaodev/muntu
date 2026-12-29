@@ -1,11 +1,13 @@
-import React,{useState} from 'react';
+import React,{useState,useContext,createContext} from 'react';
 import {View,Text,TextInput,Pressable,StyleSheet,ScrollView} from 'react-native';
 import {router} from 'expo-router';
 import {C,type} from '../theme';
 import {Icon,Mark,type IconName} from '../brand';
 import {api,useSession} from '../lib/api';
 import {useApi} from '../lib/query';
-import {PayFlow} from '../pay';
+import {PayFlow,type PayTarget,type Payment} from '../pay';
+export type InlineChargeRequest={target:PayTarget;title:string;onPaid:(p:Payment)=>void};
+export const ChargeIslandContext=createContext<((request:InlineChargeRequest)=>void)|null>(null);
 import {kz} from '../kit';
 import type {Msg} from '../kit';
 type Kind='inscricao'|'meta'|'compra'|'quota';
@@ -44,6 +46,7 @@ const chargeIcons:Record<Kind,IconName>={inscricao:'race',meta:'target',compra:'
 export function ChatChargeCard({m}:{m:Msg}){
  const id=typeof m.dados?.cobrancaId==='string'?m.dados.cobrancaId:null,me=useSession(s=>s.userId);
  const detail=useApi<any>(id?'/cobrancas/'+id:null),c=detail.data,d=c?.dados??{},candidate=c?.tipo??m.dados?.tipo??'inscricao',kind=kinds.some(k=>k.id===candidate)?candidate as Kind:'inscricao';
+ const launch=useContext(ChargeIslandContext);
  const [open,setOpen]=useState(false),[value,setValue]=useState(''),[paid,setPaid]=useState(false);
  const entry=c?.lista?.find((p:any)=>p.atletaId===me),refunded=entry?.estado==='devolvido';
  const settled=!refunded&&(paid||(kind==='inscricao'&&['pago','inscrito'].includes(entry?.estado))),eligible=c?.estado==='aberta'&&!settled&&(kind==='inscricao'?!!entry&&['falta','parcial'].includes(entry.estado):kind==='meta');
@@ -65,7 +68,7 @@ export function ChatChargeCard({m}:{m:Msg}){
   <View style={{padding:12,gap:10}}>
    <View style={{flexDirection:'row',alignItems:'center',gap:7}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:settled?C.ok:refunded?C.grey:c?.estado==='aberta'?C.accent:C.faint}}/><Text style={text(12,500,settled?C.ok:C.muted)}>{status}</Text></View>
    {kind==='meta'&&eligible&&<View style={{gap:5}}><Text style={text(11,500,C.muted)}>A tua contribuição (Kz)</Text><TextInput accessibilityLabel="Montante da contribuição" value={value} onChangeText={setValue} keyboardType="number-pad" maxLength={10} placeholder={String(contribution)} placeholderTextColor={C.muted} style={[s.input,{backgroundColor:C.sand,color:C.ink}]}/></View>}
-   {eligible?<Pressable accessibilityRole="button" disabled={kind==='meta'&&contribution<100} style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,paddingHorizontal:12,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,opacity:kind==='meta'&&contribution<100?.4:1}} onPress={()=>setOpen(true)}><Icon name="wallet" size={17} color={C.paper}/><Text style={text(13,600,C.paper)}>{kind==='meta'?'Contribuir':'Pagar agora'}</Text><Icon name="chevron" size={16} color={C.paper}/></Pressable>:null}
+   {eligible?<Pressable accessibilityRole="button" disabled={kind==='meta'&&contribution<100} style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,paddingHorizontal:12,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,opacity:kind==='meta'&&contribution<100?.4:1}} onPress={()=>{if(!id)return;const target:PayTarget={para:'cobranca',alvo:id,extra:kind==='meta'?{valor:contribution,mostrarNome:true}:{}};if(launch)launch({target,title:c?.titulo??m.texto,onPaid:()=>{if(kind==='inscricao')setPaid(true);detail.reload();}});else setOpen(true);}}><Icon name="wallet" size={17} color={C.paper}/><Text style={text(13,600,C.paper)}>{kind==='meta'?'Contribuir':'Pagar agora'}</Text><Icon name="chevron" size={16} color={C.paper}/></Pressable>:null}
    {c?.estado==='aberta'&&kind==='compra'&&id?<Pressable accessibilityRole="button" style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'}} onPress={()=>router.push(('/grupo-contribuir?id='+id) as never)}><Text style={text(13,600,C.paper)}>Encomendar</Text></Pressable>:null}
    {id?<Pressable accessibilityRole="button" style={{minHeight:40,borderRadius:22,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8}} onPress={()=>router.push(('/grupo-cobranca?id='+id) as never)}><Text style={text(12,500,C.ink)}>Ver detalhes</Text><Icon name="chevron" size={16}/></Pressable>:null}
   </View>
