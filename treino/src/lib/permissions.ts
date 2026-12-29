@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
+import {DEMO_WORLD,DEMO_CENTER} from './demo-config';
 
 /**
  * Permissões do telemóvel, pedidas só quando fazem falta e sempre com o porquê
@@ -13,6 +14,7 @@ import * as Notifications from 'expo-notifications';
 export type Perm = 'granted' | 'denied' | 'undetermined';
 
 export async function locationStatus(): Promise<Perm> {
+  if(DEMO_WORLD)return 'granted';
   try {
     return (await Location.getForegroundPermissionsAsync()).status as Perm;
   } catch {
@@ -20,6 +22,7 @@ export async function locationStatus(): Promise<Perm> {
   }
 }
 export async function askLocation(): Promise<Perm> {
+  if(DEMO_WORLD)return 'granted';
   try {
     const r = await Location.requestForegroundPermissionsAsync();
     return r.status as Perm;
@@ -28,6 +31,7 @@ export async function askLocation(): Promise<Perm> {
   }
 }
 export async function currentPosition() {
+  if(DEMO_WORLD)return {...DEMO_CENTER,accuracy:5,altitude:null,altitudeAccuracy:null,heading:null,speed:0};
   const p = await Location.getLastKnownPositionAsync().catch(() => null);
   if (p && Date.now() - p.timestamp < 5 * 60_000) return p.coords;
   const c = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
@@ -79,6 +83,7 @@ export async function setDailyReminder(on: boolean, hour = 7, minute = 0) {
 }
 /** Mostra já um aviso no telemóvel (ex.: avisos novos do servidor). */
 export async function localNotify(title: string, body: string) {
+  if(DEMO_WORLD)return;
   if (Platform.OS === 'web') {
     if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification(title, { body });
     return;

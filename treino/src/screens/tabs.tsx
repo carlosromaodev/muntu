@@ -11,6 +11,7 @@ import { pickPhoto } from '../lib/access';
 import { useTreino } from '../store';
 import { forgetVoice, say } from '../voice';
 import { api, useSession } from '../lib/api';
+import {DEMO_WORLD} from '../lib/demo-config';
 import { useApi } from '../lib/query';
 import { closesIn, dec, dur, first, initials, km, nowLabel, num, pace, SPORT, when } from '../lib/fmt';
 import { currentPosition } from '../lib/permissions';
@@ -144,7 +145,7 @@ export function PerfilScreen() {
             <Face uri={u?.foto} name={u?.nome} color={u?.cor} size={96} ring />
           </Press>
           <View style={{ gap: 3 }}>
-            <Txt style={T.title}>{u?.nome ?? '…'}</Txt>
+            <Txt style={T.title}>{u?.nome ?? '…'}</Txt>{DEMO_WORLD?<Text style={[T.small,{color:C.earth}]}>DEMONSTRAÇÃO · dados fictícios</Text>:null}
             <Text style={[T.small, { color: C.muted }]}>{[u?.utilizador && `@${u.utilizador}`, u?.cidade, h && `nível ${h.pontos.nivel}`].filter(Boolean).join(' · ') || ' '}</Text>
           </View>
           {me.error ? <Problem error={me.error} onRetry={me.reload} /> : null}

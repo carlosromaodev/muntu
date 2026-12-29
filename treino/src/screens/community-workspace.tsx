@@ -13,6 +13,7 @@ import { useSession } from '../lib/api';
 import { useApi } from '../lib/query';
 import { dmKey, patchMember, sendMessage, useMessages, useRoom } from '../lib/rooms';
 import { useCommunityUI } from '../lib/community-ui';
+import {DEMO_WORLD} from '../lib/demo-config';
 import { when } from '../lib/fmt';
 
 type Section = 'all' | 'messages' | 'groups';
@@ -142,6 +143,8 @@ export function CommunityWorkspace() {
   const inputRef=useRef<React.ComponentRef<typeof TextInput>>(null);
   const drafts = useRef<Record<string, string>>({}), lock = useRef(false), chatRef = useRef<Chat | null>(null), initialParam = useRef<string>('');
   const resetChatUI = useCommunityUI(x => x.setChatOpen);
+  const lastTab=useCommunityUI(x=>x.lastTab);
+  const exitCommunity=()=>{Keyboard.dismiss();setExpanded(false);router.navigate(("/"+lastTab)as never);};
   const conv = useApi<Conversation[]>('/conversas');
   const groups = useApi<Group[]>('/grupos');
   const home = useApi<{ avisosPorLer?: number }>('/eu/inicio');
@@ -199,10 +202,10 @@ export function CommunityWorkspace() {
       if (keyboard) { inputRef.current?.blur(); Keyboard.dismiss(); return true; }
       if (expanded) { setExpanded(false); return true; }
       if (chat) { closeChat(); return true; }
-      return false;
+      exitCommunity();return true;
     });
     return () => sub.remove();
-  }, [chat, closeChat, expanded, keyboard]));
+  }, [chat, closeChat, expanded, keyboard,lastTab]));
   const changeDraft = (next: string) => { setDraft(next); if (chat) drafts.current[chat.key] = next; };
   const send = async () => {
     const target = chatRef.current, text = draft.trim();
@@ -291,12 +294,12 @@ export function CommunityWorkspace() {
         <View key={'head-' + chat.key} style={s.chatHeader}>
           <Round icon="chevron" label="Voltar às conversas" onPress={closeChat} background={C.sand} reverse />
           {chat.type === 'dm' ? <Face size={42} name={chatTitle} uri={athlete.data?.foto ?? chat.photo} color={athlete.data?.cor ?? chat.color} /> : <SmallIcon icon={chat.type === 'grupo' ? 'community' : 'flag'} />}
-          <View style={s.flex}><Text style={txt(18, 600)} numberOfLines={1}>{chatTitle}</Text><Text style={txt(11, 400, C.muted)} numberOfLines={1}>{chatSubtitle}</Text></View>
+          <View style={s.flex}><Text style={txt(18, 600)} numberOfLines={1}>{chatTitle}</Text><Text style={txt(11, 400, C.muted)} numberOfLines={1}>{chatSubtitle}{DEMO_WORLD?' · SIMULAÇÃO':''}</Text></View>
           <Round icon="more" label={chat.type === 'dm' ? 'Ver perfil' : chat.type === 'grupo' ? 'Ver grupo' : 'Ver sala'} background={C.sand} onPress={() => nav(details)} small />
         </View>
       ) : (
         <View style={s.head}>
-          <View style={s.row}><View style={s.liveDot}/><Text style={s.kicker}>MUNTU RUN · COMUNIDADE</Text></View>
+          <View style={s.row}><Round icon="chevron" label="Voltar à navegação geral" onPress={exitCommunity} background={C.sand} reverse small/><View style={s.liveDot}/><Text style={s.kicker}>{DEMO_WORLD?'MUNTU RUN · DEMONSTRAÇÃO':'MUNTU RUN · COMUNIDADE'}</Text></View>
           <View style={[s.row, { alignItems: 'flex-end', justifyContent: 'space-between', gap: 10 }]}>
             <View style={s.flex}><Text style={s.title}>Comunidade</Text><Text style={s.subtitle}>{section === 'groups' ? 'A tua equipa, as tuas corridas.' : section === 'messages' ? 'As tuas conversas num só lugar.' : 'Corre acompanhado. Fica conectado.'}</Text></View>
             <Pressable accessibilityRole="button" accessibilityLabel="Notificações" onPress={press(() => nav('/notificacoes'))} style={s.notify}><Icon name="bell" size={21}/>{count(home.data?.avisosPorLer) > 0 && <View style={s.notificationDot}/>}</Pressable>
@@ -328,10 +331,10 @@ export function CommunityWorkspace() {
         )}
       </View>
       {!!sendError && chat && <View accessibilityRole="alert" style={[s.error, { marginHorizontal: 14, marginBottom: 6 }]}><Icon name="warn" color={C.bad} size={17}/><Text style={[txt(13, 500, C.bad), s.flex]}>{sendError}</Text><Pressable accessibilityLabel="Fechar aviso" accessibilityRole="button" onPress={() => setSendError(null)}><Icon name="close" size={18}/></Pressable></View>}
-      <Animated.View testID="community-island" style={[s.dock,dockStyle,{marginBottom:chat?(keyboard?8:12):23}]}>
+      <Animated.View testID="community-island" style={[s.dock,dockStyle,{marginBottom:keyboard?8:12}]}>
         <Animated.View testID="community-menu" pointerEvents={showMenu?'auto':'none'} accessibilityElementsHidden={!showMenu} importantForAccessibility={showMenu?'auto':'no-hide-descendants'} style={[s.menu,menuFace]}>
           <ScrollView style={{flex:1}} contentContainerStyle={{gap:8,paddingBottom:5}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            {!chat?<><Text style={s.menuLabel}>NAVEGAR NA COMUNIDADE</Text>{sections.map(item=><SectionButton key={item.id} item={item} selected={section===item.id} onPress={()=>chooseSection(item.id)}/>)}<Text style={[s.menuLabel,{marginTop:6}]}>MAIS OPÇÕES</Text></>:<Text style={s.menuLabel}>AÇÕES DO GRUPO</Text>}
+            {!chat?<><Text style={s.menuLabel}>NAVEGAR NA COMUNIDADE</Text>{sections.map(item=><SectionButton key={item.id} item={item} selected={section===item.id} onPress={()=>chooseSection(item.id)}/>)}<Text style={[s.menuLabel,{marginTop:6}]}>NAVEGAÇÃO GERAL</Text><View style={{flexDirection:"row",gap:5}}>{[{label:"Início",icon:"home"},{label:"Competir",icon:"compete"},{label:"Perfil",icon:"profile"}].map(a=><Pressable key={a.label} accessibilityRole="button" accessibilityLabel={"Ir para "+a.label} onPress={press(()=>{setExpanded(false);router.navigate((a.label==="Início"?"/inicio":a.label==="Competir"?"/competir":"/perfil")as never);})} style={{flex:1,alignItems:"center",gap:4,backgroundColor:C.dk2,borderRadius:14,paddingVertical:10}}><Icon name={a.icon as IconName} size={18} color={C.accent}/><Text style={txt(10,500,C.paper)}>{a.label}</Text></Pressable>)}</View><Text style={[s.menuLabel,{marginTop:6}]}>MAIS OPÇÕES</Text></>:<Text style={s.menuLabel}>AÇÕES DO GRUPO</Text>}
             {actions.map(a=><Pressable accessibilityRole="button" key={a.label} onPress={press(()=>onChoose(a))} style={({pressed})=>[s.actionRow,pressed&&{backgroundColor:C.dk3}]}>
               <View style={s.actionIcon}><Icon name={a.icon} color={C.accent} size={21}/></View><View style={s.flex}><Text style={txt(14,500,C.paper)}>{a.label}</Text><Text style={txt(11,400,C.dkMuted)} numberOfLines={1}>{a.desc}</Text></View><Icon name="chevron" size={16} color={C.dkMuted}/>
             </Pressable>)}

@@ -3,6 +3,7 @@ import * as Location from 'expo-location';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { dist, type LL } from './geo';
 import { useSession } from './api';
+import {DEMO_WORLD,DEMO_CENTER} from './demo-config';
 
 /**
  * No Expo Go mantém o ecrã aberto enquanto gravas a corrida.
@@ -92,6 +93,11 @@ export function useTracker(opts: { maxSpeed?: number } = {}) {
       return false;
     }
     if (sub.current) return true;
+    if(DEMO_WORLD){
+      // The demonstration emits synthetic fixes, not the device's position.
+      const tick=()=>{const t=moving(),r=180,a=t*3.1/r;onFix({timestamp:Date.now(),coords:{latitude:DEMO_CENTER.latitude+Math.sin(a)*r*.000009,longitude:DEMO_CENTER.longitude+(Math.cos(a)-1)*r*.0000091,accuracy:5,altitude:null,altitudeAccuracy:null,heading:null,speed:3.1}});};
+      tick();const timer=setInterval(tick,1000);sub.current={remove:()=>clearInterval(timer)} as Location.LocationSubscription;setError(null);return true;
+    }
     if (opening.current) return opening.current;
     const version = generation.current;
     const valid = () => generation.current === version && useSession.getState().userId === session.userId;

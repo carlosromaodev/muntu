@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router,usePathname } from 'expo-router';
 import {Icon,Mark} from './brand';
 import {competitionRoute} from './lib/competition-routes';
+import {DEMO_WORLD} from './lib/demo-config';
 import { StatusBar } from 'expo-status-bar';
 import { C, GUTTER, T } from './theme';
 import { DUR, haptic, HapticKind, RM, timing } from './motion';
@@ -167,6 +168,7 @@ export function Screen({ dark = false, eyebrow, title, back, right, footer, chil
     <DarkCtx.Provider value={dark}><CompetitionDesignCtx.Provider value={contextual&&!route?.live}>
       <View style={{ flex: 1, backgroundColor: bg, paddingTop: ins.top }}>
         <StatusBar style={dark ? 'light' : 'dark'} />
+        {DEMO_WORLD&&!bare?<View style={{alignItems:'center',paddingVertical:3,backgroundColor:C.accent}}><Text style={{...T.small,color:C.ink,fontSize:10}}>SIMULAÇÃO · DADOS FICTÍCIOS</Text></View>:null}
         <View style={{ flex: 1, width: '100%', maxWidth: MAX_W, alignSelf: 'center' }}>
         {!bare && (title || eyebrow) ? (
           contextual&&!route?.live?<View style={{paddingHorizontal:16,paddingTop:9,paddingBottom:12,gap:11,borderBottomWidth:1,borderColor:line}}>

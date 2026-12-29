@@ -7,7 +7,7 @@ import type { RealMapProps } from './realmap.types';
 
 /* Web: a mesma página do mapa (MapLibre + OpenFreeMap, sem chave) num iframe. */
 export function RealMap(props: RealMapProps) {
-  const { height = 220, style, dark, onRegion, onPlace } = props;
+  const { height = 220, style, dark, onRegion, onPlace,onPeer } = props;
   const { html, state, followP, fitPts, fitKey } = useMapModel(props);
   const frame = useRef<HTMLIFrameElement | null>(null);
   const [ready, setReady] = useState(false);
@@ -18,6 +18,7 @@ export function RealMap(props: RealMapProps) {
   const region = useRef(onRegion);
   region.current = onRegion;
   const place=useRef(onPlace);place.current=onPlace;
+  const peer=useRef(onPeer);peer.current=onPeer;
   useEffect(() => {
     const on = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || !e.data || e.data.muntuMapa !== 1) return;
@@ -25,6 +26,7 @@ export function RealMap(props: RealMapProps) {
       if (m.t === 'ready') setReady(true);
       else if (m.t === 'region') region.current?.({ latitude: m.lat, longitude: m.lng });
       else if(m.t==='place'&&typeof m.id==='string')place.current?.(m.id);
+      else if(m.t==='peer'&&typeof m.id==='string')peer.current?.(m.id);
     };
     window.addEventListener('message', on);
     return () => window.removeEventListener('message', on);

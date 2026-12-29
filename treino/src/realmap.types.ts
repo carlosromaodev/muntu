@@ -25,7 +25,8 @@ export type RealMapProps = {
   routes?: { coords: LL[]; color: string }[];
   places?: {id:string;label:string;tag:string;color:string;pos:LL;selected?:boolean}[];
   onPlace?:(id:string)=>void;
-  peers?: {id:string;nome:string;pos:LL;demo?:boolean}[];
+  peers?: {id:string;nome:string;pos:LL;demo?:boolean;world?:boolean;color?:string}[];
+  onPeer?:(id:string)=>void;
   start?: LL | null;
   me?: LL | null;
   /** Marcador circular com halo, próprio do mapa de início. */

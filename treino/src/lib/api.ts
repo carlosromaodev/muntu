@@ -3,6 +3,8 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import {DEMO_WORLD,DEMO_SESSION} from './demo-config';
+import {demoWorldRequest,DemoBlocked} from './demo-world';
 
 /**
  * Ligação à API do MUNTU RUN (treino/backend, porta 3100).
@@ -43,10 +45,10 @@ type Session = {
 export const useSession = create<Session>()(
   persist(
     (set) => ({
-      accessToken: null,
-      refreshToken: null,
-      userId: null,
-      telefone: null,
+      accessToken: DEMO_WORLD?DEMO_SESSION.accessToken:null,
+      refreshToken: DEMO_WORLD?DEMO_SESSION.refreshToken:null,
+      userId: DEMO_WORLD?DEMO_SESSION.userId:null,
+      telefone: DEMO_WORLD?DEMO_SESSION.telefone:null,
       apiOverride: '',
       ultimo: null,
       hydrated: false,
@@ -54,7 +56,7 @@ export const useSession = create<Session>()(
       clear: () => set({ accessToken: null, refreshToken: null, userId: null, telefone: null }),
     }),
     {
-      name: 'muntu-treinos-sessao',
+      name: DEMO_WORLD?'muntu-run-demonstracao-local':'muntu-treinos-sessao',
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (s) => ({ accessToken: s.accessToken, refreshToken: s.refreshToken, userId: s.userId, telefone: s.telefone, apiOverride: s.apiOverride, ultimo: s.ultimo }),
       onRehydrateStorage: () => () => useSession.setState({ hydrated: true }),
@@ -102,6 +104,7 @@ export function isRun(a: unknown): a is { desporto: 'corrida' } {
 
 /** Chama a API. Lança ApiError com a mensagem em português para mostrar. */
 export async function api<T = any>(path: string, opts: { method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'; body?: unknown; auth?: boolean; timeoutMs?: number } = {}): Promise<T> {
+  if(DEMO_WORLD){try{return demoWorldRequest(path,opts.method??'GET',opts.body) as T;}catch(e){if(e instanceof DemoBlocked)throw new ApiError(e.code,e.message,400);throw e;}}
   const endpoint = path.split('?')[0];
   if (opts.method === 'POST') {
     const batch = (opts.body as { actividades?: unknown } | undefined)?.actividades;

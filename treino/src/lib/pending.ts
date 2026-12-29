@@ -2,7 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { api, isRun, useSession } from './api';
 
 // Mantém a chave original e preserva as restantes modalidades no telefone.
-const KEY = 'muntu-treinos-por-enviar';
+import {DEMO_WORLD} from './demo-config';
+const KEY = DEMO_WORLD?'muntu-run-demo-por-enviar':'muntu-treinos-por-enviar';
 type Run = { id: string; desporto: 'corrida'; inicio: string; distanciaM?: number; pontos: number[][]; ownerId?: string };
 
 const read = async (): Promise<unknown[]> => JSON.parse((await AsyncStorage.getItem(KEY)) ?? '[]');
