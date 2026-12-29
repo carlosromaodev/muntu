@@ -309,12 +309,12 @@ export function CommunityWorkspace() {
   // Same anchored surface and almost the same compact dimensions throughout.
   // Only an explicit press on the menu / group actions opens a taller panel.
   const maxW=islandWidth(frame.width,440,true);
-  const compactW=islandWidth(frame.width,chat?302:292);
-  const baseH=chargeMode?54:chat?62:64, targetW=expanded?maxW:compactW;
+  const compactW=islandWidth(frame.width,chargePay?184:chat?302:292);
+  const baseH=chargePay?48:chargeMode?54:chat?62:64, targetW=expanded&&!chargePay?maxW:compactW;
   const [menuContentH,setMenuContentH]=useState(0);
   const actionSpace=islandHeight(win.height,chargeMode?460:Math.max(108,menuContentH||actions.length*61+96),baseH+220,chargeMode?.58:.46);
   const refresh=useBrandRefresh();
-  const showMenu=expanded&&(!chat||actions.length>0);
+  const showMenu=!chargePay&&expanded&&(!chat||actions.length>0);
   const targetH=baseH+(showMenu?actionSpace:0);
   const dw=useSharedValue(targetW),dh=useSharedValue(targetH),dr=useSharedValue(36);
   const reveal=useSharedValue(chat?1:0),menuProgress=useSharedValue(showMenu?1:0);
@@ -389,8 +389,8 @@ export function CommunityWorkspace() {
       </View>
       {freshDM&&!draft&&!expanded?<View style={{flexDirection:'row',justifyContent:'center',gap:7,paddingHorizontal:12,paddingTop:7}}>{['👋','Olá!','Tudo bem?'].map(v=><Pressable key={v} accessibilityRole="button" accessibilityLabel={'Sugestão: '+v} onPress={()=>{changeDraft(v);inputRef.current?.focus();}} style={{paddingHorizontal:12,paddingVertical:8,borderRadius:19,backgroundColor:C.sand}}><Text style={txt(13,500)}>{v}</Text></Pressable>)}</View>:null}
       {!!sendError && chat && <View accessibilityRole="alert" style={[s.error, { marginHorizontal: 14, marginBottom: 6 }]}><Icon name="warn" color={C.bad} size={17}/><Text style={[txt(13, 500, C.bad), s.flex]}>{sendError}</Text><Pressable accessibilityLabel="Fechar aviso" accessibilityRole="button" onPress={() => setSendError(null)}><Icon name="close" size={18}/></Pressable></View>}
-      <Animated.View testID="community-island" pointerEvents={overlay||chargePay?'none':'auto'} accessibilityElementsHidden={overlay||!!chargePay} importantForAccessibility={overlay||chargePay?'no-hide-descendants':'auto'} style={[s.dock,dockStyle,payDock,{marginBottom:keyboard?8:12,opacity:overlay?0:1}]}>
-        <Animated.View testID="community-menu" pointerEvents={showMenu?'auto':'none'} accessibilityElementsHidden={!showMenu} importantForAccessibility={showMenu?'auto':'no-hide-descendants'} style={[s.menu,menuFace]}>
+      <Animated.View testID="community-island" pointerEvents={overlay||chargePay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[s.dock,dockStyle,payDock,{marginBottom:keyboard?8:12,opacity:overlay?0:1}]}>
+        {chargePay?<View testID="payment-bottom-status" accessibilityLiveRegion="polite" style={{height:48,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,paddingHorizontal:9}}><Mark size={20} color={C.accent}/><Text numberOfLines={1} style={{...txt(12,500,C.paper),flexShrink:1}}>{feedback?.kind==='payment'?feedback.phase==='success'?'Pagamento confirmado':feedback.phase==='declined'||feedback.phase==='error'||feedback.phase==='cancelled'?'Não concluído':'A processar':'Pagamento'}</Text></View>:<><Animated.View testID="community-menu" pointerEvents={showMenu?'auto':'none'} accessibilityElementsHidden={!showMenu} importantForAccessibility={showMenu?'auto':'no-hide-descendants'} style={[s.menu,menuFace]}>
           {chargeMode&&chat?.type==='grupo'?<GroupChargeComposer id={chat.id} onCancel={()=>{Keyboard.dismiss();setChargeMode(false);}} onCreated={()=>{setChargeMode(false);setExpanded(false);Keyboard.dismiss();messages.reload();conv.reload();groupDetail.reload();}}/>:<ScrollView style={{flex:1}} onContentSizeChange={(_,h)=>setMenuContentH(h)} contentContainerStyle={{gap:12,paddingBottom:8}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
             {
              !chat?<><Text style={s.menuLabel}>NAVEGAÇÃO GERAL</Text><View style={{flexDirection:"row",gap:5}}>{[{label:"Início",icon:"home"},{label:"Competir",icon:"compete"},{label:"Perfil",icon:"profile"}].map(a=><Pressable key={a.label} accessibilityRole="button" accessibilityLabel={"Ir para "+a.label} onPress={press(()=>{setExpanded(false);router.navigate((a.label==="Início"?"/inicio":a.label==="Competir"?"/competir":"/perfil")as never);})} style={{flex:1,alignItems:"center",gap:4,backgroundColor:C.dk2,borderRadius:14,paddingVertical:10}}><Icon name={a.icon as IconName} size={19} color={C.accent}/><Text style={txt(11,500,C.paper)}>{a.label}</Text></Pressable>)}</View><Text style={[s.menuLabel,{marginTop:6}]}>EXPLORAR E CRIAR</Text></>:<Text style={s.menuLabel}>GESTÃO DO GRUPO</Text>
@@ -412,7 +412,7 @@ export function CommunityWorkspace() {
             {chargeMode?<Pressable accessibilityRole="button" accessibilityLabel="Voltar ao chat" onPress={()=>{Keyboard.dismiss();setChargeMode(false);setExpanded(false);}} style={{flex:1,paddingVertical:10}}><Text style={txt(14,500,C.paper)}>Voltar ao chat</Text></Pressable>:<><TextInput ref={inputRef} testID="community-message-input" accessibilityLabel="Escrever mensagem" value={draft} onChangeText={changeDraft} placeholder="Escreve uma mensagem" placeholderTextColor={C.dkMuted} maxLength={2000} editable={!!chat&&!chargeMode&&!sending&&!messages.error} multiline returnKeyType="default" style={[s.messageInput,Platform.OS==='web'?{outlineStyle:'none'} as any:null]}/>
             <Pressable testID="community-send" accessibilityRole="button" accessibilityLabel="Enviar mensagem" accessibilityState={{disabled:!canSend,busy:sending}} disabled={!canSend} onPress={()=>void send()} style={[s.send,{opacity:canSend?1:.48}]}><Icon name={sending?'clock':'send'} color={C.ink} size={22}/></Pressable></>}
           </Animated.View>
-        </View>
+        </View></>}
       </Animated.View>
     </View>
   </KeyboardAvoidingView></ChargeIslandContext.Provider>;

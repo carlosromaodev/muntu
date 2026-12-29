@@ -1,6 +1,6 @@
 import {topIslandGap} from './lib/island-layout';
 import {useFrame} from './responsive';
-import {islandWidth,islandHeight} from './lib/island-layout';
+import {paymentGeometry} from './lib/payment-layout';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {Platform, Modal, Pressable, ScrollView, Text, View, StyleSheet, useWindowDimensions } from 'react-native';
 import Animated,{useSharedValue,useAnimatedStyle,withSpring,withTiming,useReducedMotion} from 'react-native-reanimated';
@@ -59,12 +59,12 @@ const payText=(n:number,w:300|400|500|600=400,c:string=C.ink)=>({...type(n,w),co
 const shortBalance=(m:PayMethod,q:Quote|null)=>!!q&&(m==='carteira'?q.carteira:m==='caixa'?q.caixa?.disponivel??0:Infinity)<q.montante;
 export function PayMethods({ q, value, onChange, only, compact=false }: { q: Quote | null; value: PayMethod; onChange: (m: PayMethod) => void; only?: PayMethod[];compact?:boolean }) {
  const {dk}=useInk(),list=(only??q?.metodos??['carteira','express','referencia']).filter(m=>!q||q.metodos.includes(m));
- return <View style={{gap:8}}>{list.map(m=>{
+ return <View style={{gap:compact?5:8}}>{list.map(m=>{
   const on=value===m,short=shortBalance(m,q),fg=on||dk?C.paper:C.ink,sub=on||dk?C.dkMuted:C.muted;
-  return <Press key={m} feedback="select" accessibilityRole="radio" accessibilityLabel={METHOD[m].t} accessibilityState={{selected:on}} onPress={()=>onChange(m)} style={{flexDirection:'row',alignItems:'center',gap:compact?8:11,borderRadius:compact?17:19,minHeight:compact?57:70,borderWidth:1.5,borderColor:on?C.accent:dk?C.dkLine:C.line,backgroundColor:on?C.ink:dk?C.dk2:C.paper,padding:compact?8:11}}>
-    <View style={{width:compact?35:43,height:compact?35:43,borderRadius:22,backgroundColor:on?C.accent:dk?C.dk3:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name={METHOD[m].icon} size={23} color={on?C.paper:fg}/></View>
-    <View style={{flex:1,minWidth:0,gap:4}}><Text style={payText(15,500,fg)}>{METHOD[m].t}</Text><Text style={payText(12,400,short?(dk||on?C.badDk:C.bad):sub)}>{short?`${methodSub(m,q)} · saldo insuficiente`:methodSub(m,q)}</Text></View>
-    <View style={{width:24,height:24,borderRadius:13,borderWidth:1.5,borderColor:on?C.accent:dk?C.dkMuted:C.lineStrong,backgroundColor:on?C.accent:'transparent',alignItems:'center',justifyContent:'center'}}>{on?<Icon name="check" size={15} color={C.paper}/>:null}</View>
+  return <Press key={m} feedback="select" accessibilityRole="radio" accessibilityLabel={METHOD[m].t} accessibilityState={{selected:on}} onPress={()=>onChange(m)} style={{flexDirection:'row',alignItems:'center',gap:compact?7:11,borderRadius:compact?15:19,minHeight:compact?49:70,borderWidth:1.5,borderColor:on?C.accent:dk?C.dkLine:C.line,backgroundColor:on?C.ink:dk?C.dk2:C.paper,padding:compact?6:11}}>
+    <View style={{width:compact?31:43,height:compact?31:43,borderRadius:22,backgroundColor:on?C.accent:dk?C.dk3:C.sand,alignItems:'center',justifyContent:'center'}}><Icon name={METHOD[m].icon} size={compact?19:23} color={on?C.paper:fg}/></View>
+    <View style={{flex:1,minWidth:0,gap:2}}><Text style={payText(compact?13:15,500,fg)}>{METHOD[m].t}</Text><Text style={payText(compact?11:12,400,short?(dk||on?C.badDk:C.bad):sub)}>{short?`${methodSub(m,q)} · saldo insuficiente`:methodSub(m,q)}</Text></View>
+    <View style={{width:compact?20:24,height:compact?20:24,borderRadius:13,borderWidth:1.5,borderColor:on?C.accent:dk?C.dkMuted:C.lineStrong,backgroundColor:on?C.accent:'transparent',alignItems:'center',justifyContent:'center'}}>{on?<Icon name="check" size={15} color={C.paper}/>:null}</View>
   </Press>;
  })}</View>;
 }
@@ -107,54 +107,40 @@ export function useLeft(iso: string | null | undefined) {
 function PayWorkspace({open,onClose,step,title,amount,sub,children,actions,busy,inline=false}:{
  open:boolean;onClose:()=>void;step:string;title:string;amount:number;sub:string;children:React.ReactNode;actions:React.ReactNode;busy:boolean;inline?:boolean;
 }){
- const ins=useSafeAreaInsets(),reduce=useReducedMotion(),{width,height}=useFrame(),compact=height<700;
- const [bodyH,setBodyH]=useState(0),[actionH,setActionH]=useState(0);
- const targetH=islandHeight(height,Math.max(190,(bodyH||230)+actionH+118),180,.68),targetW=islandWidth(width,520,true);
- const panelH=useSharedValue(64),panelW=useSharedValue(islandWidth(width,180));
- useEffect(()=>{panelH.value=reduce?targetH:withSpring(targetH,{stiffness:260,damping:28,mass:.85,overshootClamping:true});panelW.value=reduce?targetW:withSpring(targetW,{stiffness:260,damping:28,mass:.85,overshootClamping:true});},[targetH,targetW,reduce]);
+ const ins=useSafeAreaInsets(),reduce=useReducedMotion(),{width}=useFrame(),{height}=useWindowDimensions();
+ const [bodyH,setBodyH]=useState(0),[actionH,setActionH]=useState(48);
+ const target=paymentGeometry(width,height,ins.top,ins.bottom,bodyH||160,actionH);
+ const panelH=useSharedValue(target.height),panelW=useSharedValue(target.width);
+ useEffect(()=>{const move=(v:number)=>reduce?v:withSpring(v,{stiffness:260,damping:28,mass:.85,overshootClamping:true});panelH.value=move(target.height);panelW.value=move(target.width);},[target.height,target.width,reduce]);
  const geometry=useAnimatedStyle(()=>({height:panelH.value,width:panelW.value}));
- const y=useSharedValue(7),opacity=useSharedValue(1),accent=useSharedValue<string>(C.ink);
+ const y=useSharedValue(0),opacity=useSharedValue(1),accent=useSharedValue<string>(C.ink);
  const status=useInteractionStatus(s=>s.current);
  const tone=step==='pago'?'#24523b':step==='recusado'?'#752b23':status?.kind==='payment'?feedbackTone[status.phase].bg:C.ink;
- useEffect(()=>{y.value=reduce?0:9;opacity.value=reduce?1:.75;y.value=reduce?0:withSpring(0,{stiffness:230,damping:27,mass:.75});opacity.value=reduce?1:withTiming(1,{duration:210});accent.value=reduce?tone:withTiming(tone,{duration:220});},[step,reduce,tone]);
+ useEffect(()=>{y.value=reduce?0:5;opacity.value=reduce?1:.82;y.value=reduce?0:withSpring(0,{stiffness:230,damping:27,mass:.75});opacity.value=reduce?1:withTiming(1,{duration:180});accent.value=reduce?tone:withTiming(tone,{duration:220});},[step,reduce,tone]);
  const movement=useAnimatedStyle(()=>({opacity:opacity.value,transform:[{translateY:y.value}]}));
  const dock=useAnimatedStyle(()=>({backgroundColor:accent.value}));
- if(inline)return <Animated.View testID="payment-upper-island" style={[{alignSelf:'center',borderRadius:29,padding:10,overflow:'hidden',gap:9,borderWidth:1,borderColor:C.dkLine},dock,geometry]}>
-  <View style={{flexDirection:'row',alignItems:'center',gap:10,paddingHorizontal:4,minHeight:50}}>
-   <View style={{width:40,height:40,borderRadius:20,backgroundColor:step==='pago'?'#cdebd8':step==='recusado'?'#ffd5cd':C.accent,alignItems:'center',justifyContent:'center'}}><Mark size={25} color={C.ink}/></View>
-   <View style={{flex:1,minWidth:0,gap:3}}><Text style={payText(10,600,C.dkMuted)} numberOfLines={1}>{DEMO_WORLD?'PAGAMENTO · SIMULAÇÃO':'PAGAMENTO · MUNTU'}</Text><Text style={payText(15,500,C.paper)} numberOfLines={2}>{title}</Text></View>
-   <Press accessibilityRole="button" accessibilityLabel="Fechar pagamento" disabled={busy} onPress={onClose} style={{width:40,height:40,borderRadius:20,backgroundColor:'#ffffff18',justifyContent:'center',alignItems:'center'}}><Icon name="close" size={20} color={C.paper}/></Press>
+ const panel=<Animated.View testID="payment-upper-island" style={[{alignSelf:'center',flexShrink:0,borderRadius:25,padding:8,overflow:'hidden',gap:7,borderWidth:1,borderColor:'#ffffff20'},dock,geometry]}>
+  <View style={{flexDirection:'row',alignItems:'center',gap:8,minHeight:44,flexShrink:0}}>
+   <View style={{width:34,height:34,borderRadius:17,backgroundColor:step==='pago'?'#cdebd8':step==='recusado'?'#ffd5cd':C.accent,alignItems:'center',justifyContent:'center'}}><Mark size={21} color={C.ink}/></View>
+   <View style={{flex:1,minWidth:0,gap:2}}><Text style={payText(9,600,C.dkMuted)} numberOfLines={1}>{DEMO_WORLD?'PAGAMENTO · SIMULAÇÃO':'PAGAMENTO · MUNTU'}</Text><Text style={payText(14,500,C.paper)} numberOfLines={1}>{title}</Text></View>
+   <Press accessibilityRole="button" accessibilityLabel="Fechar pagamento" disabled={busy} onPress={onClose} style={{width:44,height:44,borderRadius:22,justifyContent:'center',alignItems:'center',opacity:busy?.4:1}}><Icon name="close" size={19} color={C.paper}/></Press>
   </View>
-  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:8}}><Text style={[payText(11,500,C.dkMuted),{flex:1}]}>{sub}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={payText(23,500,C.paper)}>{amount>0?kz(amount):'—'}</Text></View>
-  <View style={{flex:1,minHeight:0,borderRadius:20,overflow:'hidden',backgroundColor:C.paper}}>
-    <ScrollView onContentSizeChange={(_,h)=>setBodyH(h)} nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:13,gap:10}}><Animated.View style={[{gap:10},movement]}>{children}</Animated.View></ScrollView>
+  <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8,paddingHorizontal:4,minHeight:24,flexShrink:0}}><Text numberOfLines={1} style={[payText(11,500,C.dkMuted),{flex:1}]}>{sub}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={payText(19,500,C.paper)}>{amount>0?kz(amount):'—'}</Text></View>
+  <View style={{flex:1,minHeight:0,borderRadius:17,overflow:'hidden',backgroundColor:C.paper}}>
+    <ScrollView testID="payment-options-scroll" style={{flex:1,minHeight:0}} onContentSizeChange={(_,h)=>setBodyH(h)} nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator contentContainerStyle={{padding:9,gap:7}}><Animated.View style={[{gap:7},movement]}>{children}</Animated.View></ScrollView>
   </View>
-  <View onLayout={e=>setActionH(e.nativeEvent.layout.height)} style={{flexDirection:'row',gap:8}}>{actions}</View>
+  <View testID="payment-fixed-actions" onLayout={e=>setActionH(Math.ceil(e.nativeEvent.layout.height))} style={{flexDirection:'row',alignItems:'stretch',gap:7,flexShrink:0}}>{actions}</View>
  </Animated.View>;
- return <Modal visible={open} animationType="fade" presentationStyle="fullScreen" transparent={false} onRequestClose={busy?undefined:onClose}>
- <View style={{flex:1,backgroundColor:C.paper,paddingTop:ins.top}}>
-  <View style={{paddingTop:topIslandGap(Platform.OS,8),paddingBottom:10}}><StatusIsland label="Pagamento" detail={DEMO_WORLD?'SIMULAÇÃO':'MUNTU RUN'} icon="wallet"/></View>
-  <View style={{flex:1,width:'100%',maxWidth:520,alignSelf:'center'}}>
-   <View style={{paddingHorizontal:18,flexDirection:'row',alignItems:'center',gap:10,paddingBottom:12}}><Press disabled={busy} accessibilityLabel="Fechar pagamento" accessibilityRole="button" onPress={onClose} style={{width:42,height:42,borderRadius:23,backgroundColor:C.sand,alignItems:'center',justifyContent:'center',opacity:busy?.4:1}}><Icon name="close" size={20}/></Press><View style={{flex:1,minWidth:0}}><Text style={payText(10,600,C.earth)}>MUNTU RUN / PAGAMENTO</Text><Text style={payText(16,500)} numberOfLines={2}>{title}</Text></View><Mark size={26}/></View>
-   <ScrollView style={{flex:1}} contentContainerStyle={{paddingHorizontal:18,paddingBottom:16,gap:12}} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-    <Animated.View style={[{padding:compact?14:19,borderRadius:25,backgroundColor:tone,gap:compact?5:8},movement]}>
-      <View style={{flexDirection:'row',alignItems:'center',gap:9}}><View style={{width:37,height:37,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:step==='pago'?'#cdebd8':step==='recusado'?'#ffd5cd':C.accent}}><Icon name={step==='pago'?'check':step==='recusado'?'warn':'wallet'} color={step==='pago'?'#24523b':step==='recusado'?'#752b23':C.paper} size={21}/></View><Text style={payText(12,500,C.paper)}>{sub}</Text></View>
-      <Text style={payText(compact?30:35,400,C.paper)}>{amount>0?kz(amount):'—'}</Text><Text style={payText(12,400,C.dkMuted)} numberOfLines={2}>{DEMO_WORLD?'Valor fictício · não movimenta dinheiro':'Montante da operação'}</Text>
-    </Animated.View>
-    <Animated.View style={[{gap:11},movement]}>{children}</Animated.View>
-   </ScrollView>
-   <Animated.View style={[{padding:12,marginHorizontal:12,marginBottom:Math.max(ins.bottom,10),borderRadius:28,gap:9,borderWidth:1,borderColor:C.dkLine,elevation:5,shadowColor:C.ink,shadowOpacity:.2,shadowRadius:10,shadowOffset:{width:0,height:5}},dock]}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:5}}><View style={{width:28,height:28,borderRadius:15,backgroundColor:step==='pago'?'#cdebd8':step==='recusado'?'#ffd5cd':C.accent,alignItems:'center',justifyContent:'center'}}><Mark size={17} color={C.ink}/></View><Text style={payText(12,500,C.paper)}>{step==='pago'?'Concluído':step==='recusado'?'Pagamento não concluído':'O teu pagamento'}</Text><View style={{flex:1}}/><Icon name="shield" size={18} color={C.dkMuted}/></View>
-    <View style={{flexDirection:'row',alignItems:'stretch',gap:8}}>{actions}</View>
-   </Animated.View>
-  </View>
- </View></Modal>
+ if(inline)return panel;
+ return <Modal visible={open} animationType="fade" transparent presentationStyle="overFullScreen" onRequestClose={busy?undefined:onClose}>
+  <View style={{flex:1,backgroundColor:'rgba(29,28,26,.42)',paddingTop:ins.top+topIslandGap(Platform.OS,8),alignItems:'center'}}>{panel}</View>
+ </Modal>;
 }
 function PaymentBtn({label,onPress,disabled,secondary=false,tone}:{label:string;onPress:()=>void;disabled?:boolean;secondary?:boolean;tone?:string}){
- return <Press accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={{flex:1,minWidth:0,minHeight:48,borderRadius:24,paddingHorizontal:10,paddingVertical:10,justifyContent:'center',alignItems:'center',backgroundColor:secondary?'transparent':tone??C.accent,borderWidth:secondary?1:0,borderColor:'#ffffff35',opacity:disabled?.45:1}}><Text style={{...payText(13,500,secondary?C.paper:tone===C.paper?C.ink:C.paper),textAlign:'center'}}>{label}</Text></Press>;
+ return <Press accessibilityRole="button" accessibilityLabel={label} disabled={disabled} onPress={onPress} style={{flex:1,minWidth:0,minHeight:44,borderRadius:22,paddingHorizontal:9,paddingVertical:8,justifyContent:'center',alignItems:'center',backgroundColor:secondary?'transparent':tone??C.accent,borderWidth:secondary?1:0,borderColor:'#ffffff35',opacity:disabled?.45:1}}><Text style={{...payText(13,500,secondary?C.paper:tone===C.paper?C.ink:C.paper),textAlign:'center'}}>{label}</Text></Press>;
 }
 function PayInfo({rows}:{rows:[string,string][]}){
- return <View style={{padding:15,gap:11,borderWidth:1,borderColor:C.line,borderRadius:22,backgroundColor:C.paper}}>{rows.map(([k,v],i)=><View key={i} style={{flexDirection:'row',alignItems:'flex-start',gap:10,paddingTop:i?9:0,borderTopWidth:i?1:0,borderColor:C.line}}><Text style={{...payText(13,400,C.muted),flex:1}}>{k}</Text><Text style={{...payText(14,500),flex:1,textAlign:'right'}}>{v}</Text></View>)}</View>
+ return <View style={{padding:9,gap:6,borderWidth:1,borderColor:C.line,borderRadius:15,backgroundColor:C.paper}}>{rows.map(([k,v],i)=><View key={i} style={{flexDirection:'row',alignItems:'flex-start',gap:10,paddingTop:i?6:0,borderTopWidth:i?1:0,borderColor:C.line}}><Text style={{...payText(13,400,C.muted),flex:1}}>{k}</Text><Text style={{...payText(14,500),flex:1,textAlign:'right'}}>{v}</Text></View>)}</View>
 }
 function CopyRow({k,v,copy}:{k:string;v:string;copy?:string}){
  const [done,setDone]=useState(false);
@@ -208,14 +194,14 @@ export function PayFlow({open,target,titulo,method,onClose,onPaid,note,inline=fa
  const amount=p?.montante??q?.montante??0,balance=m==='caixa'?(q?.caixa?.disponivel??0):q?.carteira??0;
  const sub=step==='pago'?(DEMO_WORLD?'Confirmado · simulação':'Pagamento confirmado'):step==='recusado'?'Pagamento não confirmado':step==='escolher'?'Total a pagar':step==='confirmar'?'Revê antes de confirmar':m==='express'?'Aprovação no Multicaixa Express':'Pagamento por referência';
  const canConfirm=!!q&&q.metodos.includes(m)&&q.montante>0&&!shortBalance(m,q)&&!busy&&!p;
- const action=step==='escolher'?<><PaymentBtn label="Rever pagamento" disabled={!q||!q.metodos.includes(m)||shortBalance(m,q)} onPress={()=>setStep('confirmar')}/><PaymentBtn secondary label="Cancelar" onPress={close}/></>:step==='confirmar'?<><PaymentBtn label={busy?'A processar…':`Confirmar ${amount?kz(amount):'pagamento'}`} disabled={!canConfirm} onPress={()=>void start()}/><PaymentBtn secondary label="Outro método" disabled={busy} onPress={()=>void other()}/></>:step==='express'||step==='referencia'?<><PaymentBtn label={step==='express'?'Já aprovei':'Já paguei'} disabled={!p||busy} onPress={()=>p&&void check(p.id)}/><PaymentBtn secondary label="Outro método" disabled={busy} onPress={()=>void other()}/></>:step==='pago'?<PaymentBtn label="Continuar" tone={C.paper} onPress={done}/>:<><PaymentBtn label="Pagar de outra forma" tone={C.paper} onPress={()=>void other()}/><PaymentBtn secondary label="Fechar" onPress={close}/></>;
+ const action=step==='escolher'?<><PaymentBtn label="Rever e pagar" disabled={!q||!q.metodos.includes(m)||shortBalance(m,q)} onPress={()=>setStep('confirmar')}/><PaymentBtn secondary label="Cancelar" onPress={close}/></>:step==='confirmar'?<><PaymentBtn label={busy?'A processar…':`Pagar ${amount?kz(amount):'agora'}`} disabled={!canConfirm} onPress={()=>void start()}/><PaymentBtn secondary label="Outro método" disabled={busy} onPress={()=>void other()}/></>:step==='express'||step==='referencia'?<><PaymentBtn label={step==='express'?'Já aprovei':'Já paguei'} disabled={!p||busy} onPress={()=>p&&void check(p.id)}/><PaymentBtn secondary label="Outro método" disabled={busy} onPress={()=>void other()}/></>:step==='pago'?<PaymentBtn label="Continuar" tone={C.paper} onPress={done}/>:<><PaymentBtn label="Pagar de outra forma" tone={C.paper} onPress={()=>void other()}/><PaymentBtn secondary label="Fechar" onPress={close}/></>;
  return <PayWorkspace inline={inline} open={open} onClose={close} step={step} title={titulo} sub={sub} amount={amount} actions={action} busy={busy}>
   {qErr?<Note tone="r">{qErr}</Note>:null}
   {err?<Note tone="r">{err}</Note>:null}
-  {step==='escolher'?<><Text style={payText(21,500)}>Como queres pagar?</Text><Text style={payText(13,400,C.muted)}>Escolhe um método disponível.</Text>{!q?<P>A consultar os métodos de pagamento…</P>:q.metodos.length?<PayMethods compact={inline} q={q} value={m} onChange={setM}/>:<Note tone="a">Não há métodos disponíveis para esta operação.</Note>}</>:null}
-  {step==='confirmar'?<><Text style={payText(21,500)}>Rever pagamento</Text><PayInfo rows={[[ 'Método',METHOD[m].t],['Montante',amount?kz(amount):'—'],...(m==='carteira'||m==='caixa'?[['Saldo disponível',kz(balance)],['Saldo após pagamento',kz(balance-amount)]] as [string,string][]:m==='express'?[['Telefone',q?.express.telefone??'—']] as [string,string][]:[])]}/>{note?<P>{note}</P>:null}{shortBalance(m,q)?<Note tone="r">Saldo insuficiente. Escolhe outro método.</Note>:null}</>:null}
-  {step==='express'?<><Text style={payText(21,500)}>Aprova no Express</Text><PayInfo rows={[[ 'Telefone',p?.telefone??q?.express.telefone??'—'],['Tempo disponível',left??'—']]}/><P>{DEMO_WORLD?'Pedido simulado. Nenhuma aplicação bancária será aberta.':'Confirma o pedido na aplicação Multicaixa Express.'}</P><View style={{borderRadius:21,borderWidth:1,borderColor:C.line,padding:12}}><Stage t="Pedido enviado" s={p?'Pedido registado':'A preparar'} state={p?'ok':'wait'}/><Stage t="Aprovação no Express" s="Na aplicação do banco" state={p?'wait':'next'}/><Stage t="Confirmação do servidor" s="Só então fica pago" state="next"/></View></>:null}
-  {step==='referencia'?<><Text style={payText(21,500)}>Pagar por referência</Text>{p?<>{DEMO_WORLD?<PayInfo rows={[['Entidade','Fictícia'],['Referência','Não utilizar']]}/>:<><CopyRow k="Entidade" v={p.entidade??'—'}/><CopyRow k="Referência" v={p.referencia??'—'}/></>}<CopyRow k="Montante" v={kz(p.montante)} copy={String(p.montante)}/><P>{left?`Válida por ${left}`:''}</P>{!DEMO_WORLD?<Press onPress={()=>shareText(`Pagar ${kz(p.montante)} · ${titulo}\nEntidade ${p.entidade}\nReferência ${p.referencia}`)}><Text style={payText(13,500,C.earth)}>Partilhar referência</Text></Press>:<Note tone="a">Referência fictícia. Não utilizar num banco ou multicaixa.</Note>}</>:<P>A gerar a referência…</P>}</>:null}
+  {step==='escolher'?<><Text style={payText(16,500)}>Como queres pagar?</Text><Text style={payText(13,400,C.muted)}>Escolhe um método disponível.</Text>{!q?<P>A consultar os métodos de pagamento…</P>:q.metodos.length?<PayMethods compact q={q} value={m} onChange={setM}/>:<Note tone="a">Não há métodos disponíveis para esta operação.</Note>}</>:null}
+  {step==='confirmar'?<><Text style={payText(16,500)}>Rever pagamento</Text><PayInfo rows={[[ 'Método',METHOD[m].t],['Montante',amount?kz(amount):'—'],...(m==='carteira'||m==='caixa'?[['Saldo disponível',kz(balance)],['Saldo após pagamento',kz(balance-amount)]] as [string,string][]:m==='express'?[['Telefone',q?.express.telefone??'—']] as [string,string][]:[])]}/>{note?<P>{note}</P>:null}{shortBalance(m,q)?<Note tone="r">Saldo insuficiente. Escolhe outro método.</Note>:null}</>:null}
+  {step==='express'?<><Text style={payText(16,500)}>Aprova no Express</Text><PayInfo rows={[[ 'Telefone',p?.telefone??q?.express.telefone??'—'],['Tempo disponível',left??'—']]}/><P>{DEMO_WORLD?'Pedido simulado. Nenhuma aplicação bancária será aberta.':'Confirma o pedido na aplicação Multicaixa Express.'}</P><View style={{borderRadius:21,borderWidth:1,borderColor:C.line,padding:12}}><Stage t="Pedido enviado" s={p?'Pedido registado':'A preparar'} state={p?'ok':'wait'}/><Stage t="Aprovação no Express" s="Na aplicação do banco" state={p?'wait':'next'}/><Stage t="Confirmação do servidor" s="Só então fica pago" state="next"/></View></>:null}
+  {step==='referencia'?<><Text style={payText(16,500)}>Pagar por referência</Text>{p?<>{DEMO_WORLD?<PayInfo rows={[['Entidade','Fictícia'],['Referência','Não utilizar']]}/>:<><CopyRow k="Entidade" v={p.entidade??'—'}/><CopyRow k="Referência" v={p.referencia??'—'}/></>}<CopyRow k="Montante" v={kz(p.montante)} copy={String(p.montante)}/><P>{left?`Válida por ${left}`:''}</P>{!DEMO_WORLD?<Press onPress={()=>shareText(`Pagar ${kz(p.montante)} · ${titulo}\nEntidade ${p.entidade}\nReferência ${p.referencia}`)}><Text style={payText(13,500,C.earth)}>Partilhar referência</Text></Press>:<Note tone="a">Referência fictícia. Não utilizar num banco ou multicaixa.</Note>}</>:<P>A gerar a referência…</P>}</>:null}
   {step==='recusado'&&p?<><Text style={payText(21,500,C.bad)}>{p.estado==='recusado'?'Pagamento recusado':p.estado==='expirado'?'Pedido expirado':'Pedido cancelado'}</Text><Note tone="r">{p.motivo??'O pedido não foi concluído.'}</Note><PayInfo rows={[[ 'Estado','Não confirmado pelo servidor'],['Tentativas',`${p.tentativasHoje} de ${p.maxTentativas} hoje`]]}/></>:null}
   {step==='pago'&&p?<><Text style={payText(21,500,C.ok)}>Pagamento registado</Text><P>{DEMO_WORLD?'Confirmação fictícia. Nenhum valor real saiu.':p.confirmadoEm?`Confirmado pelo servidor às ${hhmm(p.confirmadoEm)}.`:'Confirmado pelo servidor.'}</P><PayInfo rows={[[ 'Para',p.descricao],['Método',METHOD[p.metodo].t],['Referência',DEMO_WORLD?'Fictícia':p.movimento??'—'],['Factura',DEMO_WORLD?'Fictícia · sem SMS':p.recibo??'—']]}/></>:null}
  </PayWorkspace>;
