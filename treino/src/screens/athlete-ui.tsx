@@ -1,3 +1,4 @@
+import {DemoPortrait} from '../demo-portrait';
 import React, { useEffect, useState } from 'react';
 import { Image, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
@@ -6,15 +7,17 @@ import { C, type } from '../theme';
 import { Icon, Mark, type IconName } from '../brand';
 import { haptic } from '../motion';
 import { apiUrl } from '../lib/api';
+import { DEMO_WORLD } from '../lib/demo-config';
+import Svg,{Path,Defs,LinearGradient,Stop,Rect} from 'react-native-svg';
 import { initials } from './group-visual';
 
-export type Runner = {id:string;nome:string;foto?:string|null;cor?:string|null;utilizador?:string|null;cidade?:string|null;nivel?:number|null;grupoPrincipal?:string|null;bio?:string|null;aCorrerAgoraKm?:number|null};
+export type Runner = {id:string;nome:string;foto?:string|null;cor?:string|null;utilizador?:string|null;cidade?:string|null;nivel?:number|null;grupoPrincipal?:string|null;bio?:string|null;capa?:string|null;fotoCapa?:string|null;aCorrerAgoraKm?:number|null};
 export function displayNumber(value:unknown){const n=Number(value);return value==null||!Number.isFinite(n)?'—':n.toLocaleString('pt-PT',{maximumFractionDigits:1});}
 export const normalizedName=(s:string)=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 export function RunnerAvatar({person,size=48}:{person:Pick<Runner,'nome'|'foto'|'cor'>;size?:number}){
  const [broken,setBroken]=useState(false); useEffect(()=>setBroken(false),[person.foto]);
  const photo=person.foto?.startsWith('/v1/')?apiUrl().replace(/\/v1$/,'')+person.foto:person.foto;
- return <View style={[s.avatar,{width:size,height:size,borderRadius:size/2,backgroundColor:person.cor||'#655f54'}]}><Text style={[s.initials,{fontSize:size*.31}]}>{initials(person.nome||'MUNTU')}</Text>{photo&&!broken?<Image source={{uri:photo}} onError={()=>setBroken(true)} accessibilityIgnoresInvertColors style={StyleSheet.absoluteFill}/>:null}</View>;
+ return <View style={[s.avatar,{width:size,height:size,borderRadius:size/2,backgroundColor:person.cor||'#655f54'}]}><Text style={[s.initials,{fontSize:size*.31}]}>{initials(person.nome||'MUNTU')}</Text>{photo&&!broken?<Image source={{uri:photo}} onError={()=>setBroken(true)} accessibilityIgnoresInvertColors style={StyleSheet.absoluteFill}/>:<DemoPortrait name={person.nome} size={size}/>}</View>;
 }
 export function RunnerHero({person,mine=false,relation,children}:{person:Runner;mine?:boolean;relation?:string;children?:React.ReactNode}){
  const live=typeof person.aCorrerAgoraKm==='number'&&Number.isFinite(person.aCorrerAgoraKm);
@@ -33,9 +36,45 @@ export function RunnerMetrics({items}:{items:{value:string|number;label:string;i
   return item.href?<Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label+' '+item.value} onPress={()=>{haptic('tap');router.push(item.href as never);}} style={({pressed})=>[s.metric,pressed&&{opacity:.7}]}>{body}</Pressable>:<View key={item.label} style={s.metric}>{body}</View>;
  })}</View>;
 }
+/** Cover image belongs to the athlete when the API returns it. The demo uses
+ * fictional running artwork, while real accounts without a cover get brand art. */
+export function RunnerCover({person,height=144}:{person?:Runner|null;height?:number}){
+ const url=person?.capa||person?.fotoCapa, [broken,setBroken]=useState(false);
+ useEffect(()=>setBroken(false),[url]);
+ const image=DEMO_WORLD?require('../../assets/run-marginal.jpg'):url&&!broken?{uri:url.startsWith('/v1/')?apiUrl().replace(/\/v1$/,'')+url:url}:null;
+ return <View testID="runner-cover" style={{height,width:'100%',backgroundColor:C.ink,overflow:'hidden'}}>
+   {image?<Image accessibilityLabel={DEMO_WORLD?'Capa de corrida de demonstração':'Capa do perfil'} source={image} onError={()=>setBroken(true)} resizeMode="cover" style={{position:'absolute',width:'100%',height:'100%'}}/>:
+   <Svg width="100%" height="100%" viewBox="0 0 420 160" preserveAspectRatio="xMidYMid slice">
+    <Defs><LinearGradient id="coverGradient" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#1d1c1a"/><Stop offset="1" stopColor="#7c3a11"/></LinearGradient></Defs><Rect width="420" height="160" fill="url(#coverGradient)"/>
+    <Path d="M-24 140 C50 64 91 186 160 90 S250 -13 444 35 M-24 155 C55 81 106 198 174 103 S264 0 444 50 M-30 119 C42 38 82 158 150 70 S248 -30 444 14 M-30 98 C40 19 72 136 140 50 S242 -46 444 -6" stroke="#ed9447" strokeWidth="1.3" opacity=".48" fill="none"/>
+    <Path d="M-14 128 C56 51 100 174 166 82 S262 -9 440 28" stroke="#f5ab67" strokeWidth="3" opacity=".76" fill="none"/>
+   </Svg>}
+   {image?<View pointerEvents="none" style={{position:'absolute',left:0,right:0,top:0,bottom:0,backgroundColor:'#21170d24'}}/>:null}
+   {!image?<View pointerEvents="none" style={{position:'absolute',bottom:12,right:15,flexDirection:'row',alignItems:'center',gap:5}}><Mark size={22} color="#f7a75f"/><Text style={{...type(11,600,.1),color:C.paper}}>MUNTU RUN</Text></View>:null}
+ </View>;
+}
+/** Social identity overlaps the lower-left edge of the cover, in normal flow. */
+export function OwnRunnerIdentity({person,onEdit,onShare,relation,actionLabel='Editar perfil',actionIcon='edit',busy=false}:{person:Runner;onEdit:()=>void;onShare:()=>void;relation?:string;actionLabel?:string;actionIcon?:IconName;busy?:boolean}){
+ const live=typeof person.aCorrerAgoraKm==='number'&&Number.isFinite(person.aCorrerAgoraKm);
+ return <View style={{gap:5,paddingHorizontal:15}}>
+  <View style={{flexDirection:'row',alignItems:'flex-end',gap:9,marginTop:-32}}>
+   <View style={{padding:3,borderRadius:45,backgroundColor:C.paper,borderWidth:1,borderColor:C.line}}><RunnerAvatar person={person} size={66}/></View>
+   <View style={{flex:1}}/>
+   <Pressable accessibilityRole="button" accessibilityLabel="Partilhar perfil" hitSlop={4} onPress={onShare} style={{width:37,height:37,borderRadius:20,borderWidth:1,borderColor:C.line,alignItems:'center',justifyContent:'center',backgroundColor:C.paper}}><Icon name="share" size={18} color={C.ink}/></Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={actionLabel} disabled={busy} onPress={onEdit} style={({pressed})=>({minHeight:37,paddingHorizontal:13,borderRadius:20,alignItems:'center',justifyContent:'center',borderWidth:1,borderColor:C.line,backgroundColor:pressed?C.sand:C.paper,flexDirection:'row',gap:5,opacity:busy?.55:1})}><Icon name={actionIcon} size={15} color={C.ink}/><Text style={{...type(12,600),color:C.ink}} numberOfLines={1}>{actionLabel}</Text></Pressable>
+  </View>
+  <Text testID="runner-profile-name" style={{...type(23,600),lineHeight:27,color:C.ink}} numberOfLines={2}>{person.nome}</Text>
+  <View style={{flexDirection:'row',alignItems:'center',gap:8,flexWrap:'wrap'}}>{person.utilizador?<Text style={{...type(13),color:C.muted}} numberOfLines={1}>@{person.utilizador}</Text>:null}{person.cidade?<Text style={{...type(11),color:C.muted}}>{person.cidade}</Text>:null}{live?<Text style={{...type(11,600),color:C.ok}}>A correr · {displayNumber(person.aCorrerAgoraKm)} km</Text>:person.nivel!=null?<Text style={{...type(11,600),color:C.accent}}>Nível {person.nivel}</Text>:null}</View>
+  {person.bio?<Text style={{...type(13),color:C.ink,lineHeight:18}} numberOfLines={2}>{person.bio}</Text>:null}
+  {relation?<Text style={{...type(12),color:C.muted}} numberOfLines={1}>{relation}</Text>:null}
+ </View>;
+}
+export function RunnerProfileCounts({items}:{items:{value:string|number;label:string;href?:string}[]}){
+ return <View style={{flexDirection:'row',gap:17,flexWrap:'wrap'}}>{items.map(item=><Pressable accessibilityRole={item.href?'button':undefined} accessibilityLabel={item.label+' '+item.value} key={item.label} onPress={()=>item.href&&router.push(item.href as never)} disabled={!item.href} style={{minHeight:29,flexDirection:'row',alignItems:'center',gap:5}}><Text style={{...type(15,600),color:C.ink}}>{item.value}</Text><Text style={{...type(12),color:C.muted}}>{item.label}</Text></Pressable>)}</View>;
+}
 /** Compact identity statistics; links are part of the profile, not a dashboard. */
 export function RunnerSocialMetrics({items}:{items:{value:string|number;label:string;href?:string}[]}){
- return <View style={{flexDirection:'row',borderRadius:23,borderWidth:1,borderColor:C.line,backgroundColor:C.paper,paddingVertical:16,paddingHorizontal:7}}>
+ return <View style={{flexDirection:'row',borderRadius:23,borderWidth:1,borderColor:C.line,backgroundColor:C.paper,paddingVertical:8,paddingHorizontal:7}}>
   {items.map((item,i)=>{const body=<><Text style={{...type(21,600),color:C.ink}} adjustsFontSizeToFit numberOfLines={1}>{item.value}</Text><Text numberOfLines={2} style={{...type(10,500),color:C.muted,textAlign:'center'}}>{item.label}</Text></>;const style={flex:1,minWidth:0,minHeight:44,justifyContent:'center' as const,alignItems:'center' as const,paddingHorizontal:4,borderLeftWidth:i?1:0,borderColor:C.line,gap:4};return item.href?<Pressable key={item.label} accessibilityRole="button" accessibilityLabel={item.label+' '+item.value} style={style} onPress={()=>{haptic('tap');router.push(item.href as never);}}>{body}</Pressable>:<View key={item.label} style={style}>{body}</View>;})}
  </View>;
 }

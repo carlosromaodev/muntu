@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { after,before,test } from 'node:test';
+import {athlete,setup,type T} from './helpers.js';
+let t:T;before(async()=>t=await setup());after(async()=>t.close());
+test('text-only post, visibility and public feed; no attached media required',async()=>{
+ const writer=await athlete(t,'Corredor Texto'),reader=await athlete(t,'Leitora');
+ const blank=await t.call('POST','/publicacoes',{tipo:'texto',legenda:'  ',visibilidade:'todos'},writer.token);
+ assert.equal(blank.status,400);
+ const publicPost=await t.call('POST','/publicacoes',{tipo:'texto',legenda:'O treino começa às 06h30.',visibilidade:'todos'},writer.token);
+ assert.equal(publicPost.status,201,JSON.stringify(publicPost.body));
+ assert.equal(publicPost.body.tipo,'texto');assert.deepEqual(publicPost.body.media,[]);
+ const privatePost=await t.call('POST','/publicacoes',{tipo:'texto',legenda:'Só para amigos',visibilidade:'amigos'},writer.token);
+ assert.equal(privatePost.status,201);
+ const future=encodeURIComponent(new Date(t.clock.now().getTime()+1000).toISOString());
+ const feed=await t.call('GET','/feed?ambito=publico&antes='+future,undefined,reader.token);
+ assert.ok(feed.body.publicacoes.some((p:any)=>p.id===publicPost.body.id));
+ assert.ok(!feed.body.publicacoes.some((p:any)=>p.id===privatePost.body.id));
+ assert.equal((await t.call('GET','/publicacoes/'+privatePost.body.id,undefined,reader.token)).status,403);
+ assert.equal((await t.call('GET','/publicacoes?atleta='+writer.id+'&tipo=texto',undefined,reader.token)).body.length,1);
+ assert.equal((await t.call('POST','/publicacoes',{tipo:'foto',legenda:'Sem foto'},writer.token)).status,400);
+});

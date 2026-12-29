@@ -234,7 +234,7 @@ export function PartilharCorridaScreen() {
   const route = (d?.percurso ?? []).map(toLL) as LL[];
   if (!d) return <Screen back eyebrow="Partilhar" title="Partilhar">{a.error ? <Problem error={a.error} /> : <Loading />}</Screen>;
   return (
-    <ShareScreen kicker={`Corrida · ${me.data?.cidade ?? 'Luanda'}`} title={`${first(me.data?.nome ?? 'Eu')} correu ${km(d.distanciaM, 1)} km em ${dur(d.tempoMovimentoS)}`} sub={`${pace(d.ritmoSKm)} /km · ${when(d.inicio)}`} foot={inv.data?.link?.replace('https://', '')} link={inv.data?.link}>
+    <ShareScreen kicker={`Corrida · ${me.data?.cidade ?? 'Luanda'}`} title={`${first(me.data?.nome ?? 'Eu')} correu ${km(d.distanciaM, 1)} km em ${dur(d.tempoMovimentoS)}`} sub={`${pace(d.ritmoSKm)} /km · ${when(d.inicio)}`} foot={inv.data?.link?.replace('https://', '')} link={inv.data?.link} publishHref={d.atletaId===me.data?.id?`/publicar?tipo=foto&actividadeId=${encodeURIComponent(id)}&publico=1`:undefined}>
       {route.length ? <RealMap height={150} dark route={route} fit={route} interactive={false} /> : undefined}
     </ShareScreen>
   );

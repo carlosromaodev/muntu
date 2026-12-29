@@ -11,6 +11,8 @@ import { useApi } from '../lib/query';
 import { createRoom, dmKey, patchMember, patchRoom, sendMessage, useMessages, useRoom, useRooms } from '../lib/rooms';
 import { flush, pendingList } from '../lib/pending';
 import { dayMonth, dur, first, km, num, pace, toDate, when } from '../lib/fmt';
+import {CommentComposer,CommentRows} from './community-chat-design';
+import {GroupMetric,GroupPanel,GroupDetails,GroupSection} from './group-design';
 
 /* Histórico de corridas. A rota original /publicacoes mantém os links guardados. */
 export function PublicacoesScreen() {
@@ -124,9 +126,8 @@ export function ComentariosScreen() {
     haptic('success');
     a.reload();
   };
-  const [writing, setWriting] = useState(false);
   return (
-    <Screen back eyebrow={d ? `${mine ? 'Tu' : owner.data?.nome ?? '…'} · ${when(d.inicio)}` : 'Corrida'} title={d ? `${km(d.distanciaM, 1)} km · ${dur(d.tempoMovimentoS)}` : '…'} footer={d ? <Btn2 label={mine ? 'Ver a corrida' : 'Ver cartão'} href={mine ? `/actividade?id=${id}` : `/cartao?id=${id}`} /> : undefined}>
+    <Screen back eyebrow={d ? `${mine ? 'Tu' : owner.data?.nome ?? '…'} · ${when(d.inicio)}` : 'Corrida'} title={d ? `${km(d.distanciaM, 1)} km · ${dur(d.tempoMovimentoS)}` : '…'} footer={d ? <CommentComposer onSend={async t=>{await sendMessage(`act:${id}`,{texto:t});m.reload();}}/> : undefined}>
       {!d ? (
         a.error ? <Problem error={a.error} /> : <Loading />
       ) : (
@@ -137,19 +138,12 @@ export function ComentariosScreen() {
           <Up delay={60}>
             <Two>
               <Btn label={`${d.aplausos?.meu ? 'Aplaudiste' : 'Aplaudir'} · ${d.aplausos?.total ?? 0}`} onPress={clap} />
-              <Btn2 label="Comentar" onPress={() => setWriting(true)} />
+              <Btn2 label={mine?'Ver corrida':'Ver cartão'} href={mine?`/actividade?id=${id}`:`/cartao?id=${id}`}/>
             </Two>
           </Up>
-          {writing ? (
-            <Up>
-              <Composer placeholder="Escreve um comentário" onSend={async (t) => (await sendMessage(`act:${id}`, { texto: t }).catch(() => {}), m.reload(), setWriting(false))} />
-            </Up>
-          ) : null}
           <Up delay={120}>
             <Lab>{`Comentários · ${m.data?.length ?? 0}`}</Lab>
-            {(m.data ?? []).map((c: any, i: number) => (
-              <Person key={c.id} first={i === 0} name={c.eu ? 'Tu' : c.nome} me={c.eu} color={c.cor} photo={c.foto} sub={c.texto} />
-            ))}
+            <CommentRows items={m.data??[]}/>
             {m.data && !m.data.length ? <P>Ainda sem comentários.</P> : null}
           </Up>
         </>
@@ -247,12 +241,7 @@ export function PagamentosScreen() {
   return (
     <Screen back eyebrow={conta ? 'Opcional' : 'Perfil · pagamentos'} title="Receber prémios" step={conta ? 3 : undefined} footer={<Two><Btn2 label="Mais tarde" onPress={next} /><Btn label="Guardar" disabled={iban.replace(/\s/g, '').length < 25 || titular.trim().length < 3 || banco === null} onPress={save} /></Two>}>
       <Up>
-        <Card tone="orange">
-          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-            <Icon name="gift" size={20} />
-            <P color={C.ink} style={{ flex: 1 }}>Bolsas e prémios de marcas são transferidos para esta conta.</P>
-          </View>
-        </Card>
+        <GroupMetric title="Conta de recebimento" value="IBAN" detail="Bolsas e prémios de marcas são transferidos para esta conta." icon="bank"/>
       </Up>
       <Up delay={60}>
         <Input label="IBAN" value={fmtIban} onChangeText={(t) => setIban(t.replace(/\s/g, ''))} placeholder="AO06 ____ ____ ____ ____ ____ _" autoCapitalize="characters" maxLength={33} />
@@ -462,21 +451,11 @@ export function SalaChatScreen() {
 
 /* ═════════════ PF8 · Pagamento recebido ═════════════ */
 export function PagamentoRecebidoScreen() {
-  const { id, i } = useLocalSearchParams<{ id: string; i?: string }>();
-  const r = useRoom(id);
-  const n = Number(i ?? 0);
-  const t = r.data?.dados.transferencias?.[n];
-  return (
-    <Done
-      kicker={`${r.data?.dados.marca ?? 'A marca'} transferiu`}
-      title={t ? kz(t.valorKz) : '…'}
-      text={`Para o teu IBAN · ${n + 1}.ª de ${r.data?.dados.transferencias?.length ?? 1} transferências`}
-      footer={
-        <Two>
-          <Btn2 label="Ver acordo" onPress={() => router.replace(`/acordo?id=${id}`)} />
-          <Btn label="Agradecer no chat" onPress={async () => (await sendMessage(`sala:${id}`, { texto: 'Obrigado! 🙌' }).catch(() => {}), router.replace(`/sala-chat?id=${id}`))} />
-        </Two>
-      }
-    />
-  );
+ const {id,i}=useLocalSearchParams<{id:string;i?:string}>();
+ const r=useRoom(id),n=Number(i??0),t=r.data?.dados.transferencias?.[n],[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const thank=async()=>{if(busy)return;setBusy(true);setError('');try{await sendMessage(`sala:${id}`,{texto:'Obrigado! 🙌'});router.replace(`/sala-chat?id=${id}`);}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setBusy(false)}};
+ return <Screen back eyebrow={r.data?.dados.marca??'Patrocínio'} title="Transferência" footer={<Two><Btn2 label="Ver acordo" href={`/acordo?id=${id}`}/><Btn label={busy?'A enviar…':'Agradecer no chat'} disabled={!t||busy} onPress={thank}/></Two>}>
+  {r.error?<Problem error={r.error}/>:!r.data?<Loading/>:t?<><GroupMetric title="Transferência registada" value={kz(t.valorKz)} detail={`${n+1}.ª de ${r.data?.dados.transferencias?.length??1} transferências`} icon="bank"/><GroupDetails rows={[[ 'Marca',r.data.dados.marca??'—'],['Destino','IBAN registado'],['Valor',kz(t.valorKz)]]}/></>:<Empty title="Transferência indisponível"/>}
+  {error?<Problem error={error}/>:null}
+ </Screen>
 }

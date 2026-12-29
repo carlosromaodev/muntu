@@ -8,6 +8,8 @@ import { api, useSession } from '../lib/api';
 import { haptic } from '../motion';
 import type { HomeNotice } from '../lib/home-command';
 import {useInteractionStatus,feedbackTone} from '../lib/interaction-status';
+import {usePaymentOverlay} from '../lib/payment-overlay';
+import {DemoPortrait} from '../demo-portrait';
 import {DEMO_WORLD} from '../lib/demo-config';
 import type {MapGroup} from '../lib/home-group';
 import {GroupAvatars,initials,type GroupVisual} from './group-visual';
@@ -59,13 +61,14 @@ export function actionLabel(n: Notice) {
 export function destination(n: Notice) {
   return n.link && /^\/[a-z][a-z0-9/-]*(?:\?[^#]*)?$/i.test(n.link) && !n.link.includes('//') ? n.link : null;
 }
-export function NoticeAvatar({ n, size = 36 }: { n?: Notice; size?: number }) {
+export function NoticeAvatar({ n, person:personProp, size = 36 }: { n?: Notice; person?:{nome:string;cor?:string;foto?:string|null}; size?: number }) {
   const [failed, setFailed] = useState(false);
-  const person = n?.quem;
+  const person = personProp??n?.quem;
   useEffect(() => setFailed(false), [person?.foto]);
   const ini = person ? initials(person.nome) : '';
   return <View style={[s.avatar, { width:size, height:size, borderRadius:size / 2, backgroundColor: person?.cor || (n ? C.dk3 : C.accent) }]}>
     {person ? <Text style={[type(12,600),{color:C.paper}]}>{ini}</Text> : n ? <Icon name={glyph(n)} color={C.paper} size={19} /> : <Mark size={20} color={C.ink} />}
+    {person&&!person.foto?<DemoPortrait name={person.nome} size={size}/>:null}
     {person?.foto && !failed ? <Image testID="notice-actor-photo" source={{uri:person.foto}} onError={() => setFailed(true)} style={[StyleSheet.absoluteFill,{width:size,height:size,borderRadius:size/2}]} resizeMode="cover" accessibilityIgnoresInvertColors /> : null}
   </View>;
 }
@@ -75,10 +78,11 @@ export function relativeTime(value: string) {
   const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
   return minutes < 1 ? 'Agora' : minutes < 60 ? minutes+' min' : minutes < 1440 ? Math.floor(minutes/60)+' h' : Math.floor(minutes/1440)+' d';
 }
-export type IslandContext={eyebrow:string;label:string;detail?:string;bg?:string;line?:string;icon?:IconName;actions:{label:string;icon:IconName;onPress:()=>void;disabled?:boolean}[]};
+export type IslandContext={eyebrow:string;label:string;detail?:string;avatar?:{nome:string;cor?:string;foto?:string|null};persistent?:boolean;bg?:string;line?:string;icon?:IconName;actions:{label:string;icon:IconName;onPress:()=>void;disabled?:boolean}[]};
 export function NoticeIsland({ notices, unreadCount, loading, error, width, frameHeight, running, onReload, onRead, group, onOpenGroup, reservedHeight,onShareGroup,groupError,groupBusy,visual,context,onExpandedChange,collapseSignal,onOpenInvite }: {
   notices: Notice[] | null; unreadCount: number; loading: boolean; error: boolean; width: number; frameHeight: number; running: boolean; onReload: () => void; onRead: (id?: string) => void; group?:MapGroup|null; onOpenGroup?:(id:string)=>void; reservedHeight?:number; onShareGroup?:(share:boolean)=>void; groupError?:string;groupBusy?:boolean;visual?:GroupVisual|null;context?:IslandContext;onExpandedChange?:(open:boolean)=>void;collapseSignal?:number;onOpenInvite?:(id:string)=>void;
 }) {
+  const paymentOverlay=usePaymentOverlay(x=>x.active);
   const feedback=useInteractionStatus(x=>x.current),ft=feedback?feedbackTone[feedback.phase]:null;
   if(feedback&&ft)context={eyebrow:DEMO_WORLD?'SIMULAÇÃO · '+ft.label:ft.label,label:feedback.title,detail:feedback.detail,bg:ft.bg,line:ft.line,icon:ft.icon,actions:context?.actions??[]};
   const [expanded,setExpanded] = useState(false);
@@ -114,12 +118,13 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const showGroup=!feedback&&!!visual&&(visual.demo||(latest?.tipo!=="territorio_perdido"&&latest?.tipo!=="alerta"));
   const green=visual?.stage==="aceite"||visual?.stage==="ligado";
   const groupTone=green?tones.success:tones.action;
-  const showContext=!!context&&!showGroup&&(!latest||!!feedback);
+  const showContext=!!context&&!showGroup&&(!latest||!!feedback||!!context.persistent);
   const contextTone:Tone={...tones.idle,bg:context?.bg??C.ink,line:context?.line??C.dkLine,accent:ft?.accent??tones.idle.accent,muted:ft?.accent??tones.idle.muted};
   const max = Math.min(408,width-32);
   const tone = showGroup&&(!expanded||!detail)?groupTone:showContext&&(!expanded||!detail)?contextTone:toneFor(expanded ? detail : latest, error && !latest);
   const previewTone = toneFor(latest, error && !latest);
   const restingText = error ? 'Sem ligação' : loading && !notices ? 'A atualizar' : 'Avisos';
+  const showCompactCount=unreadCount>0&&!(showContext&&context?.avatar);
   const countWidth = unreadCount > 99 ? 32 : unreadCount > 9 ? 25 : 20;
   // Exact rendered text widths are measured off-screen with the same font.
   // The estimate only seeds the first frame before layout measurement arrives.
@@ -127,7 +132,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
   const measureKey = latest ? [latest.id,latest.titulo,latest.texto,previewTone.label,max,unreadCount].join('|') : '';
   const estimated = latest ? Math.max(previewTone.label.length*5.4, latest.titulo.length*6.5, (latest.texto?.length??0)*5.5) : 0;
   const copyWidth = measured?.key===measureKey ? measured.width : estimated;
-  const compact = showContext ? Math.min(max,Math.max(168,103+(unreadCount>0?countWidth+9:0)+Math.max((context?.label.length??0)*6.4,(context?.eyebrow.length??0)*5.2))) : showGroup ? Math.min(max,Math.max(186,134+Math.min(2,visual?.people.length??0)*26+(visual?.label.length??0)*5.1+(unreadCount>0?countWidth:0))) : latest
+  const compact = showContext ? Math.min(max,Math.max(168,103+(showCompactCount?countWidth+9:0)+Math.max((context?.label.length??0)*6.4,(context?.eyebrow.length??0)*5.2))) : showGroup ? Math.min(max,Math.max(186,134+Math.min(2,visual?.people.length??0)*26+(visual?.label.length??0)*5.1+(unreadCount>0?countWidth:0))) : latest
     ? Math.min(max,Math.max(154,Math.ceil(chrome+copyWidth)))
     : Math.min(max,(restingText==='Avisos'?124:158)+(unreadCount>0?countWidth+5:0));
   const baseHeight = showGroup||showContext?54:latest ? (latest.texto ? 62 : 54) : 44;
@@ -178,7 +183,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
     const invite=link.match(/^\/desafio\/convites?\?id=([0-9a-f-]{36})$/i);
     close();if(invite&&onOpenInvite){onOpenInvite(invite[1]!);return;}if(quick&&onOpenGroup){onOpenGroup(quick[1]!);return;}router.push(link as never);
   };
-  return <Animated.View testID="home-notice-island" style={[s.surface,surface]}>
+  return <Animated.View testID="home-notice-island" pointerEvents={paymentOverlay?'none':'auto'} accessibilityElementsHidden={paymentOverlay} importantForAccessibility={paymentOverlay?'no-hide-descendants':'auto'} style={[s.surface,surface,paymentOverlay&&{opacity:0}]}>
     {latest ? <View key={measureKey} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[s.measure,{width:Math.max(30,max-chrome)}]}>
       <View style={{alignSelf:'flex-start'}} onLayout={e=>{const size=Math.ceil(e.nativeEvent.layout.width);setMeasured(old=>old?.key===measureKey&&old.width===size?old:{key:measureKey,width:size});}}>
         <Text style={s.label} numberOfLines={1}>{previewTone.label}</Text>
@@ -187,14 +192,14 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
       </View>
     </View>:null}
     <Animated.View pointerEvents={expanded?'none':'auto'} accessibilityElementsHidden={expanded} importantForAccessibility={expanded?'no-hide-descendants':'auto'} style={[StyleSheet.absoluteFill,mini]}>
-      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?(feedback?feedback.title+' · '+(ft?.label??''):'Expandir opções e notificações'):showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
-        {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:ft?.accent??C.accent}]}>{feedback&&ft?<Icon name={ft.icon} size={20} color={C.ink}/>:<Mark size={23} color={C.ink}/>}</View>:<NoticeAvatar n={latest} size={latest?36:26}/>}
+      <Pressable testID="home-notice-expand" accessibilityRole="button" accessibilityLabel={showContext?(feedback?feedback.title+' · '+(ft?.label??''):context?.avatar?context.label+' · opções da conversa':'Expandir opções e notificações'):showGroup?"MUNTU RUN, "+visual?.label+". Expandir notificações":latest ? 'Expandir notificações: '+latest.titulo : 'Expandir notificações'} accessibilityHint="Abre a central de notificações" accessibilityState={{expanded:false}} onPress={open} style={[s.compact,{height:baseHeight}]}>
+        {showGroup&&visual?<GroupAvatars people={visual.people} green={green}/>:showContext&&context?.avatar?<NoticeAvatar person={context.avatar} size={34}/>:showContext?<View style={[s.avatar,{width:34,height:34,borderRadius:17,backgroundColor:ft?.accent??C.accent}]}>{feedback&&ft?<Icon name={ft.icon} size={20} color={C.ink}/>:<Mark size={23} color={C.ink}/>}</View>:<NoticeAvatar n={latest} size={latest?36:26}/>}
         <Animated.View style={[s.flex,appear]}>
           {showContext?<><Text style={[s.label,{color:contextTone.muted}]} numberOfLines={1}>{context?.eyebrow}</Text><Text style={s.title} numberOfLines={1}>{context?.label}</Text></>:showGroup?<><Text style={[s.label,{color:groupTone.muted}]} numberOfLines={1}>{visual?.demo?"MUNTU · PRÉVIA":"MUNTU · GRUPO"}</Text><Text style={s.title} numberOfLines={1}>{visual?.label}</Text></>:latest?<><Text style={[s.label,{color:previewTone.muted}]} numberOfLines={1}>{previewTone.label}</Text>
           <Text style={s.title} numberOfLines={1}>{latest.titulo}</Text>
           {!!latest.texto&&<Text style={[s.sub,{color:previewTone.muted}]} numberOfLines={1}>{latest.texto}</Text>}</>:<Text style={s.title} numberOfLines={1}>{restingText}</Text>}
         </Animated.View>
-        {unreadCount>0 ? <View style={[s.counter,{minWidth:countWidth,backgroundColor:(showGroup?groupTone:previewTone).accent}]}><Text style={s.count}>{unreadCount>99?'99+':unreadCount}</Text></View>:null}
+        {showCompactCount ? <View style={[s.counter,{minWidth:countWidth,backgroundColor:(showGroup?groupTone:previewTone).accent}]}><Text style={s.count}>{unreadCount>99?'99+':unreadCount}</Text></View>:null}
         <View testID="notice-expand-chevron" style={[s.expandIcon,{backgroundColor:latest?'#ffffff25':C.dk3}]}><Icon name="down" color={C.paper} size={18}/></View>
       </Pressable>
     </Animated.View>
@@ -225,7 +230,7 @@ export function NoticeIsland({ notices, unreadCount, loading, error, width, fram
             {!n.lido?<View style={[s.dot,{backgroundColor:toneFor(n).accent}]}/>:null}<Icon name="chevron" size={14} color={C.dkMuted}/>
           </Pressable>)}
           {list.some(n=>!n.lido)?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>void mark()} style={s.secondary}><Text style={s.secondaryText}>Marcar todos como lidos</Text></Pressable>:null}
-          {context?<View style={[s.detail,{marginBottom:8,backgroundColor:'#ffffff11'}]}><View style={s.row}><Icon name={context.icon??'compete'} color={C.accent} size={23}/><View style={s.flex}><Text style={s.title}>{context.label}</Text>{context.detail?<Text style={s.sub}>{context.detail}</Text>:null}</View></View><View style={{gap:6}}>{context.actions.map(a=><Pressable key={a.label} accessibilityRole="button" disabled={a.disabled} onPress={()=>{close();a.onPress();}} style={[s.history,{backgroundColor:C.dk2,borderRadius:16},a.disabled&&s.dim]}><Icon name={a.icon} color={C.accent} size={18}/><Text style={[s.secondaryText,{flex:1,marginLeft:8}]}>{a.label}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>)}</View></View>:null}
+          {context?<View style={[s.detail,{marginBottom:8,backgroundColor:'#ffffff11'}]}><View style={s.row}>{context.avatar?<NoticeAvatar person={context.avatar} size={38}/>:<Icon name={context.icon??'compete'} color={C.accent} size={23}/>}<View style={s.flex}><Text style={s.title}>{context.label}</Text>{context.detail?<Text style={s.sub}>{context.detail}</Text>:null}</View></View><View style={{gap:6}}>{context.actions.map(a=><Pressable key={a.label} accessibilityRole="button" disabled={a.disabled} onPress={()=>{close();a.onPress();}} style={[s.history,{backgroundColor:C.dk2,borderRadius:16},a.disabled&&s.dim]}><Icon name={a.icon} color={C.accent} size={18}/><Text style={[s.secondaryText,{flex:1,marginLeft:8}]}>{a.label}</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>)}</View></View>:null}
           {!running?<Pressable accessibilityRole="button" onPress={()=>{close();router.push('/notificacoes');}} style={s.history}><Text style={s.secondaryText}>Histórico completo</Text><Icon name="chevron" color={C.dkMuted} size={16}/></Pressable>:null}
         </>}
         {!!failure && <Text accessibilityRole="alert" style={{...T.small,color:C.badDk,paddingTop:8}}>{failure}</Text>}

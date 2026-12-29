@@ -476,10 +476,13 @@ export function ActividadeScreen() {
       title={`Corrida · ${km(a.distanciaM, 1)} km`}
       footer={
         mine ? (
-          <Two ratio={[1, 1.5]}>
-            <Btn2 label="Partilhar" onPress={() => router.push({ pathname: '/partilhar-corrida', params: { id: a.id } })} />
-            <Btn label="Ver evolução" href="/evolucao" />
-          </Two>
+          <View style={{gap:8}}>
+            <Btn label="Publicar foto da corrida" href={`/publicar?tipo=foto&actividadeId=${encodeURIComponent(a.id)}&publico=1`} />
+            <Two ratio={[1, 1.5]}>
+              <Btn2 label="Partilhar" onPress={() => router.push({ pathname: '/partilhar-corrida', params: { id: a.id } })} />
+              <Btn2 label="Ver evolução" href="/evolucao" />
+            </Two>
+          </View>
         ) : (
           <Btn
             label={claps.meu ? `Aplaudido · ${claps.total}` : `Aplaudir · ${claps.total}`}

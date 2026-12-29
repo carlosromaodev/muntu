@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
-import { Image, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { C, T } from '../theme';
+import Animated,{useSharedValue,useAnimatedStyle,useAnimatedScrollHandler,useReducedMotion,withSpring} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StatusIsland } from '../status-island';
+import {usePaymentOverlay} from '../lib/payment-overlay';
+import { useInteractionStatus } from '../lib/interaction-status';
+import { C, T, type } from '../theme';
 import { haptic } from '../motion';
-import { Icon } from '../brand';
+import { Icon, Mark, type IconName } from '../brand';
 import { Btn, Btn2, Card, Chips, Empty, Face, Input, Lab, Loading, Mini, Note, P, Press, Problem, Row, Screen, Seg, St, Toggle, Two, Txt, Up, useInk } from '../ui';
 import { Check, Choice, Composer, ini, kz, MessageList, Person, shareText, Summary } from '../kit';
 import { Sheet } from '../pay';
 import { AtletaProcura as ProcurarAtletas } from './social';
-import { FeedCard, shareMuntu, useDemoReposts, RepostGlyph } from './community-feed';
-import { AthleteListRow, RunnerAction, RunnerAvatar, RunnerHero, RunnerMetrics, RunnerSocialMetrics, RunnerSearch, RunnerSection, RunnerSegment, RunnerTile, displayNumber, normalizedName } from './athlete-ui';
+import {CommentComposer,CommentRows} from './community-chat-design';
+import { FeedCard, shareMuntu, useDemoReposts, RepostGlyph, feedImageSource } from './community-feed';
+import { AthleteListRow, RunnerAction, RunnerAvatar, RunnerHero, RunnerCover, OwnRunnerIdentity, RunnerProfileCounts, RunnerMetrics, RunnerSocialMetrics, RunnerSearch, RunnerSection, RunnerSegment, RunnerTile, displayNumber, normalizedName } from './athlete-ui';
 import { DEMO_WORLD } from '../lib/demo-config';
 import { api, apiUrl, useSession } from '../lib/api';
 import { useAction, useApi } from '../lib/query';
@@ -36,8 +42,8 @@ function StatsRow({ items }: { items: [string, string, string?][] }) {
 }
 
 /** Grelha de publicações (fotos, vídeos, corridas, desafios). */
-function PostGrid({ atleta }: { atleta: string }) {
- const [tab,setTab]=useState(0);
+function PostGrid({ atleta,selected,onSelect }: { atleta: string;selected?:number;onSelect?:(i:number)=>void }) {
+ const [localTab,setLocalTab]=useState(0);const tab=selected??localTab,setTab=onSelect??setLocalTab;
  const me=useSession(s=>s.userId),mine=me===atleta,reposts=useDemoReposts();
  const q=useApi<any[]>(tab!==1?`/publicacoes?atleta=${atleta}`:null);
  const data=Array.isArray(q.data)?q.data:[];
@@ -49,7 +55,7 @@ function PostGrid({ atleta }: { atleta: string }) {
    {labels.map((label,i)=><Pressable accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:i===tab}} key={label} onPress={()=>{haptic('select');setTab(i);}} style={{flex:1,minHeight:58,paddingVertical:8,borderBottomWidth:2,borderBottomColor:i===tab?C.accent:'transparent',alignItems:'center',justifyContent:'center',gap:5}}>{i===1?<RepostGlyph color={i===tab?C.accent:C.muted}/>:<Icon name={i===0?'list':i===2?'grid':'run'} size={20} color={i===tab?C.accent:C.muted}/>}<Text adjustsFontSizeToFit numberOfLines={1} style={{...T.small,fontSize:10,color:i===tab?C.ink:C.muted}}>{label}</Text></Pressable>)}
   </View>
   {tab===1?<P>{DEMO_WORLD?'Republicações locais da demonstração.':'As republicações precisam de suporte do servidor e ainda não estão disponíveis.'}</P>:null}
-  {tab!==1&&q.error?<Problem error={q.error} onRetry={q.reload}/>:tab!==1&&!q.data?<Loading/>:!row.length?<Empty title={tab===1?'Sem republicações':tab===2?'Sem fotografias ou vídeos':tab===3?'Sem corridas partilhadas':'Sem publicações'} sub={mine&&tab===0?'Partilha o teu primeiro momento da corrida.':'As próximas partilhas aparecem aqui.'}/>:tab===2?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{row.map(p=>{const m=p.media?.[0];return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.legenda||'Ver publicação'} onPress={()=>router.push(`/publicacao?id=${p.id}`)} style={{width:'47%',flexGrow:1,aspectRatio:1,borderRadius:18,overflow:'hidden',backgroundColor:C.ink,justifyContent:'space-between',padding:12}}>{m?.tipo==='foto'&&m.url?<Image source={{uri:media(m.url)}} style={{position:'absolute',width:'100%',height:'100%'}}/>:null}<View style={{alignSelf:'flex-start',padding:8,borderRadius:18,backgroundColor:C.dk2}}><Icon name={m?.tipo==='video'?'video':'image'} color={C.paper} size={19}/></View><Text style={{...T.small,color:C.paper}} numberOfLines={2}>{p.legenda||p.texto||''}</Text></Pressable>;})}</View>:row.map(p=><View key={p.id} style={{gap:6}}>{tab===1?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:6}}><RepostGlyph size={16}/><Text style={{...T.small,color:C.muted}}>Republicaste · demonstração</Text></View>:null}<FeedCard entry={p} post/></View>)}
+  {tab!==1&&q.error?<Problem error={q.error} onRetry={q.reload}/>:tab!==1&&!q.data?<Loading/>:!row.length?<Empty title={tab===1?'Sem republicações':tab===2?'Sem fotografias ou vídeos':tab===3?'Sem corridas partilhadas':'Sem publicações'} sub={mine&&tab===0?'Partilha o teu primeiro momento da corrida.':'As próximas partilhas aparecem aqui.'}/>:tab===2?<View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{row.map(p=>{const m=p.media?.[0];return <Pressable key={p.id} accessibilityRole="button" accessibilityLabel={p.legenda||'Ver publicação'} onPress={()=>router.push(`/publicacao?id=${p.id}`)} style={{width:'47%',flexGrow:1,aspectRatio:1,borderRadius:18,overflow:'hidden',backgroundColor:C.ink,justifyContent:'space-between',padding:12}}>{m?.tipo==='foto'&&m.url?<Image source={feedImageSource(m.url)} style={{position:'absolute',width:'100%',height:'100%'}}/>:null}<View style={{alignSelf:'flex-start',padding:8,borderRadius:18,backgroundColor:C.dk2}}><Icon name={m?.tipo==='video'?'video':'image'} color={C.paper} size={19}/></View><Text style={{...T.small,color:C.paper}} numberOfLines={2}>{p.legenda||p.texto||''}</Text></Pressable>;})}</View>:row.map(p=><View key={p.id} style={{gap:6}}>{tab===1?<View style={{flexDirection:'row',alignItems:'center',gap:6,paddingLeft:6}}><RepostGlyph size={16}/><Text style={{...T.small,color:C.muted}}>Republicaste · demonstração</Text></View>:null}<FeedCard entry={p} post/></View>)}
  </View>;
 }
 const total=(n:unknown)=>typeof n==='number'?mil(n):displayNumber(n);
@@ -63,32 +69,81 @@ const profileMetrics=(p:any,mine=false)=>[
 ];
 
 /* ═════════════ N5 · Perfil ═════════════ */
+const PROFILE_TABS=['Publicações','Republicações','Média','Corridas'] as const;
+const profileSpring={stiffness:270,damping:29,mass:.82,overshootClamping:true};
+type ProfileOption={label:string;icon:IconName;href:string};
+const accountOptions=(id:string):{title:string;items:ProfileOption[]}[]=>([
+ {title:'Conta',items:[{label:'Editar perfil',icon:'edit',href:'/editar-perfil'},{label:'Definições',icon:'settings',href:'/definicoes'},{label:'Notificações',icon:'bell',href:'/notificacoes'},{label:'Carteira',icon:'wallet',href:'/carteira'}]},
+ {title:'Treino e actividade',items:[{label:'Calendário',icon:'calendar',href:'/calendario'},{label:'Evolução e saúde',icon:'chart',href:'/evolucao'},{label:'Histórico',icon:'run',href:'/publicacoes'},{label:'Conquistas',icon:'trophy',href:'/conquistas'},{label:'Território',icon:'territory',href:'/territorio/meu'}]},
+ {title:'Comunidade e negócios',items:[{label:'Grupos',icon:'community',href:'/grupos-de?id='+id},{label:'Mensagens',icon:'message',href:'/comunidade?section=messages'},{label:'Prémios',icon:'gift',href:'/recompensas'},{label:'Marcas',icon:'star',href:'/patrocina-me'},{label:'Contratos',icon:'doc',href:'/propostas'}]},
+]);
+function ProfileIsland({top=false,expanded,onToggle,tab,onTab,id,onNavigate}:{top?:boolean;expanded:boolean;onToggle:()=>void;tab:number;onTab:(i:number)=>void;id:string;onNavigate:(href:string)=>void}){
+ const {width,height}=useWindowDimensions(),reduce=useReducedMotion(),active=useInteractionStatus(s=>s.current);
+ const maxWidth=Math.min(width-24,600),panelHeight=top?Math.min(275,height*.42):168;
+ const widthTarget=top&&!expanded?Math.min(210,maxWidth):maxWidth;
+ const progress=useSharedValue(expanded?1:0),w=useSharedValue(widthTarget);
+ useEffect(()=>{progress.value=reduce?Number(expanded):withSpring(Number(expanded),profileSpring);w.value=reduce?widthTarget:withSpring(widthTarget,profileSpring);},[expanded,reduce,widthTarget]);
+ const shell=useAnimatedStyle(()=>({width:w.value,borderRadius:26}));
+ const panel=useAnimatedStyle(()=>({height:panelHeight*progress.value,opacity:progress.value}));
+ if(top&&active)return <StatusIsland onlyActive/>;
+ const toggle=()=>{haptic('select');onToggle();};
+ const item=(x:ProfileOption)=><Pressable accessibilityRole="button" accessibilityLabel={x.label} key={x.href} onPress={()=>onNavigate(x.href)} style={profileStyle.tile}><Icon name={x.icon} size={18} color={C.accent}/><Text style={profileStyle.tileText} numberOfLines={2}>{x.label}</Text></Pressable>;
+ return <Animated.View style={[profileStyle.island,shell]} testID={top?'profile-account-island':'profile-navigation-island'}>
+  {!top?<Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[{overflow:'hidden'},panel]}>
+   <View style={{gap:10,paddingBottom:6}}><View style={profileStyle.optionGrid}>{PROFILE_TABS.map((label,i)=><Pressable accessibilityRole="button" accessibilityLabel={'Ver '+label} key={label} onPress={()=>onTab(i)} style={[profileStyle.tile,tab===i&&{backgroundColor:'#52361f'}]}>{i===1?<RepostGlyph color={C.accent}/>:<Icon name={i===0?'list':i===2?'grid':'run'} size={18} color={C.accent}/>}<Text style={profileStyle.tileText}>{label}</Text></Pressable>)}</View>
+   <View style={{flexDirection:'row',gap:6}}>{[{label:'Início',icon:'home',href:'/inicio'},{label:'Competir',icon:'compete',href:'/competir'},{label:'Comunidade',icon:'community',href:'/comunidade'}].map(x=><Pressable accessibilityRole="button" accessibilityLabel={'Ir para '+x.label} key={x.href} onPress={()=>onNavigate(x.href)} style={[profileStyle.tile,{flexBasis:0,flex:1,justifyContent:'center',paddingHorizontal:4}]}><Icon name={x.icon as IconName} size={17} color={C.accent}/><Text style={profileStyle.tileText} numberOfLines={1} adjustsFontSizeToFit>{x.label}</Text></Pressable>)}</View></View>
+  </Animated.View>:null}
+  <View style={profileStyle.islandRow}>
+   <Pressable accessibilityRole="button" accessibilityLabel={top?'Conta e opções':'Ir para Início'} onPress={top?toggle:()=>onNavigate('/inicio')} style={profileStyle.logo}>{top?<Icon name="settings" color={C.ink} size={20}/>:<Mark color={C.ink} size={24}/>}</Pressable>
+   <Pressable accessibilityRole="button" accessibilityLabel={top?'Expandir conta e opções':'Expandir navegação do perfil'} accessibilityState={{expanded}} onPress={toggle} style={{flex:1,minWidth:0}}>{!top?<Text style={profileStyle.islandMeta}>PERFIL · {PROFILE_TABS[tab].toUpperCase()}</Text>:null}<Text style={profileStyle.islandTitle} numberOfLines={1}>{top?'Conta e opções':PROFILE_TABS[tab]}</Text></Pressable>
+   {!top?<Pressable accessibilityRole="button" accessibilityLabel="Nova publicação" onPress={()=>onNavigate('/publicar')} style={profileStyle.smallCircle}><Icon name="plus" color={C.paper} size={21}/></Pressable>:null}
+   <Pressable accessibilityRole="button" accessibilityLabel={top?'Mostrar opções da conta':'Mostrar opções do perfil'} accessibilityState={{expanded}} onPress={toggle} style={profileStyle.smallCircle}><Icon name={expanded?(top?'up':'down'):(top?'down':'up')} color={C.paper} size={18}/></Pressable>
+  </View>
+  {top?<Animated.View pointerEvents={expanded?'auto':'none'} accessibilityElementsHidden={!expanded} importantForAccessibility={expanded?'auto':'no-hide-descendants'} style={[{overflow:'hidden'},panel]}>
+   <ScrollView nestedScrollEnabled showsVerticalScrollIndicator contentContainerStyle={{gap:10,paddingBottom:8}}>
+    {accountOptions(id).map(group=><View key={group.title} style={{gap:6}}><Text style={profileStyle.optionHeading}>{group.title.toUpperCase()}</Text><View style={profileStyle.optionGrid}>{group.items.map(item)}</View></View>)}
+   </ScrollView>
+  </Animated.View>:null}
+ </Animated.View>;
+}
+function useProfileCoverMotion(){
+ const {width}=useWindowDimensions(),height=Math.max(118,Math.min(154,width*.36)),y=useSharedValue(0);
+ const scroll=useAnimatedScrollHandler({onScroll:e=>{y.value=e.contentOffset.y;}});
+ const island=useAnimatedStyle(()=>({top:Math.max(4,(height-54)/2-y.value)}));
+ return{height,scroll,island};
+}
 export function PerfilScreen(){
+ const overlay=usePaymentOverlay(x=>x.active);
  const me=useSession(s=>s.userId),q=useApi<any>(me?`/atletas/${me}/perfil`:null),p=q.data;
- if(!p)return <Screen eyebrow="MUNTU RUN" title="Perfil">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading label="A carregar o teu perfil…"/>}</Screen>;
- return <Screen eyebrow="A tua corrida" title="Perfil" right={<Press accessibilityLabel="Definições" href="/definicoes" style={{padding:11,borderRadius:22,backgroundColor:C.sand}}><Icon name="settings"/></Press>}>
-  <RunnerHero person={p} mine><View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Editar perfil" icon="edit" primary onPress={()=>go('/editar-perfil')}/><RunnerAction label="Notificações" icon="bell" onPress={()=>go('/notificacoes')}/><RunnerAction label="Partilhar perfil" icon="share" onPress={()=>void shareMuntu('/atleta?id='+p.id,p.nome+' no MUNTU RUN')}/></View></RunnerHero>
-  <RunnerSocialMetrics items={profileMetrics(p,true)}/>
-  <RunnerSection title="O teu perfil público" right={<Mini label="+ Nova" filled href="/publicar"/>}><PostGrid atleta={p.id}/></RunnerSection>
-  <RunnerSection title="Este mês" eyebrow="O teu progresso"><RunnerMetrics items={[{value:displayNumber(p.mes?.km),label:'Quilómetros',href:'/evolucao',icon:'route'},{value:displayNumber(p.mes?.corridas),label:'Corridas',href:'/publicacoes',icon:'run'},{value:p.mes?.ritmoSKm?pace(p.mes.ritmoSKm):'—',label:'Ritmo /km',href:'/evolucao',icon:'clock'},{value:String(p.mes?.desafios??'—'),label:'Desafios',href:'/competir',icon:'flag'}]}/></RunnerSection>
-  <RunnerSection title="A tua comunidade" eyebrow="Conexões">
-   <RunnerTile label="Grupos" icon="community" desc="As tuas equipas de corrida" badge={displayNumber(p.grupos)} href={`/grupos-de?id=${p.id}`}/>
-   <RunnerTile label="Mensagens" icon="message" desc="Conversas e convites" href="/comunidade?section=messages"/>
-   <RunnerTile label="Território" icon="territory" desc="As zonas que conquistaste" href="/territorio/meu"/>
-  </RunnerSection>
-  <RunnerSection title="Desempenho">
-   <RunnerTile label="Histórico de corridas" icon="run" href="/publicacoes"/>
-   <RunnerTile label="Estatísticas e saúde" icon="chart" href="/evolucao"/>
-   <RunnerTile label="Conquistas" icon="trophy" href="/conquistas"/>
-  </RunnerSection>
-  <RunnerSection title="O teu espaço MUNTU">
-   <RunnerTile label="Prémios" icon="gift" href="/recompensas"/>
-   <RunnerTile label="Carteira" icon="wallet" href="/carteira"/>
-   <RunnerTile label="Marcas" icon="star" href="/patrocina-me"/>
-   <RunnerTile label="Contratos" icon="doc" badge={displayNumber(p.contratos)} href="/propostas"/>
-  </RunnerSection>
+ const [tab,setTab]=useState(0),[top,setTop]=useState(false),[bottom,setBottom]=useState(false),[toast,setToast]=useState<string|null>(null);
+ const ins=useSafeAreaInsets(),cover=useProfileCoverMotion();
+ const navigate=(href:string)=>{setTop(false);setBottom(false);router.navigate(href as never);};
+ const select=(i:number)=>{setTab(i);setBottom(false);};
+ const share=useAction(async()=>{const text=await shareMuntu('/atleta?id='+p.id,p.nome+' no MUNTU RUN');if(text)setToast(text);});
+ return <Screen bare scroll={false} flush>
+  <View style={{flex:1}}>
+   <Animated.ScrollView onScroll={cover.scroll} scrollEventThrottle={16} scrollEnabled={!top} style={{flex:1}} contentContainerStyle={{paddingBottom:14}} showsVerticalScrollIndicator={false}>
+    <RunnerCover person={p} height={cover.height}/>
+    {!p?<View style={{padding:14}}>{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading label="A carregar o perfil…"/>}</View>:<>
+      <OwnRunnerIdentity person={p} onEdit={()=>navigate('/editar-perfil')} onShare={share.run}/>
+      <View style={{paddingHorizontal:14,gap:4}}>
+       {DEMO_WORLD?<Text style={{...type(9,600,.08),color:C.muted,marginTop:2}}>DEMONSTRAÇÃO · DADOS FICTÍCIOS</Text>:null}
+       {toast?<Note tone="g">{toast}</Note>:null}{share.error?<Problem error={share.error}/>:null}
+       <RunnerProfileCounts items={profileMetrics(p,true).slice(0,2).reverse()}/>
+       <PostGrid atleta={p.id} selected={tab} onSelect={select}/>
+      </View>
+    </>}
+   </Animated.ScrollView>
+   <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><ProfileIsland top expanded={top} onToggle={()=>{setTop(v=>!v);setBottom(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></Animated.View>
+   <View pointerEvents={overlay?'none':'auto'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={{paddingTop:3,paddingBottom:Math.max(ins.bottom,7),opacity:overlay?0:1}}><ProfileIsland expanded={bottom} onToggle={()=>{setBottom(v=>!v);setTop(false);}} tab={tab} onTab={select} id={me??''} onNavigate={navigate}/></View>
+  </View>
  </Screen>;
 }
+const profileStyle=StyleSheet.create({
+ island:{alignSelf:'center',padding:7,backgroundColor:C.ink,borderWidth:1,borderColor:C.dkLine,shadowColor:C.ink,shadowOpacity:.14,shadowRadius:8,shadowOffset:{width:0,height:3},elevation:4,overflow:'hidden'},
+ islandRow:{flexDirection:'row',alignItems:'center',gap:8,minHeight:38},logo:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.accent},smallCircle:{width:38,height:38,borderRadius:19,alignItems:'center',justifyContent:'center',backgroundColor:C.dk2},
+ islandMeta:{...type(9,600,.06),color:C.dkMuted},islandTitle:{...type(13,600),color:C.paper},optionGrid:{flexDirection:'row',flexWrap:'wrap',gap:6},tile:{flexBasis:'47%',flexGrow:1,minWidth:0,minHeight:42,flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:10,paddingVertical:8,borderRadius:14,backgroundColor:C.dk2},tileText:{...type(11,500),color:C.paper,flexShrink:1},optionHeading:{...type(10,600,.08),color:C.dkMuted,paddingHorizontal:5,paddingTop:5},
+});
 
 /* ═════════════ AP1 · Perfil de outro atleta ═════════════ */
 export function AtletaScreen(){
@@ -98,6 +153,7 @@ export function AtletaScreen(){
  return <Atleta key={id} id={id}/>;
 }
 function Atleta({id}:{id:string}){
+ const cover=useProfileCoverMotion(),overlay=usePaymentOverlay(s=>s.active);
  const q=useApi<any>(`/atletas/${id}/perfil`),[dare,setDare]=useState(false),[more,setMore]=useState(false),[toast,setToast]=useState<string|null>(null);
  const follow=useAction(async()=>{
   const on=!q.data?.relacao?.aSeguir;
@@ -108,19 +164,26 @@ function Atleta({id}:{id:string}){
  const p=q.data;
  if(!p)return <Screen back eyebrow="Comunidade" title="Atleta">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
  const r=p.relacao??{},name=first(p.nome),relation=[r.amigos?'Amigos MUNTU':r.segueTe?'Segue-te':null,r.emComum?`${r.emComum} amigos em comum`:null].filter(Boolean).join(' · ');
- return <Screen back eyebrow="Comunidade" title="Perfil de atleta" right={<Press accessibilityRole="button" accessibilityLabel="Mais opções do atleta" onPress={()=>setMore(true)} style={{padding:11,borderRadius:22,backgroundColor:C.sand}}><Icon name="more"/></Press>}
-  footer={<><View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Mensagem" icon="message" onPress={()=>router.navigate(('/comunidade?com='+id)as never)}/><RunnerAction label="Desafiar" icon="flag" primary onPress={()=>setDare(true)}/></View></>}>
-  <RunnerHero person={p} relation={relation}>
-   <View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label={follow.busy?'A atualizar…':r.aSeguir?'A seguir':'Seguir'} icon={r.aSeguir?'check':'addPerson'} primary={!r.aSeguir} disabled={follow.busy} onPress={follow.run}/><RunnerAction label="Grupos" icon="community" onPress={()=>go(`/grupos-de?id=${id}`)}/><RunnerAction label="Partilhar perfil" icon="share" disabled={share.busy} onPress={share.run}/></View>
-  </RunnerHero>
-  {toast?<Note tone="g">{toast}</Note>:null}{follow.error||share.error?<Problem error={follow.error||share.error}/>:null}
-  <RunnerSocialMetrics items={profileMetrics(p)}/>
-  <RunnerSection title="Atividade pública"><PostGrid atleta={id}/></RunnerSection>
-  <RunnerSection title="Marcas pessoais" eyebrow="Competição">
+ return <Screen bare flush scroll={false} back title="Perfil de atleta"
+  footer={<View style={{flexDirection:'row',gap:8,flexWrap:'wrap'}}><RunnerAction label="Mensagem" icon="message" onPress={()=>router.navigate(('/comunidade?com='+id)as never)}/><RunnerAction label="Desafiar" icon="flag" primary onPress={()=>setDare(true)}/></View>}>
+  <View style={{flex:1}}>
+   <Animated.ScrollView onScroll={cover.scroll} scrollEventThrottle={16} showsVerticalScrollIndicator={false} style={{flex:1}} contentContainerStyle={{paddingBottom:14}}>
+    <RunnerCover person={p} height={cover.height}/>
+    <OwnRunnerIdentity person={p} relation={relation} actionLabel={follow.busy?'A atualizar…':r.aSeguir?'A seguir':'Seguir'} actionIcon={r.aSeguir?'check':'addPerson'} busy={follow.busy} onEdit={follow.run} onShare={share.run}/>
+    <View style={{paddingHorizontal:14,gap:8}}>
+      {toast?<Note tone="g">{toast}</Note>:null}{follow.error||share.error?<Problem error={follow.error||share.error}/>:null}
+      <RunnerProfileCounts items={profileMetrics(p).slice(0,2).reverse()}/>
+      <PostGrid atleta={id}/>
+      <RunnerTile label="Grupos" icon="community" desc="Grupos deste atleta" href={`/grupos-de?id=${id}`}/>
+        <RunnerSection title="Marcas pessoais" eyebrow="Competição">
    <View style={{backgroundColor:C.ink,borderRadius:23,padding:16,gap:10}}><Text style={{...T.lab,color:C.dkMuted}}>Tu vs {name}</Text><Text style={{fontFamily:'Outfit_500Medium',fontSize:36,color:C.paper}}>{r.frenteAFrente??'—'}</Text><Text style={{...T.small,color:C.dkMuted}}>Histórico de desafios entre vocês</Text><View style={{flexDirection:'row',gap:5}}>{(['5k','10k','21k'] as const).map(k=><View key={k} style={{flex:1,minWidth:0,borderRadius:15,padding:10,backgroundColor:C.dk2,gap:4}}><Text style={{...T.small,color:C.dkMuted}}>{k.replace('k',' km')}</Text><Text style={{fontFamily:'Outfit_500Medium',fontSize:15,color:C.paper}} adjustsFontSizeToFit numberOfLines={1}>{fmtTime(p.marcas?.[k])}</Text></View>)}</View></View>
    <RunnerTile label="Desafiar na sombra" icon="ghost" desc="Corre contra a marca do atleta" href={`/sombra/desafiar?atleta=${id}`}/>
    {p.aceitaPatrocinios?<RunnerTile label="Patrocinar" icon="star" desc="Consultar media kit" href={`/media-kit?id=${id}`}/>:null}
   </RunnerSection>
+    </View>
+   </Animated.ScrollView>
+   <Animated.View testID="profile-cover-island-anchor" pointerEvents={overlay?'none':'box-none'} accessibilityElementsHidden={overlay} importantForAccessibility={overlay?'no-hide-descendants':'auto'} style={[{position:'absolute',left:0,right:0,zIndex:20,opacity:overlay?0:1},cover.island]}><StatusIsland label="Opções do atleta" icon="profile" detail={DEMO_WORLD?'MUNTU · SIMULAÇÃO':'MUNTU RUN'} onPress={()=>setMore(true)}/></Animated.View>
+  </View>
   <Sheet open={dare} onClose={()=>setDare(false)}>
    <RunnerSection title={`Desafiar ${name}`} eyebrow="Escolhe o jogo">
     <RunnerTile label="Revanche" icon="flag" desc={r.frenteAFrente?`Histórico ${r.frenteAFrente} · nova corrida`:'Nova corrida contigo'} onPress={()=>{setDare(false);go(`/desafio?contra=${id}&jogo=corrida`);}}/>
@@ -225,15 +288,19 @@ export function GruposDeScreen(){
 
 /* ═════════════ PF9 · Nova publicação ═════════════ */
 export function PublicarScreen() {
-  const [tipo, setTipo] = useState(0);
+  const params=useLocalSearchParams<{actividadeId?:string;tipo?:string;publico?:string}>();
+  const tipos=['foto','video','corrida','texto'] as const;
+  const [tipo, setTipo] = useState(()=>Math.max(0,tipos.indexOf(params.tipo as typeof tipos[number])));
   const [file, setFile] = useState<{ dados: string; duracaoS?: number } | null>(null);
   const [legenda, setLegenda] = useState('');
-  const [act, setAct] = useState<string | null>(null);
+  const [act, setAct] = useState<string | null>(params.actividadeId??null);
   const [overlay, setOverlay] = useState(true);
   const [ends, setEnds] = useState(true);
-  const [vis, setVis] = useState(1);
+  const [vis, setVis] = useState(params.publico==='1'?0:1);
   const acts = useApi<any[]>('/actividades');
-  const runs = (acts.data ?? []).filter((a) => a.desporto === 'corrida').slice(0, 5);
+  const allRuns=(acts.data ?? []).filter(a=>a.desporto==='corrida');
+  const runs=allRuns.filter((a,i)=>i<5||a.id===act);
+  const valid=tipo<2?!!file:tipo===2?!!act:!!legenda.trim();
   const pick = useAction(async () => setFile(await pickMedia(tipo === 1 ? 'video' : 'foto')));
   const pub = useAction(async () => {
     let m: any[] = [];
@@ -241,12 +308,12 @@ export function PublicarScreen() {
       const up = await api<any>('/media', { method: 'POST', body: { dados: file.dados }, timeoutMs: 120000 });
       m = [{ url: up.url, tipo: up.tipo, duracaoS: file.duracaoS }];
     }
-    const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: ['foto', 'video', 'corrida'][tipo], legenda, media: m, actividadeId: act ?? undefined, sobreposicao: overlay, esconderPontas: ends, visibilidade: ['todos', 'seguidores', 'amigos'][vis] } });
+    const r = await api<any>('/publicacoes', { method: 'POST', body: { tipo: tipos[tipo], legenda:legenda.trim(), media: m, actividadeId: act ?? undefined, sobreposicao: overlay, esconderPontas: ends, visibilidade: ['todos', 'seguidores', 'amigos'][vis] } });
     router.replace(`/publicacao?id=${r.id}`);
   });
   return (
-    <Screen back eyebrow="Comunidade" title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || (tipo < 2 ? !file : !act)} onPress={pub.run} /></View>}>
-      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida']} selected={tipo} onChange={(i) => (setTipo(i), setFile(null))} />
+    <Screen back eyebrow="Comunidade" title="Nova publicação" footer={<View style={{ gap: 6 }}>{pub.error || pick.error ? <Note tone="r">{pub.error ?? pick.error}</Note> : null}<Btn label={pub.busy ? 'A publicar…' : 'Publicar'} disabled={pub.busy || !valid} onPress={pub.run} /></View>}>
+      <RunnerSegment items={['Foto', 'Vídeo', 'Corrida','Texto']} selected={tipo} onChange={(i) => (setTipo(i), setFile(null))} />
       <P>Partilha um momento, uma marca ou a tua última corrida com a comunidade.</P>
       {tipo < 2 ? (
         <Press onPress={pick.run} style={{ height: 200, borderRadius:24, overflow:'hidden', backgroundColor: C.ink, alignItems: 'center', justifyContent: 'center' }}>
@@ -255,7 +322,7 @@ export function PublicarScreen() {
           <Text style={[T.mini, { color: C.paper, marginTop: 6 }]}>{pick.busy ? 'A abrir…' : file ? (tipo ? `Vídeo · ${file.duracaoS ? dur(file.duracaoS) : ''}` : 'Mudar foto') : tipo ? 'Escolher vídeo' : 'Escolher foto'}</Text>
         </Press>
       ) : null}
-      <Input label="Legenda" value={legenda} onChangeText={setLegenda} placeholder="Marginal ao nascer. Recorde dos 10 km." multiline />
+      <Input label={tipo===3?'O que queres partilhar?':'Legenda'} value={legenda} onChangeText={t=>setLegenda(t.slice(0,500))} placeholder={tipo===3?'Partilha uma ideia ou um momento da corrida…':'Marginal ao nascer. Recorde dos 10 km.'} multiline />
       <View style={{gap:5}}><Text style={T.h3}>Ligar a uma corrida</Text><P>{tipo===2?'Escolhe a corrida que queres partilhar.':'Opcional: adiciona os dados de uma corrida à publicação.'}</P></View>
       {acts.error ? <Problem error={acts.error} onRetry={acts.reload} /> : !acts.data ? <Loading /> : !runs.length ? <Empty title="Ainda sem corridas" sub="Grava uma corrida para a poderes partilhar." action={<Mini label="Nova corrida" href="/nova-corrida" />} /> : null}
       {runs.map((a, i) => (
@@ -276,13 +343,13 @@ export function PublicacaoScreen() {
  const remove=useAction(async()=>{await api('/publicacoes/'+id,{method:'DELETE'});router.canGoBack()?router.back():router.replace('/comunidade?section=feed');});
  const [confirm,setConfirm]=useState(false);
  const p=q.data;
- if(!p)return <Screen back eyebrow="Comunidade" title="Publicação">{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
- return <Screen back eyebrow="Comunidade" title="Publicação">
+ if(!p)return <Screen back eyebrow="Comunidade" title="Publicação" footer={<CommentComposer onSend={async t=>{await api('/conversas/pub:'+id+'/mensagens',{method:'POST',body:{texto:t}});c.reload();}}/>}>{q.error?<Problem error={q.error} onRetry={q.reload}/>:<Loading/>}</Screen>;
+ return <Screen back eyebrow="Comunidade" title="Publicação" footer={<CommentComposer onSend={async t=>{await api('/conversas/pub:'+id+'/mensagens',{method:'POST',body:{texto:t}});c.reload();}}/>}>
    <FeedCard entry={p} post detail onClap={aplausos=>q.setData({...p,aplausos})}/>
    {p.actividade&&!p.eu?<RunnerTile icon="flag" label="Desafiar no percurso" desc="Cria um novo desafio" href={'/desafio?contra='+p.atletaId+'&jogo=percurso'}/>:null}
    <RunnerSection title="Comentários" eyebrow={String((c.data??[]).length)+' comentários'}>
-     {c.error?<Problem error={c.error} onRetry={c.reload}/>:!c.data?<Loading/>:<MessageList items={c.data as any} empty="Sê o primeiro a comentar."/>}
-     <View style={{borderRadius:23,backgroundColor:C.paper,borderWidth:1,borderColor:C.line,padding:12}}><Composer onSend={async t=>{await api('/conversas/pub:'+id+'/mensagens',{method:'POST',body:{texto:t}});c.reload();}} placeholder="Escreve um comentário"/></View>
+     {c.error?<Problem error={c.error} onRetry={c.reload}/>:!c.data?<Loading/>:c.data.length?<CommentRows items={c.data}/>:<P>Sê o primeiro a comentar.</P>}
+
    </RunnerSection>
    {!p.eu?<RunnerTile icon="shield" label="Denunciar publicação" href={'/denunciar?id='+p.atletaId+'&alvo=publicacao&msg='+p.id}/>:<RunnerTile icon="close" label="Apagar publicação" onPress={()=>setConfirm(true)}/>}
    <Sheet open={confirm} onClose={()=>setConfirm(false)}><Txt style={T.h3}>Apagar publicação?</Txt><P>Esta ação remove a publicação do teu perfil.</P>{remove.error?<Problem error={remove.error}/>:null}<Btn label="Apagar" disabled={remove.busy} onPress={remove.run}/><Btn2 label="Cancelar" onPress={()=>setConfirm(false)}/></Sheet>

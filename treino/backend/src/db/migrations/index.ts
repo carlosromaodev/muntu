@@ -10,6 +10,7 @@ import m0009 from './0009_percursos_guardados.js';
 import m0010 from './0010_notice_actor.js';
 import m0011 from './0011_map_run.js';
 import m0012 from './0012_map_run_code.js';
+import m0013 from './0013_post_text.js';
 
 /** Migrações por ordem. Nunca alterar uma migração já aplicada: criar uma nova. */
 export const MIGRATIONS: [string, string][] = [
@@ -25,4 +26,5 @@ export const MIGRATIONS: [string, string][] = [
   ['0010_notice_actor', m0010],
   ['0011_map_run', m0011],
   ['0012_map_run_code', m0012],
+  ['0013_post_text', m0013],
 ];

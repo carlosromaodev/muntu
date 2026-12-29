@@ -1,14 +1,15 @@
 import React, { useState, useSyncExternalStore } from 'react';
-import { Image, Linking, Platform, Pressable, Text, View, StyleSheet, Share } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, Text, View, StyleSheet, Share, type ImageSourcePropType } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
+import {WebView as NativeWebView} from 'react-native-webview';
 import Svg,{Path} from 'react-native-svg';
 import { DEMO_WORLD } from '../lib/demo-config';
 import { C, type } from '../theme';
 import { Icon, Mark, type IconName } from '../brand';
 import { useAction, useApi } from '../lib/query';
 import { api, apiUrl } from '../lib/api';
-import { dur, km, pace, when } from '../lib/fmt';
+import { dur, km, pace, when, dayMonth, hhmm,weekday } from '../lib/fmt';
 import { RunnerAvatar, RunnerSegment } from './athlete-ui';
 import { Empty, Loading, Problem } from '../ui';
 
@@ -22,6 +23,32 @@ export const useDemoReposts=()=>useSyncExternalStore(subscribeReposts,()=>demoRe
 function toggleRepost(entry:FeedEntry){if(!DEMO_WORLD||entry.visibilidade!=='todos'||!entry.id)return;demoReposts=demoReposts.some(x=>x.id===entry.id)?demoReposts.filter(x=>x.id!==entry.id):[{...entry},...demoReposts];repostListeners.forEach(cb=>cb());}
 export function RepostGlyph({color=C.muted,size=19}:{color?:string;size?:number}){return <Svg width={size} height={size} viewBox="0 0 24 24"><Path d="M4 8h13l-3-4m3 4-3 4M20 16H7l3-4m-3 4 3 4M4 8v5m16 3v-5" stroke={color} strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" fill="none"/></Svg>;}
 const mediaUrl=(u:string)=>u.startsWith('/v1/')?apiUrl().replace(/\/v1$/,'')+u:u;
+const demoPhotos:Record<string,ImageSourcePropType>={
+ 'demo:photo:selfie':require('../../assets/run-selfie.jpg'),
+ 'demo:photo:grupo':require('../../assets/run-grupo.jpg'),
+ 'demo:photo:marginal':require('../../assets/run-marginal.jpg'),
+ 'demo:photo:despique':require('../../assets/run-despique.jpg'),
+};
+const demoVideo=require('../../assets/demo-feed-motion.mp4');
+export const feedImageSource=(url:string):ImageSourcePropType=>demoPhotos[url]??{uri:mediaUrl(url)};
+const resolveVideo=(url:string)=>{
+ if(url==='demo:video:grupo')return typeof demoVideo==='string'?demoVideo:typeof demoVideo?.uri==='string'?demoVideo.uri:Image.resolveAssetSource?.(demoVideo)?.uri??'';
+ const u=mediaUrl(url);return /^(https?:\/\/|data:video\/(mp4|quicktime|webm);base64,)/.test(u)?u:'';
+};
+const WebVideo=NativeWebView as unknown as React.ComponentType<Record<string,unknown>>;
+const escaped=(s:string)=>s.replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+function InlineVideo({media}:{media:{url:string;duracaoS?:number}}){
+ const [play,setPlay]=useState(false),[failed,setFailed]=useState(false);
+ const demo=media.url.startsWith('demo:video:'),uri=resolveVideo(media.url);
+ if(failed||!uri)return <View style={s.video}><Icon name="video" color={C.dkMuted} size={26}/><Text style={s.brand}>Vídeo indisponível neste dispositivo</Text></View>;
+ if(!play)return <Pressable accessibilityRole="button" accessibilityLabel="Reproduzir vídeo" onPress={()=>setPlay(true)} style={s.video}>
+   {demo?<Image source={demoPhotos['demo:photo:grupo']} resizeMode="cover" style={StyleSheet.absoluteFill}/>:null}
+   <View style={s.play}><Icon name="play" color={C.ink} size={26}/></View><View style={s.videoTag}><Icon name="video" color={C.paper} size={15}/><Text style={s.brand}>{demo?'CLIP ILUSTRATIVO':'VÍDEO'}{media.duracaoS?' · '+dur(media.duracaoS):''}</Text></View>
+ </Pressable>;
+ if(Platform.OS==='web')return React.createElement('video',{src:uri,controls:true,autoPlay:true,onError:()=>setFailed(true),style:{width:'100%',height:220,backgroundColor:C.ink,borderRadius:18}});
+ const html='<!DOCTYPE html><html><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0;background:#1d1c1a;display:flex;align-items:center;justify-content:center;height:100vh"><video controls autoplay playsinline style="width:100%;height:100%;object-fit:contain" src="'+escaped(uri)+'" onerror="window.ReactNativeWebView&&window.ReactNativeWebView.postMessage(&quot;error&quot;)"></video></body></html>';
+ return <View style={{height:220,borderRadius:18,overflow:'hidden',backgroundColor:C.ink}}><WebVideo source={{html,baseUrl:uri.startsWith('http')||demo&&uri.startsWith('file:')?uri:undefined}} originWhitelist={['*']} javaScriptEnabled allowsInlineMediaPlayback allowFileAccess={demo&&uri.startsWith('file:')} allowFileAccessFromFileURLs={demo&&uri.startsWith('file:')} allowingReadAccessToURL={demo&&uri.startsWith('file:')?uri:undefined} mediaPlaybackRequiresUserAction={false} scrollEnabled={false} onMessage={()=>setFailed(true)} onError={()=>setFailed(true)} onShouldStartLoadWithRequest={(r:any)=>r.url==='about:blank'||r.url===uri||r.url.startsWith('data:text/html')}/></View>;
+}
 export const muntulink=(path:string)=>'muntu-treinos://'+path.replace(/^\//,'');
 export async function shareMuntu(path:string,message:string){
  const value=message+'\n'+muntulink(path);
@@ -34,7 +61,7 @@ function Action({icon,label,onPress,active,disabled,count}:{icon:IconName|'repos
 export function FeedCard({entry,post=false,detail=false,onClap}:{entry:FeedEntry;post?:boolean;detail?:boolean;onClap?:(c:Clap)=>void}){
  const id=post?entry.id:entry.actividadeId??entry.id;
  const running=post?entry.actividade:entry;
- const photo=post?entry.media?.[0]:undefined;
+ const media=post?entry.media??[]:[];
  const [clap,setClap]=useState<Clap|null>(null),[notice,setNotice]=useState<string|null>(null);
  const current=clap??entry.aplausos??{total:0,meu:false};
  const reposted=useDemoReposts().some(x=>x.id===entry.id);
@@ -46,15 +73,15 @@ export function FeedCard({entry,post=false,detail=false,onClap}:{entry:FeedEntry
  const path=post?'/publicacao?id='+id:'/actividade?id='+id;
  const comments=post?path:'/comentarios?id='+id;
  const share=useAction(async()=>setNotice(await shareMuntu(path,entry.nome+' no MUNTU RUN'+(running?.distanciaM?' · '+km(running.distanciaM,1)+' km':''))));
- const label=post?entry.tipo==='video'?'Vídeo':entry.tipo==='foto'?'Fotografia':'Corrida partilhada':'Corrida concluída';
+ const label=post?entry.tipo==='video'?'Vídeo':entry.tipo==='foto'?'Fotografia':entry.tipo==='texto'?'Publicação':'Corrida partilhada':'Corrida concluída';
  return <View style={s.card}>
   <View style={s.heading}>
    <Pressable accessibilityRole="button" accessibilityLabel={'Abrir perfil de '+entry.nome} onPress={()=>router.push(('/atleta?id='+entry.atletaId)as never)} style={s.author}><RunnerAvatar person={entry} size={44}/><View style={{flex:1,minWidth:0}}><Text style={s.name} numberOfLines={1}>{entry.nome}</Text><Text style={s.sub}>{label} · {entry.em||entry.inicio?when((entry.em||entry.inicio)!):''}</Text></View></Pressable>
    {entry.recorde||running?.recorde?<View style={s.record}><Icon name="trophy" size={13} color={C.ink}/><Text style={s.recordText}>Recorde</Text></View>:null}
   </View>
   {entry.legenda||entry.texto?<Text style={s.caption}>{entry.legenda||entry.texto}</Text>:null}
-  {photo?.tipo==='foto'?<Image accessibilityLabel="Fotografia da publicação" source={{uri:mediaUrl(photo.url)}} style={s.photo} resizeMode="cover"/>:photo?.tipo==='video'?(Platform.OS==='web'?React.createElement('video',{src:mediaUrl(photo.url),controls:true,style:{width:'100%',height:220,backgroundColor:C.ink,borderRadius:18}}):<Pressable accessibilityLabel="Vídeo da publicação" onPress={()=>void Linking.openURL(mediaUrl(photo.url)).catch(()=>setNotice('Não foi possível abrir o vídeo.'))} style={s.video}><Icon name="video" color={C.paper} size={30}/><Text style={s.brand}>Vídeo {photo.duracaoS?dur(photo.duracaoS):''}</Text></Pressable>):null}
-  {running?<Pressable accessibilityRole="button" accessibilityLabel="Ver corrida" onPress={()=>router.push(path as never)} style={({pressed})=>[s.run,pressed&&{opacity:.8}]}>
+  {media.slice(0,3).map((m,i)=>m.tipo==='foto'?<Image key={i} accessibilityLabel="Fotografia da publicação" source={feedImageSource(m.url)} style={s.photo} resizeMode="cover"/>:m.tipo==='video'?<InlineVideo key={i} media={m}/>:null)}
+  {running&&(!post||entry.sobreposicao!==false||entry.tipo==='corrida')?<Pressable accessibilityRole="button" accessibilityLabel="Ver corrida" onPress={()=>router.push((running.id?'/actividade?id='+running.id:path) as never)} style={({pressed})=>[s.run,pressed&&{opacity:.8}]}>
     <View style={s.runTop}><View style={s.brandRow}><Mark size={19} color={C.accent}/><Text style={s.brand}>MUNTU RUN</Text></View><Icon name="chevron" color={C.dkMuted} size={16}/></View>
     <View style={s.stats}><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{km(running.distanciaM??0,1)}</Text><Text style={s.metricLabel}>QUILÓMETROS</Text></View><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{dur(running.tempoS??running.tempoMovimentoS??0)}</Text><Text style={s.metricLabel}>TEMPO</Text></View><View style={s.metric}><Text style={s.value} numberOfLines={1} adjustsFontSizeToFit>{pace(running.ritmoSKm??null)}</Text><Text style={s.metricLabel}>RITMO / KM</Text></View></View>
   </Pressable>:null}
@@ -68,20 +95,44 @@ export function FeedCard({entry,post=false,detail=false,onClap}:{entry:FeedEntry
   {clapAction.error||share.error?<Problem error={clapAction.error||share.error}/>:null}
  </View>;
 }
+type EventItem={id:string;titulo:string;local?:string|null;comeca?:string|null;distanciaM?:number|null;inscritos?:number;organizador?:{nome:string};jogo?:string;nome?:string;fecha?:string;estado?:string};
+type Filter='tudo'|'foto'|'video'|'texto'|'corridas'|'agenda';
+const filters:{id:Filter;label:string;icon:IconName}[]=[{id:'tudo',label:'Tudo',icon:'globe'},{id:'foto',label:'Fotos',icon:'image'},{id:'video',label:'Vídeos',icon:'video'},{id:'texto',label:'Texto',icon:'message'},{id:'corridas',label:'Corridas',icon:'run'},{id:'agenda',label:'Agenda',icon:'calendar'}];
+function EventCard({event,race=false}:{event:EventItem;race?:boolean}){
+ const date=event.comeca??event.fecha;
+ return <Pressable accessibilityRole="button" accessibilityLabel={event.titulo??event.nome??'Evento'} onPress={()=>router.push((race?'/race?id=':'/desafio/aberto?id=')+event.id as never)} style={s.eventCard}>
+ <View style={{...s.eventDate,backgroundColor:race?C.dk2:C.sand}}><Icon name={race?'flag':'calendar'} color={race?C.accent:C.ink} size={20}/><Text style={{...type(11,600),color:race?C.paper:C.ink}}>{date?dayMonth(date):'A marcar'}</Text></View>
+ <View style={{flex:1,minWidth:0,gap:3}}><Text style={s.eventType}>{race?'PROVA COM INSCRIÇÕES':'CORRIDA / EVENTO ABERTO'}</Text><Text style={s.name}>{event.titulo??event.nome}</Text><Text style={s.sub}>{[event.local,date?hhmm(date):null,event.distanciaM?km(event.distanciaM,1)+' km':null,event.inscritos!=null?event.inscritos+' inscritos':null].filter(Boolean).join(' · ')}</Text></View>
+ <Icon name="chevron" color={C.muted} size={17}/></Pressable>;
+}
 export function CommunityFeed({compact=false}:{compact?:boolean}){
  const opts:Scope[]=['publico','amigos','grupos'];
- const [tab,setTab]=useState(0);const scope=opts[tab];
+ const [tab,setTab]=useState(0),[filter,setFilter]=useState<Filter>('tudo');const scope=opts[tab];
  const q=useApi<{ambito:Scope;lista:FeedEntry[];publicacoes?:FeedEntry[]}>( '/feed?ambito='+scope);
+ // The calendar reads public competition/proof records; never invents an event
+ // in normal mode and never mixes private friend/group invitations.
+ const events=useApi<EventItem[]>(scope==='publico'?'/desafios/abertos?km=100':null);
+ const races=useApi<EventItem[]>(scope==='publico'?'/corridas':null);
  const list=q.data?.ambito===scope?[...(q.data.lista??[]).map(entry=>({entry,post:false})),...(q.data.publicacoes??[]).map(entry=>({entry,post:true}))].sort((a,b)=>Date.parse(b.entry.em??b.entry.inicio??'')-Date.parse(a.entry.em??a.entry.inicio??'')):[];
+ const visible=list.filter(({entry,post})=>filter==='tudo'||filter==='corridas'&&(!post||entry.tipo==='corrida'||!!entry.actividade)||post&&entry.tipo===filter);
+ const calendar=scope==='publico'?[...(events.data??[]).filter(e=>e.comeca).map(e=>({event:e,race:false})),...(races.data??[]).filter(e=>e.estado==='aberta').map(e=>({event:e,race:true}))].sort((a,b)=>Date.parse(a.event.comeca??a.event.fecha??'')-Date.parse(b.event.comeca??b.event.fecha??'')):[];
+ const displayCalendar=scope==='publico'&&filter==='agenda';
+ const setScope=(i:number)=>{setTab(i);if(i!==0&&filter==='agenda')setFilter('tudo');};
  return <View style={{gap:14,paddingBottom:compact?8:20}}>
-   <View style={s.feedHeading}><View style={{flex:1,minWidth:0}}><Text style={s.title}>Na comunidade</Text><Text style={s.sub}>Corridas e momentos partilhados.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Nova publicação" onPress={()=>router.push('/publicar')} style={s.compose}><Icon name="plus" size={22} color={C.paper}/></Pressable></View>
-   <RunnerSegment items={['Público','Quem sigo','Grupos']} selected={tab} onChange={setTab}/>
-   <Text style={s.sub}>{['Publicações que os atletas escolheram tornar públicas.','Corridas e publicações de quem segues.','Actividade dos grupos de que fazes parte.'][tab]}</Text>
-   {q.error?<Problem error={q.error} onRetry={q.reload}/>:q.data?.ambito!==scope||q.loading&&!q.data?<Loading/>:!list.length?<Empty title="Ainda sem partilhas" sub="As novidades aparecem aqui quando forem partilhadas."/>:list.map(({entry,post})=><FeedCard key={(post?'post':'act')+(post?entry.id:entry.actividadeId??entry.id)} entry={entry} post={post}/>)}
+   <View style={s.feedHeading}><View style={{flex:1,minWidth:0}}><Text style={s.title}>O mundo corre contigo.</Text><Text style={s.sub} numberOfLines={1}>Histórias de quem corre.</Text></View><Pressable accessibilityRole="button" accessibilityLabel="Nova publicação" onPress={()=>router.push('/publicar')} style={s.compose}><Icon name="plus" size={22} color={C.paper}/></Pressable></View>
+   <RunnerSegment items={['Público','Quem sigo','Grupos']} selected={tab} onChange={setScope}/>
+   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:7,paddingVertical:2}} keyboardShouldPersistTaps="handled">{filters.filter(f=>f.id!=='agenda'||scope==='publico').map(f=><Pressable key={f.id} accessibilityRole="button" accessibilityState={{selected:filter===f.id}} onPress={()=>setFilter(f.id)} style={[s.filter,filter===f.id&&s.filterActive]}><Icon name={f.icon} size={16} color={filter===f.id?C.paper:C.muted}/><Text style={{...type(12,500),color:filter===f.id?C.paper:C.ink}}>{f.label}</Text></Pressable>)}</ScrollView>
+   {scope==='publico'&&filter==='tudo'?<Pressable accessibilityRole="button" accessibilityLabel="Ver agenda de corridas" onPress={()=>setFilter('agenda')} style={{flexDirection:'row',alignItems:'center',gap:9,paddingVertical:9,paddingHorizontal:11,borderRadius:16,backgroundColor:C.sand}}><Icon name="calendar" size={18} color={C.earth}/><View style={{flex:1,minWidth:0}}><Text style={{...type(12,600),color:C.ink}}>Próximas corridas</Text><Text numberOfLines={1} style={{...type(10),color:C.muted}}>{calendar.length?calendar.length+' eventos abertos':'Ver calendário da comunidade'}</Text></View><Text style={{...type(11,500),color:C.earth}}>Agenda</Text><Icon name="chevron" size={15} color={C.earth}/></Pressable>:null}
+   {displayCalendar?<View style={s.calendar}><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><View style={{flex:1}}><Text style={s.eyebrow}>CALENDÁRIO</Text><Text style={s.sectionTitle}>Próximas corridas</Text></View>{filter!=='agenda'?<Pressable accessibilityRole="button" onPress={()=>setFilter('agenda')} style={s.all}><Text style={{...type(12,500),color:C.ink}}>Ver agenda</Text><Icon name="chevron" color={C.ink} size={15}/></Pressable>:null}</View>{events.loading&&races.loading?<Loading/>:calendar.length?calendar.slice(0,filter==='agenda'?30:2).map(({event,race})=><EventCard key={(race?'r':'e')+event.id} event={event} race={race}/>):events.error||races.error?<Text style={s.sub}>Não foi possível carregar a agenda agora.</Text>:<Text style={s.sub}>Ainda não há eventos abertos.</Text>}</View>:null}
+   {filter!=='agenda'?<>{filter==='tudo'?<View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',paddingTop:3}}><Text style={s.sectionTitle}>Últimas partilhas</Text><Text style={s.eyebrow}>MAIS RECENTES</Text></View>:null}
+   {q.error?<Problem error={q.error} onRetry={q.reload}/>:q.data?.ambito!==scope||q.loading&&!q.data?<Loading/>:!visible.length?<Empty title="Ainda sem partilhas" sub="As novidades aparecem aqui quando forem partilhadas."/>:visible.map(({entry,post})=><FeedCard key={(post?'post':'act')+(post?entry.id:entry.actividadeId??entry.id)} entry={entry} post={post}/>)}</>:null}
  </View>;
 }
 const s=StyleSheet.create({
- feedHeading:{flexDirection:'row',alignItems:'center',gap:12},title:{...type(23,500),color:C.ink},compose:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},
- card:{padding:14,borderRadius:25,backgroundColor:C.paper,borderColor:C.line,borderWidth:1,gap:13},heading:{flexDirection:'row',alignItems:'center',gap:8},author:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10},name:{...type(15,600),color:C.ink},sub:{...type(12),color:C.muted,lineHeight:18},record:{backgroundColor:C.sand,padding:7,borderRadius:14,flexDirection:'row',gap:4,alignItems:'center'},recordText:{...type(10,600),color:C.ink},caption:{...type(15),lineHeight:22,color:C.ink},photo:{width:'100%',aspectRatio:1.35,borderRadius:18,backgroundColor:C.sand},video:{height:140,alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.ink,borderRadius:18},
+ eyebrow:{...type(10,600,.08,true),color:C.muted},sectionTitle:{...type(18,600),color:C.ink},filter:{flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:12,minHeight:41,borderRadius:22,backgroundColor:C.paper,borderColor:C.line,borderWidth:1},filterActive:{backgroundColor:C.ink,borderColor:C.ink},
+ calendar:{backgroundColor:C.sand,borderRadius:24,padding:13,gap:10},eventCard:{backgroundColor:C.paper,borderRadius:18,padding:10,gap:10,alignItems:'center',flexDirection:'row'},eventDate:{width:58,minHeight:62,borderRadius:15,alignItems:'center',justifyContent:'center',gap:6},eventType:{...type(9,600,.05,true),color:C.earth},all:{flexDirection:'row',alignItems:'center',gap:4,padding:8},play:{width:58,height:58,borderRadius:29,backgroundColor:C.paper,alignItems:'center',justifyContent:'center'},videoTag:{position:'absolute',bottom:9,left:9,borderRadius:12,backgroundColor:C.ink,paddingHorizontal:9,paddingVertical:6,flexDirection:'row',alignItems:'center',gap:5},
+
+ feedHeading:{flexDirection:'row',alignItems:'center',gap:12},title:{...type(20,600),color:C.ink},compose:{width:46,height:46,borderRadius:23,alignItems:'center',justifyContent:'center',backgroundColor:C.ink},
+ card:{padding:14,borderRadius:25,backgroundColor:C.paper,borderColor:C.line,borderWidth:1,gap:13},heading:{flexDirection:'row',alignItems:'center',gap:8},author:{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:10},name:{...type(15,600),color:C.ink},sub:{...type(12),color:C.muted,lineHeight:18},record:{backgroundColor:C.sand,padding:7,borderRadius:14,flexDirection:'row',gap:4,alignItems:'center'},recordText:{...type(10,600),color:C.ink},caption:{...type(15),lineHeight:22,color:C.ink},photo:{width:'100%',aspectRatio:1.35,borderRadius:18,backgroundColor:C.sand},video:{height:220,overflow:'hidden',alignItems:'center',justifyContent:'center',gap:8,backgroundColor:C.ink,borderRadius:18},
  run:{backgroundColor:C.ink,borderRadius:20,padding:14,gap:16},runTop:{flexDirection:'row',justifyContent:'space-between',alignItems:'center'},brandRow:{flexDirection:'row',alignItems:'center',gap:6},brand:{...type(11,500,.1),color:C.paper},stats:{flexDirection:'row',gap:7},metric:{flex:1,minWidth:0},value:{...type(23,500),color:C.paper},metricLabel:{...type(8,500,.06),color:C.dkMuted},actions:{flexDirection:'row',gap:4,borderTopWidth:1,borderColor:C.line,paddingTop:4},action:{flex:1,minWidth:0,backgroundColor:'transparent',minHeight:44,borderRadius:17,flexDirection:'row',gap:4,paddingHorizontal:6,alignItems:'center',justifyContent:'center'},actionOn:{backgroundColor:C.sand},actionText:{...type(10,500),color:C.muted,flexShrink:1},
 });

@@ -30,7 +30,7 @@ export function TabBar({ active }: { active?: TabRoute } = {}) {
   const ins = useSafeAreaInsets();
   useDockSystemBar();
   const homeBusy=useHomeRunUI(x=>x.active||x.preparing);
-  const community=path==='/comunidade'||active==='comunidade'||(!!socialRoute(path)&&path!=='/perfil');
+  const community=path==='/comunidade'||active==='comunidade'||path==='/perfil'||active==='perfil'||!!socialRoute(path);
   const hidden=community||(!active&&path==='/inicio'&&homeBusy);
   useEffect(()=>{if(!active&&(path==='/inicio'||path==='/competir'||path==='/perfil'))useCommunityUI.getState().rememberTab(path.slice(1) as "inicio"|"competir"|"perfil");},[path,active]);
   const reduce = useReducedMotion();

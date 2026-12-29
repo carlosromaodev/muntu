@@ -62,8 +62,9 @@ export class PostsService {
     }
   }
 
-  async create(userId: string, b: { tipo: 'foto' | 'video' | 'corrida'; legenda: string; media: { url: string; tipo: 'foto' | 'video'; duracaoS?: number }[]; actividadeId?: string; sobreposicao: boolean; esconderPontas: boolean; visibilidade: 'todos' | 'seguidores' | 'amigos' }) {
-    if (b.tipo !== 'corrida' && !b.media.length) throw new DomainError('PEDIDO_INVALIDO', 'Escolhe uma foto ou um vídeo.');
+  async create(userId: string, b: { tipo: 'foto' | 'video' | 'corrida' | 'texto'; legenda: string; media: { url: string; tipo: 'foto' | 'video'; duracaoS?: number }[]; actividadeId?: string; sobreposicao: boolean; esconderPontas: boolean; visibilidade: 'todos' | 'seguidores' | 'amigos' }) {
+    if ((b.tipo === 'foto' || b.tipo === 'video') && !b.media.some(m=>m.tipo===b.tipo)) throw new DomainError('PEDIDO_INVALIDO', 'Escolhe uma foto ou um vídeo compatível.');
+    if (b.tipo === 'texto' && (!b.legenda.trim() || b.media.length)) throw new DomainError('PEDIDO_INVALIDO', 'Escreve o texto da publicação, sem anexos.');
     if (b.tipo === 'corrida' && !b.actividadeId) throw new DomainError('PEDIDO_INVALIDO', 'Escolhe a corrida.');
     if (b.media.some((x) => !/^\/v1\/media\/[0-9a-f]{32}\.(jpg|png|webp|mp4|mov)$/.test(x.url))) throw new DomainError('PEDIDO_INVALIDO', 'Ficheiro inválido.');
     if (b.actividadeId) {

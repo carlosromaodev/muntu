@@ -2,7 +2,7 @@ import React,{useState} from 'react';
 import {View,Text,TextInput,Pressable,StyleSheet,ScrollView} from 'react-native';
 import {router} from 'expo-router';
 import {C,type} from '../theme';
-import {Icon} from '../brand';
+import {Icon,Mark,type IconName} from '../brand';
 import {api,useSession} from '../lib/api';
 import {useApi} from '../lib/query';
 import {PayFlow} from '../pay';
@@ -40,27 +40,36 @@ export function GroupChargeComposer({id,onCreated,onCancel}:{id:string;onCreated
   </ScrollView><Pressable testID="publish-group-charge" accessibilityRole="button" disabled={!valid||busy} onPress={()=>void create()} style={[s.primary,{opacity:valid&&!busy?1:.45}]}><Text style={text(14,600,C.ink)}>{busy?'A publicar…':kind==='quota'?'Configurar quota':'Publicar · '+(value?kz(value):'Kz')}</Text></Pressable>
  </View>;
 }
+const chargeIcons:Record<Kind,IconName>={inscricao:'race',meta:'target',compra:'gift',quota:'calendar'};
 export function ChatChargeCard({m}:{m:Msg}){
  const id=typeof m.dados?.cobrancaId==='string'?m.dados.cobrancaId:null,me=useSession(s=>s.userId);
- const detail=useApi<any>(id?'/cobrancas/'+id:null),c=detail.data,d=c?.dados??{},kind=(c?.tipo??m.dados?.tipo??'inscricao') as Kind;
+ const detail=useApi<any>(id?'/cobrancas/'+id:null),c=detail.data,d=c?.dados??{},candidate=c?.tipo??m.dados?.tipo??'inscricao',kind=kinds.some(k=>k.id===candidate)?candidate as Kind:'inscricao';
  const [open,setOpen]=useState(false),[value,setValue]=useState(''),[paid,setPaid]=useState(false);
- const entry=c?.lista?.find((p:any)=>p.atletaId===me);
- const settled=paid||(kind==='inscricao'&&['pago','inscrito','devolvido'].includes(entry?.estado)),eligible=c?.estado==='aberta'&&!settled&&(kind==='inscricao'?!!entry&&['falta','parcial'].includes(entry.estado):kind==='meta');
+ const entry=c?.lista?.find((p:any)=>p.atletaId===me),refunded=entry?.estado==='devolvido';
+ const settled=!refunded&&(paid||(kind==='inscricao'&&['pago','inscrito'].includes(entry?.estado))),eligible=c?.estado==='aberta'&&!settled&&(kind==='inscricao'?!!entry&&['falta','parcial'].includes(entry.estado):kind==='meta');
  const amount=kind==='meta'?Number(d.metaKz??m.dados?.valorKz??0):Number(d.valorKz??d.precoKz??m.dados?.valorKz??0);
- const contribution=money(value)||Number(d.sugeridaKz??2500);
- const progress=kind==='meta'&&amount>0?Math.max(0,Math.min(1,Number(c?.recebido??0)/amount)):0;
- return <View testID="chat-charge-card" style={s.card}>
-  <View style={s.row}><View style={s.icon}><Icon name="wallet" size={23} color={C.ink}/></View><View style={{flex:1,minWidth:0}}><Text style={text(10,600,C.earth)}>{label(kind).toUpperCase()} · GRUPO</Text><Text style={text(15,600,C.ink)}>{c?.titulo??m.texto}</Text></View></View>
-  <Text style={text(27,600,C.ink)}>{amount>0?kz(amount):'Consultar valor'}</Text>
-  {kind==='meta'&&<><View style={s.track}><View style={{height:5,width:(progress*100)+'%',borderRadius:8,backgroundColor:C.earth}}/></View><Text style={text(11,400,C.muted)}>{kz(Number(c?.recebido??0))} angariados</Text></>}
-  <Text style={text(11,500,settled?'#18784D':C.muted)}>{settled?'Pagamento registado':detail.error?'Não foi possível consultar o estado':!c?'A consultar estado…':c.estado==='aberta'?'Cobrança aberta':'Cobrança encerrada'}</Text>
-  {kind==='meta'&&eligible&&<TextInput accessibilityLabel="Montante da contribuição" value={value} onChangeText={setValue} keyboardType="number-pad" placeholder={String(contribution)+' Kz'} placeholderTextColor={C.muted} style={[s.input,{backgroundColor:C.sand,color:C.ink}]}/>}
-  <View style={s.row}>
-   {!!id&&<Pressable accessibilityRole="button" style={[s.secondary,{flex:1}]} onPress={()=>router.push(('/grupo-cobranca?id='+id) as never)}><Text style={text(12,600,C.ink)}>Detalhes</Text></Pressable>}
-   {eligible&&<Pressable accessibilityRole="button" disabled={kind==='meta'&&contribution<100} style={[s.primary,{flex:1}]} onPress={()=>setOpen(true)}><Text style={text(12,600,C.ink)}>{kind==='meta'?'Contribuir':'Pagar'}</Text></Pressable>}
-   {c?.estado==='aberta'&&kind==='compra'&&!!id&&<Pressable accessibilityRole="button" style={[s.primary,{flex:1}]} onPress={()=>router.push(('/grupo-contribuir?id='+id) as never)}><Text style={text(12,600,C.ink)}>Encomendar</Text></Pressable>}
+ const payable=kind==='inscricao'&&entry?.estado==='parcial'?Math.max(0,amount-Number(entry.pago??0)):amount;
+ const contribution=money(value)||Number(d.sugeridaKz??2500),progress=kind==='meta'&&amount>0?Math.max(0,Math.min(1,Number(c?.recebido??0)/amount)):0;
+ const status=refunded?'Devolvido':settled?'Pago':detail.error?'Indisponível':!c?'A consultar':c.estado==='aberta'?'Em aberto':'Encerrado';
+ const deadline=d.prazo??d.ate??d.fecha, date=deadline&&Number.isFinite(Date.parse(deadline))?new Date(deadline).toLocaleDateString('pt-PT',{day:'numeric',month:'short'}):null;
+ return <View testID="chat-charge-card" style={{borderRadius:23,overflow:'hidden',backgroundColor:C.paper,borderWidth:1,borderColor:C.line,marginVertical:4}}>
+  <View style={{padding:14,gap:13,backgroundColor:C.ink}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
+    <View style={{width:39,height:39,borderRadius:21,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'}}><Icon name={chargeIcons[kind]} size={22} color={C.paper}/></View>
+    <View style={{flex:1,minWidth:0,gap:3}}><Text style={text(10,600,C.dkMuted)}>{label(kind).toUpperCase()}</Text><Text style={text(15,500,C.paper)}>{c?.titulo??m.texto}</Text></View>
+    <Mark size={22} color={C.paper}/>
+   </View>
+   <View style={{gap:4}}><Text style={text(11,400,C.dkMuted)}>{kind==='meta'?'Meta coletiva':kind==='quota'?'Mensalidade':kind==='compra'?'Por artigo':entry?.estado==='parcial'?'Valor restante':'Valor a pagar'}</Text><Text style={text(29,400,C.paper)}>{(kind==='inscricao'?payable:amount)>0?kz(kind==='inscricao'?payable:amount):'Consultar valor'}</Text>{date?<Text style={text(11,400,C.dkMuted)}>Até {date}</Text>:null}</View>
+   {kind==='meta'&&<View style={{gap:6}}><View style={{height:6,borderRadius:5,backgroundColor:C.dk3,overflow:'hidden'}}><View style={{height:6,width:(progress*100)+'%',backgroundColor:C.accent,borderRadius:5}}/></View><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Text style={text(11,400,C.dkMuted)}>{kz(Number(c?.recebido??0))} angariados</Text><Text style={text(11,500,C.paper)}>{Math.round(progress*100)}%</Text></View></View>}
+  </View>
+  <View style={{padding:12,gap:10}}>
+   <View style={{flexDirection:'row',alignItems:'center',gap:7}}><View style={{width:9,height:9,borderRadius:5,backgroundColor:settled?C.ok:refunded?C.grey:c?.estado==='aberta'?C.accent:C.faint}}/><Text style={text(12,500,settled?C.ok:C.muted)}>{status}</Text></View>
+   {kind==='meta'&&eligible&&<View style={{gap:5}}><Text style={text(11,500,C.muted)}>A tua contribuição (Kz)</Text><TextInput accessibilityLabel="Montante da contribuição" value={value} onChangeText={setValue} keyboardType="number-pad" maxLength={10} placeholder={String(contribution)} placeholderTextColor={C.muted} style={[s.input,{backgroundColor:C.sand,color:C.ink}]}/></View>}
+   {eligible?<Pressable accessibilityRole="button" disabled={kind==='meta'&&contribution<100} style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,paddingHorizontal:12,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:7,opacity:kind==='meta'&&contribution<100?.4:1}} onPress={()=>setOpen(true)}><Icon name="wallet" size={17} color={C.paper}/><Text style={text(13,600,C.paper)}>{kind==='meta'?'Contribuir':'Pagar agora'}</Text><Icon name="chevron" size={16} color={C.paper}/></Pressable>:null}
+   {c?.estado==='aberta'&&kind==='compra'&&id?<Pressable accessibilityRole="button" style={{minHeight:45,borderRadius:24,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'}} onPress={()=>router.push(('/grupo-contribuir?id='+id) as never)}><Text style={text(13,600,C.paper)}>Encomendar</Text></Pressable>:null}
+   {id?<Pressable accessibilityRole="button" style={{minHeight:40,borderRadius:22,borderWidth:1,borderColor:C.line,flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8}} onPress={()=>router.push(('/grupo-cobranca?id='+id) as never)}><Text style={text(12,500,C.ink)}>Ver detalhes</Text><Icon name="chevron" size={16}/></Pressable>:null}
   </View>
   {open&&id&&<PayFlow open target={{para:'cobranca',alvo:id,extra:kind==='meta'?{valor:contribution,mostrarNome:true}:{}}} titulo={c?.titulo??m.texto} onClose={()=>setOpen(false)} onPaid={()=>{setOpen(false);if(kind==='inscricao')setPaid(true);detail.reload();}}/>}
  </View>;
 }
-const s=StyleSheet.create({row:{flexDirection:'row',alignItems:'center',gap:10},kind:{flexBasis:'47%',flexGrow:1,borderRadius:13,borderWidth:1,padding:10,gap:3},input:{borderRadius:12,paddingHorizontal:12,paddingVertical:11,backgroundColor:C.dk2,color:C.paper,...type(14,400)},pill:{borderRadius:12,paddingHorizontal:12,paddingVertical:9},primary:{borderRadius:14,backgroundColor:C.accent,padding:13,alignItems:'center',justifyContent:'center'},secondary:{borderRadius:14,backgroundColor:C.sand,padding:13,alignItems:'center'},card:{padding:15,gap:10,borderWidth:1,borderColor:C.line,backgroundColor:C.paper,borderRadius:20,marginVertical:4},icon:{height:43,width:43,borderRadius:15,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'},track:{height:5,borderRadius:5,backgroundColor:C.sand,overflow:'hidden'}});
+const s=StyleSheet.create({row:{flexDirection:'row',alignItems:'center',gap:10},kind:{flexBasis:'47%',flexGrow:1,borderRadius:17,borderWidth:1,padding:12,gap:5},input:{borderRadius:17,paddingHorizontal:13,paddingVertical:12,backgroundColor:C.dk2,color:C.paper,...type(14,400)},pill:{borderRadius:12,paddingHorizontal:12,paddingVertical:9},primary:{borderRadius:25,backgroundColor:C.accent,padding:13,alignItems:'center',justifyContent:'center'},secondary:{borderRadius:14,backgroundColor:C.sand,padding:13,alignItems:'center'},card:{padding:15,gap:10,borderWidth:1,borderColor:C.line,backgroundColor:C.paper,borderRadius:20,marginVertical:4},icon:{height:43,width:43,borderRadius:15,backgroundColor:C.accent,alignItems:'center',justifyContent:'center'},track:{height:5,borderRadius:5,backgroundColor:C.sand,overflow:'hidden'}});

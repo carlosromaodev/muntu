@@ -58,8 +58,12 @@ const extraRooms=[
  {...eventRooms[2],id:id(431),tipo:'desafio-marca',titulo:'Desafio Mês em Movimento',estado:'aberta',grupoId:null,dados:{...eventRooms[2]!.dados,marca:'MUNTU · parceiro fictício',meta:50,distanciaM:50000,premio:'Medalha de demonstração',descricao:'Acumula 50 km neste mês. Participação de demonstração.'}}
 ];
 const groupRooms=[...DEMO_SOCIAL_ROOMS,...eventRooms,...extraRooms];
-const ownPosts=activities.slice(0,6).map((a,i)=>({id:id(810+i),tipo:'corrida',media:[],actividade:a,aplausos:{meu:false,total:14+i*3},atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,legenda:['Corrida de manhã em Talatona.','Mais quilómetros, mais energia.','Longão com a equipa.'][i%3],em:a.inicio,eu:true,sobreposicao:true}));
+const ownPosts:any[]=activities.slice(0,6).map((a,i)=>({id:id(810+i),tipo:'corrida',media:[],actividade:a,aplausos:{meu:false,total:14+i*3},atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,legenda:['Corrida de manhã em Talatona.','Mais quilómetros, mais energia.','Longão com a equipa.'][i%3],em:a.inicio,eu:true,sobreposicao:true}));
 
+// Visible sample entries on the fictional runner's public profile and feed.
+ownPosts.unshift({id:id(825),tipo:'texto',media:[],actividade:null,aplausos:{meu:false,total:12},comentarios:3,atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,legenda:'Mais um objetivo: fechar 100 km este mês. Quem vai correr na Marginal sábado?',em:ago(32),eu:true,sobreposicao:false,visibilidade:'todos'});
+ownPosts.unshift({id:id(826),tipo:'foto',media:[{tipo:'foto',url:'demo:photo:marginal'}],actividade:activities[0],aplausos:{meu:false,total:31},comentarios:7,atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,legenda:'A melhor hora de Luanda. Corrida matinal concluída!',em:ago(14),eu:true,sobreposicao:true,visibilidade:'todos'});
+ownPosts.push({id:id(827),tipo:'video',media:[{tipo:'video',url:'demo:video:grupo',duracaoS:4}],actividade:null,aplausos:{meu:false,total:20},comentarios:2,atletaId:DEMO_ID,nome:profile.nome,cor:profile.cor,foto:null,legenda:'Momentos ilustrativos do treino em grupo.',em:ago(1440),eu:true,sobreposicao:false,visibilidade:'todos'});
 export class DemoBlocked extends Error{constructor(public code:string,message:string){super(message);}}
 const get=(v:unknown)=>v; // all returned data is process-local, never a server response
 export function demoWorldRequest(path:string,method:string,body?:unknown):unknown{
@@ -67,7 +71,7 @@ export function demoWorldRequest(path:string,method:string,body?:unknown):unknow
  const feed=demoFeedRequest(path,method,body,ownPosts,activities);if(feed.handled)return feed.data;
  const settings=demoGroupSettingsRequest(path,method,body);if(settings.handled)return settings.data;
  const created=demoGameCreationRequest(path,method,body);if(created.handled)return created.data;
- const payment=demoPaymentRequest(p??'',method,body);if(payment.handled)return payment.data;
+ const payment=demoPaymentRequest(path,method,body);if(payment.handled)return payment.data;
  // Users never authenticate, contact a real person, or pay through this preview.
  if(p==='/auth/social')return {google:false,apple:false};
  if(p==='/auth/codigo'&&method==='POST'){if((body as any)?.telefone!=='923100001')throw new DemoBlocked('DEMO','Usa o número de demonstração 923 100 001. Nenhum SMS será enviado.');return{codigoDev:'123456',reenviarEm:60};}

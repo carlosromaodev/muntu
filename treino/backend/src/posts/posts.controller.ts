@@ -25,7 +25,7 @@ export class PostsController {
   create(@Ctx() ctx: AuthCtx, @Body() body: unknown) {
     const b = parse(
       z.object({
-        tipo: z.enum(['foto', 'video', 'corrida']),
+        tipo: z.enum(['foto', 'video', 'corrida', 'texto']),
         legenda: z.string().trim().max(500).default(''),
         media: z.array(z.object({ url: z.string().max(80), tipo: z.enum(['foto', 'video']), duracaoS: z.number().min(0).max(600).optional() })).max(10).default([]),
         actividadeId: uuid.optional(),
@@ -39,7 +39,7 @@ export class PostsController {
   }
   @Get('publicacoes')
   list(@Ctx() ctx: AuthCtx, @Query() q: unknown) {
-    const b = parse(z.object({ atleta: uuid.optional(), tipo: z.enum(['foto', 'video', 'corrida']).optional() }), q);
+    const b = parse(z.object({ atleta: uuid.optional(), tipo: z.enum(['foto', 'video', 'corrida', 'texto']).optional() }), q);
     return this.posts.list(ctx.userId, b.atleta ?? ctx.userId, b.tipo);
   }
   @Get('publicacoes/:id')

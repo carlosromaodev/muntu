@@ -261,7 +261,7 @@ export function Poster({ kicker, title, sub, foot, tone = 'ink', children }: { k
 }
 
 /** Ecrã de partilha (CR5, TT7, RC8, SH7, DV19, FG21, TE11, GV28, CG9). */
-export function ShareScreen({ eyebrow = 'Partilhar', kicker, title, sub, foot, link, children }: { eyebrow?: string; kicker: string; title: string; sub?: string; foot?: string; link?: string; children?: React.ReactNode }) {
+export function ShareScreen({ eyebrow = 'Partilhar', kicker, title, sub, foot, link, children,publishHref }: { eyebrow?: string; kicker: string; title: string; sub?: string; foot?: string; link?: string; children?: React.ReactNode;publishHref?:string }) {
   const [fmt, setFmt] = useState(0);
   const text = `${title}${sub ? ` · ${sub}` : ''} no MUNTU RUN${link ? ` ${link}` : ''}`;
   return (
@@ -270,10 +270,13 @@ export function ShareScreen({ eyebrow = 'Partilhar', kicker, title, sub, foot, l
       eyebrow={eyebrow}
       title="Partilhar"
       footer={
-        <Two ratio={[1, 1.5]}>
-          <Btn2 label="Voltar" onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
-          <Btn label="Partilhar" onPress={() => shareText(text)} />
-        </Two>
+        <View style={{gap:8}}>
+          {publishHref?<Btn label="Publicar foto da corrida" href={publishHref}/>:null}
+          <Two ratio={[1, 1.5]}>
+            <Btn2 label="Voltar" onPress={() => (router.canGoBack() ? router.back() : router.replace('/inicio'))} />
+            <Btn label="Partilhar" onPress={() => shareText(text)} />
+          </Two>
+        </View>
       }
     >
       <Up>
